@@ -1,8 +1,9 @@
 import React from 'react';
 import {
   ActivityIndicator, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput,
-  TextStyle, View, ViewStyle, Platform, Switch as RNSwitch,
+  TextStyle, View, ViewStyle, Platform, Switch as RNSwitch, useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from './LinearGradient';
 import { C, F, R, S, T, alpha, avatarHue, glow, initials, shadow } from '../theme';
@@ -297,10 +298,23 @@ export function SectionHead({ title, right }: { title: string; right?: React.Rea
 }
 
 export function Screen({ children, pad = true }: { children: React.ReactNode; pad?: boolean }) {
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // Grid do Figma: 16px em telas de 360px, 24px em 390px e 428px.
+  const gutter = width >= 390 ? 24 : 16;
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: C.bg }}
-      contentContainerStyle={{ padding: pad ? S.lg : 0, paddingBottom: 48, maxWidth: 1100, width: '100%', alignSelf: 'center' }}
+      contentContainerStyle={{
+        paddingHorizontal: pad ? gutter : 0,
+        paddingTop: pad ? S.lg : 0,
+        // Respeita o home indicator sem empurrar o conteudo para baixo do header global.
+        paddingBottom: Math.max(48, insets.bottom + 24),
+        maxWidth: 1100,
+        width: '100%',
+        alignSelf: 'center',
+      }}
       showsVerticalScrollIndicator={false}
     >
       {children}
