@@ -1,0 +1,335 @@
+﻿import { create } from 'zustand';
+import { AppData, Coach, PendingMessageAttachment, ProgressMeasurement, ProgressPhoto, Session, Settings, Student, Workout, WORKOUT_DAYS } from '../domain/types';
+import { hasSupabase } from '../data/client';
+import { localRepo } from '../data/local';
+import { remoteRepo } from '../data/remote';
+import { Repo } from '../data/repo';
+import { emptyData, newInviteCode } from '../data/seed';
+import { daysAgo, todayKey, uid } from '../domain/library';
+import { setSoundEnabled } from '../engine/audio';
+import { setHapticsEnabled } from '../services/native';
+import { toast } from './uiStore';
+
+// Gerador de UUID v4 real para IDs de banco de dados (Supabase exige isso)
+export function generateUUID() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+export const repo: Repo = hasSupabase ? remoteRepo : localRepo;
+
+interface AppState extends AppData {
+  ready: boolean;
+  error: string | null;
+  role: 'coach' | 'student';
+  activeStudentId: string | null;
+  mode: 'supabase' | 'demo';
+  bootstrap: () => Promise<void>;
+  setRole: (r: 'coach' | 'student') => void;
+  setActiveStudent: (id: string) => void;
+  upsertStudent: (s: Partial<Student> & { name: string }) => Promise<Student>;
+  deleteStudents: (ids: string[]) => Promise<void>;
+  toggleStudentStatus: (id: string) => Promise<void>;
+  saveNotes: (id: string, notes: string) => Promise<void>;
+  upsertWorkout: (w: Workout) => Promise<void>;
+  deleteWorkout: (id: string) => Promise<void>;
+  duplicateWorkout: (id: string) => Promise<void>;
+  recordSession: (s: Session) => Promise<void>;
+  updateSettings: (p: Partial<Settings>) => Promise<void>;
+  updateCoach: (c: Partial<Coach>) => Promise<void>;
+  sendMessage: (text: string, studentId?: string, attachment?: PendingMessageAttachment) => Promise<void>;
+  syncThread: (studentId: string) => Promise<void>;
+  markMessagesDelivered: (studentId: string) => Promise<void>;
+  markMessagesRead: (studentId: string) => Promise<void>;
+  markMyMessagesDelivered: () => Promise<void>;
+  addProgressMeasurement: (measurement: Omit<ProgressMeasurement, 'id'>) => Promise<void>;
+  addProgressPhoto: (studentId: string, localUri: string, mimeType: string) => Promise<void>;
+  removeProgressPhoto: (photo: ProgressPhoto) => Promise<void>;
+  reseed: () => Promise<void>;
+}
+
+const blank = emptyData();
+let bootstrapAttempt = 0;
+
+export const useApp = create<AppState>((set, get) => ({
+  ...blank,
+  ready: false,
+  error: null,
+  role: 'coach',
+  activeStudentId: null,
+  mode: hasSupabase ? 'supabase' : 'demo',
+
+  async bootstrap() {
+    const attempt = ++bootstrapAttempt;
+    try {
+      const d = await repo.load();
+      if (attempt !== bootstrapAttempt) return;
+      setSoundEnabled(d.settings.sound);
+      setHapticsEnabled(d.settings.haptics);
+      const first = d.students.find((s) => d.workouts.some((w) => w.studentId === s.id)) ?? d.students[0];
+      set({ ...d, role: d.role ?? 'coach', ready: true, error: null, activeStudentId: first?.id ?? null });
+    } catch (e: any) {
+      if (attempt !== bootstrapAttempt) return;
+      set({ ready: true, error: e?.message ?? 'Falha ao carregar dados' });
+    }
+  },
+
+  setRole(r) { set({ role: r }); },
+  setActiveStudent(id) { set({ activeStudentId: id }); },
+
+  async upsertStudent(input) {
+    const existing = input.id ? get().students.find((s) => s.id === input.id) : undefined;
+    const s: Student = existing
+      ? { ...existing, ...input } as Student
+      : {
+          // AQUI ESTAVA O BUG: Agora usa generateUUID() em vez de uid()
+          id: generateUUID(), 
+          name: input.name, 
+          email: input.email ?? '', 
+          goal: input.goal ?? 'Hipertrofia',
+          status: input.status ?? 'pendente', 
+          adherence: input.status === 'ativo' ? 100 : null,
+          code: newInviteCode(input.name), 
+          notes: input.notes ?? '', 
+          since: todayKey(),
+          guardianConsentAt: input.guardianConsentAt ?? null,
+          guardianConsentBy: input.guardianConsentBy ?? null,
+        };
+    const list = existing ? get().students.map((x) => (x.id === s.id ? s : x)) : [s, ...get().students];
+    set({ students: list });
+    try { await repo.saveStudent(s); } catch (e: any) { toast(e.message ?? 'Erro ao salvar', 'err'); }
+    return s;
+  },
+
+  async deleteStudents(ids) {
+    const removed = get().students.filter((s) => ids.includes(s.id));
+    const orphan = get().workouts.filter((w) => w.studentId && ids.includes(w.studentId));
+    set({
+      students: get().students.filter((s) => !ids.includes(s.id)),
+      workouts: get().workouts.map((w) => (w.studentId && ids.includes(w.studentId) ? { ...w, studentId: null } : w)),
+    });
+    try { await repo.removeStudents(ids); } catch (e: any) { toast(e.message ?? 'Erro', 'err'); }
+    toast(`${removed.length} aluno(s) excluído(s).`, 'warn', {
+      label: 'Desfazer',
+      fn: async () => {
+        set({
+          students: [...removed, ...get().students],
+          workouts: get().workouts.map((w) => {
+            const o = orphan.find((x) => x.id === w.id);
+            return o ? { ...w, studentId: o.studentId } : w;
+          }),
+        });
+        for (const s of removed) await repo.saveStudent(s);
+        for (const w of orphan) await repo.saveWorkout(w);
+        toast('Exclusão desfeita.', 'ok');
+      },
+    });
+  },
+
+  async toggleStudentStatus(id) {
+    const s = get().students.find((x) => x.id === id);
+    if (!s) return;
+    const next = { ...s, status: (s.status === 'pausado' ? 'ativo' : 'pausado') as Student['status'] };
+    set({ students: get().students.map((x) => (x.id === id ? next : x)) });
+    await repo.saveStudent(next);
+    toast(`${next.name.split(' ')[0]} ${next.status === 'pausado' ? 'pausado(a)' : 'reativado(a)'}.`, 'info');
+  },
+
+  async saveNotes(id, notes) {
+    const s = get().students.find((x) => x.id === id);
+    if (!s) return;
+    const next = { ...s, notes };
+    set({ students: get().students.map((x) => (x.id === id ? next : x)) });
+    await repo.saveStudent(next);
+    toast('Notas salvas.', 'ok');
+  },
+
+  async upsertWorkout(w) {
+    const exists = get().workouts.some((x) => x.id === w.id);
+    await repo.saveWorkout(w);
+    set({ workouts: exists ? get().workouts.map((x) => (x.id === w.id ? w : x)) : [w, ...get().workouts] });
+  },
+
+  async deleteWorkout(id) {
+    const w = get().workouts.find((x) => x.id === id);
+    if (!w) return;
+    set({ workouts: get().workouts.filter((x) => x.id !== id) });
+    await repo.removeWorkout(id);
+    toast('Treino excluído.', 'warn', {
+      label: 'Desfazer',
+      fn: async () => { set({ workouts: [w, ...get().workouts] }); await repo.saveWorkout(w); toast('Treino restaurado.', 'ok'); },
+    });
+  },
+
+  async duplicateWorkout(id) {
+    const w = get().workouts.find((x) => x.id === id);
+    if (!w) return;
+    const copy: Workout = { ...w, id: generateUUID(), title: `${w.title} (cópia)`, updatedAt: Date.now(), items: w.items.map((i) => ({ ...i, eid: uid() })) };
+    set({ workouts: [copy, ...get().workouts] });
+    await repo.saveWorkout(copy);
+    toast('Treino duplicado.', 'ok');
+  },
+
+  async recordSession(s) {
+    await repo.addSession(s);
+    set({ sessions: [s, ...get().sessions] });
+    const st = get().students.find((x) => x.id === s.studentId);
+    if (st && st.adherence != null) {
+      const next = { ...st, adherence: Math.min(100, st.adherence + 1) };
+      set({ students: get().students.map((x) => (x.id === st.id ? next : x)) });
+      await repo.saveStudent(next).catch(() => {});
+    }
+  },
+
+  async addProgressMeasurement(measurement) {
+    const record = { ...measurement, id: generateUUID() };
+    await repo.addProgressMeasurement(record);
+    set({ progressMeasurements: [record, ...get().progressMeasurements] });
+  },
+
+  async addProgressPhoto(studentId, localUri, mimeType) {
+    const photo: ProgressPhoto = {
+      id: generateUUID(),
+      studentId,
+      measuredOn: todayKey(),
+      storagePath: '',
+      imageUrl: '',
+    };
+    const saved = await repo.addProgressPhoto(photo, localUri, mimeType);
+    set({ progressPhotos: [saved, ...get().progressPhotos] });
+  },
+
+  async removeProgressPhoto(photo) {
+    await repo.removeProgressPhoto(photo);
+    set({ progressPhotos: get().progressPhotos.filter((item) => item.id !== photo.id) });
+  },
+
+  async updateSettings(p) {
+    const next = { ...get().settings, ...p };
+    set({ settings: next });
+    setSoundEnabled(next.sound);
+    setHapticsEnabled(next.haptics);
+    await repo.saveSettings(next).catch(() => {});
+  },
+
+  async updateCoach(c) {
+    const next = { ...get().coach, ...c };
+    set({ coach: next });
+    await repo.saveCoach(next).catch(() => {});
+  },
+
+  async sendMessage(text, studentId, attachment) {
+    const state = get();
+    const targetId = studentId ?? state.activeStudentId;
+    const st = state.students.find((s) => s.id === targetId);
+    if (!st) throw new Error('Selecione um aluno antes de enviar a mensagem.');
+    if (!text.trim() && !attachment) throw new Error('Escreva uma mensagem ou selecione um anexo.');
+    const senderRole = state.role;
+    const from = senderRole === 'coach' ? state.coach.name : st.name;
+    const message = {
+      id: generateUUID(),
+      studentId: st.id,
+      from,
+      senderRole,
+      text: text.trim(),
+      ts: Date.now(),
+      attachment: attachment ? {
+        kind: attachment.kind,
+        name: attachment.name,
+        mimeType: attachment.mimeType,
+        size: attachment.size,
+        storagePath: '',
+        url: '',
+      } : undefined,
+    };
+    const savedMessage = await repo.addMessage(message, attachment?.uri);
+    set({ messages: [savedMessage, ...get().messages] });
+  },
+
+  async syncThread(studentId) {
+    const knownMessages = get().messages;
+    const thread = await repo.loadThread(studentId, knownMessages);
+    const currentMessages = get().messages;
+    const threadIds = new Set(thread.map((message) => message.id));
+    set({
+      messages: [
+        ...thread,
+        ...currentMessages.filter((message) => message.studentId !== studentId && !threadIds.has(message.id)),
+      ],
+    });
+  },
+
+  async markMessagesDelivered(studentId) {
+    await repo.markMessagesDelivered(studentId);
+    const state = get();
+    const deliveredAt = Date.now();
+    set({
+      messages: state.messages.map((message) => message.studentId === studentId
+        && message.senderRole !== state.role
+        ? { ...message, deliveredAt: message.deliveredAt ?? deliveredAt }
+        : message),
+    });
+  },
+
+  async markMessagesRead(studentId) {
+    const state = get();
+    if (!state.messages.some((message) => message.studentId === studentId
+      && message.senderRole !== state.role && !message.readAt)) return;
+    await repo.markMessagesRead(studentId);
+    const current = get();
+    const readAt = Date.now();
+    set({
+      messages: current.messages.map((message) => message.studentId === studentId
+        && message.senderRole !== current.role
+        ? { ...message, deliveredAt: message.deliveredAt ?? readAt, readAt: message.readAt ?? readAt }
+        : message),
+    });
+  },
+
+  async markMyMessagesDelivered() {
+    await repo.markMyMessagesDelivered();
+    const state = get();
+    const deliveredAt = Date.now();
+    set({
+      messages: state.messages.map((message) => message.senderRole !== state.role && !message.deliveredAt
+        ? { ...message, deliveredAt }
+        : message),
+    });
+  },
+
+  async reseed() {
+    await repo.seedRemote();
+    await get().bootstrap();
+    toast('Dados de exemplo carregados.', 'ok');
+  },
+}));
+
+export const workoutsOf = (sid: string | null) => useApp.getState().workouts.filter((w) => w.studentId === sid);
+export const sessionsOf = (sid: string | null) => useApp.getState().sessions.filter((s) => s.studentId === sid);
+
+export function streakOf(sid: string | null, sessions: Session[]) {
+  const set = new Set(sessions.filter((s) => s.studentId === sid).map((s) => s.date));
+  const off = set.has(todayKey()) ? 0 : set.has(daysAgo(1)) ? 1 : null;
+  if (off === null) return 0;
+  let n = 0;
+  while (set.has(daysAgo(off + n))) n++;
+  return n;
+}
+
+export function workoutForToday(sid: string | null, workouts: Workout[], date = new Date()) {
+  const dayIndex = (date.getDay() + 6) % 7;
+  const day = WORKOUT_DAYS[dayIndex]?.value;
+  return workouts.find((workout) => workout.studentId === sid && workout.dayOfWeek === day) ?? null;
+}
+
+export function last7(sessions: Session[]) {
+  const out: { key: string; n: number; d: Date }[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const key = daysAgo(i);
+    out.push({ key, n: sessions.filter((s) => s.date === key).length, d: new Date(Date.now() - i * 864e5) });
+  }
+  return out;
+}

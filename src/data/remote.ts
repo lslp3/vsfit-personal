@@ -1,0 +1,488 @@
+﻿import { supabase } from './client';
+import { AppData, Message, ProgressMeasurement, ProgressPhoto, Session, SetLog, Settings, Student, Workout, WorkoutItem } from '../domain/types';
+import { emptyData, seedData, newInviteCode } from './seed';
+import { Repo } from './repo';
+import { uid } from '../domain/library';
+
+const sb = () => {
+  if (!supabase) throw new Error('Supabase não configurado');
+  return supabase;
+};
+
+async function coachId(): Promise<string> {
+  const { data } = await sb().auth.getUser();
+  if (!data.user) throw new Error('Sessão expirada — entre novamente.');
+  return data.user.id;
+}
+
+const rowToItem = (r: any): WorkoutItem => ({ ...(r.params as WorkoutItem), eid: r.id, exId: r.exercise_id, tech: r.technique });
+const isEmailAddress = (value: string) => /^\S+@\S+\.\S+$/.test(value.trim());
+const studentDisplayName = (name: unknown, profileName?: unknown) => {
+  const studentName = typeof name === 'string' ? name.trim() : '';
+  if (studentName && !isEmailAddress(studentName)) return studentName;
+  const linkedProfileName = typeof profileName === 'string' ? profileName.trim() : '';
+  return linkedProfileName && !isEmailAddress(linkedProfileName) ? linkedProfileName : 'Aluno';
+};
+const rowToStudent = (r: any, profileName?: string): Student => ({
+  id: r.id, coachId: r.coach_id ?? undefined, profileId: r.profile_id ?? null,
+  name: studentDisplayName(r.name, profileName), email: r.email ?? '', goal: r.goal ?? 'Hipertrofia',
+  status: r.status, adherence: r.adherence, code: r.invite_code, notes: r.notes ?? '',
+  since: (r.created_at ?? '').slice(0, 10),
+  guardianConsentAt: r.guardian_consent_at ?? null, guardianConsentBy: r.guardian_consent_by ?? null,
+});
+const rowToWorkout = (r: any): Workout => ({
+  id: r.id, title: r.title, focus: r.focus ?? '', studentId: r.student_id, desc: r.description ?? '',
+  dayOfWeek: r.day_of_week ?? null,
+  updatedAt: new Date(r.updated_at ?? Date.now()).getTime(),
+  items: (r.workout_items ?? []).sort((a: any, b: any) => a.position - b.position).map(rowToItem),
+});
+const rowToSession = (r: any): Session => {
+  const logs: SetLog[] = (r.set_logs ?? []).map((l: any) => ({
+    ei: l.ei ?? 0, exId: l.exercise_id, exName: l.ex_name ?? l.exercise_id, tech: l.technique,
+    label: l.label ?? '', reps: l.reps ?? 0, load: Number(l.load_kg ?? 0), rpe: l.rpe, secs: l.hold_s ?? 0,
+  }));
+  const date = new Date(r.started_at);
+  return {
+    id: r.id, studentId: r.student_id, workoutId: r.workout_id ?? '', title: r.title ?? 'Treino',
+    date: date.toISOString().slice(0, 10), ts: date.getTime(), duration: r.duration_s ?? 0,
+    volume: Number(r.volume_kg ?? 0), sets: logs.length, rpeAvg: r.rpe_avg ? Number(r.rpe_avg) : null,
+    partial: !!r.partial, logs,
+  };
+};
+const rowToProgressMeasurement = (r: any): ProgressMeasurement => ({
+  id: r.id,
+  studentId: r.student_id,
+  measuredOn: r.measured_on,
+  weightKg: r.weight_kg == null ? null : Number(r.weight_kg),
+  waistCm: r.waist_cm == null ? null : Number(r.waist_cm),
+  hipCm: r.hip_cm == null ? null : Number(r.hip_cm),
+  targetWeightKg: r.target_weight_kg == null ? null : Number(r.target_weight_kg),
+});
+const rowToProgressPhoto = (r: any, imageUrl: string): ProgressPhoto => ({
+  id: r.id,
+  studentId: r.student_id,
+  measuredOn: r.measured_on,
+  storagePath: r.storage_path,
+  imageUrl,
+});
+
+async function signProgressPhotos(rows: any[]): Promise<ProgressPhoto[]> {
+  if (!rows.length) return [];
+  const { data, error } = await sb().storage.from('progress-photos')
+    .createSignedUrls(rows.map((row) => row.storage_path), 60 * 60 * 24);
+  if (error) throw error;
+  return rows.map((row, index) => {
+    const signed = data[index];
+    if (signed.error || !signed.signedUrl) {
+      throw new Error(signed.error ?? 'Não foi possível gerar um link seguro para uma foto de evolução.');
+    }
+    return rowToProgressPhoto(row, signed.signedUrl);
+  });
+}
+
+function messageKind(mimeType: string): NonNullable<Message['attachment']>['kind'] {
+  if (mimeType.startsWith('image/')) return 'image';
+  if (mimeType.startsWith('video/')) return 'video';
+  if (mimeType.startsWith('audio/')) return 'audio';
+  return 'document';
+}
+
+async function loadMessages(rows: any[], knownMessages: Message[] = []): Promise<Message[]> {
+  const knownById = new Map(knownMessages.map((message) => [message.id, message]));
+  const attachedRows = rows.filter((row) => row.attachment_path && !knownById.get(row.id)?.attachment?.url);
+  const signedUrls = attachedRows.length
+    ? await sb().storage.from('chat-attachments')
+      .createSignedUrls(attachedRows.map((row) => row.attachment_path), 60 * 60 * 24)
+    : null;
+  if (signedUrls?.error) throw signedUrls.error;
+  let attachmentIndex = 0;
+  return rows.map((row) => {
+    let attachment: Message['attachment'];
+    if (row.attachment_path) {
+      const known = knownById.get(row.id)?.attachment;
+      if (known?.url && known.storagePath === row.attachment_path) {
+        attachment = known;
+      } else {
+        const signed = signedUrls?.data[attachmentIndex++];
+        if (!signed || signed.error || !signed.signedUrl) {
+          throw new Error(signed?.error ?? 'Não foi possível gerar um link seguro para um anexo do chat.');
+        }
+        const mimeType = row.attachment_mime_type ?? 'application/octet-stream';
+        attachment = {
+          kind: row.attachment_kind ?? messageKind(mimeType),
+          name: row.attachment_name ?? 'Anexo',
+          mimeType,
+          size: Number(row.attachment_size ?? 0),
+          storagePath: row.attachment_path,
+          url: signed.signedUrl,
+        };
+      }
+    }
+    return {
+      id: row.id,
+      studentId: row.student_id,
+      from: row.sender_role === 'coach' ? 'Personal' : 'Aluno',
+      senderRole: row.sender_role ?? 'student',
+      text: row.body ?? '',
+      ts: new Date(row.created_at).getTime(),
+      deliveredAt: row.delivered_at ? new Date(row.delivered_at).getTime() : null,
+      readAt: row.read_at ? new Date(row.read_at).getTime() : null,
+      attachment,
+    };
+  });
+}
+
+export const remoteRepo: Repo = {
+  mode: 'supabase',
+
+  async load(): Promise<AppData> {
+    const cid = await coachId();
+    const base = emptyData();
+    const { data: prof, error: profileError } = await sb().from('profiles').select('*').eq('id', cid).maybeSingle();
+    if (profileError) throw profileError;
+
+    if (prof?.role === 'student') {
+      const { data: studentRow, error: studentError } = await sb()
+        .from('students').select('*').eq('profile_id', cid).maybeSingle();
+      if (studentError) throw studentError;
+      if (!studentRow) throw new Error('Esta conta de aluno ainda não foi vinculada a um personal. Aceite o convite enviado pelo personal.');
+
+      const [wks, sess, msgs, measurements, photos] = await Promise.all([
+        sb().from('workouts').select('*, workout_items(*)').eq('student_id', studentRow.id).order('updated_at', { ascending: false }),
+        sb().from('sessions').select('*, set_logs(*)').eq('student_id', studentRow.id).order('started_at', { ascending: false }).limit(120),
+        sb().from('messages').select('*').eq('student_id', studentRow.id).order('created_at', { ascending: false }).limit(200),
+        sb().from('progress_measurements').select('*').eq('student_id', studentRow.id).order('measured_on', { ascending: false }).limit(120),
+        sb().from('progress_photos').select('*').eq('student_id', studentRow.id).order('measured_on', { ascending: false }).limit(120),
+      ]);
+      if (wks.error) throw wks.error;
+      if (sess.error) throw sess.error;
+      if (msgs.error) throw msgs.error;
+      if (measurements.error) throw measurements.error;
+      if (photos.error) throw photos.error;
+
+      return {
+        role: 'student',
+        coach: { name: 'Personal', email: '', cref: '' },
+        students: [rowToStudent(studentRow, prof?.name)],
+        workouts: (wks.data ?? []).map(rowToWorkout),
+        sessions: (sess.data ?? []).map(rowToSession),
+        progressMeasurements: (measurements.data ?? []).map(rowToProgressMeasurement),
+        progressPhotos: await signProgressPhotos(photos.data ?? []),
+        messages: await loadMessages(msgs.data ?? []),
+        settings: { ...base.settings, ...(prof?.settings as Settings | null) },
+      };
+    }
+
+    const [studs, wks, sess, msgs, measurements, photos] = await Promise.all([
+      sb().from('students').select('*, student_profile:profiles!students_profile_id_fkey(name)').eq('coach_id', cid).order('created_at', { ascending: false }),
+      sb().from('workouts').select('*, workout_items(*)').eq('coach_id', cid).order('updated_at', { ascending: false }),
+      sb().from('sessions').select('*, set_logs(*), students!inner(coach_id)').eq('students.coach_id', cid).order('started_at', { ascending: false }).limit(120),
+      sb().from('messages').select('*, students!inner(name, coach_id)').eq('students.coach_id', cid).order('created_at', { ascending: false }).limit(400),
+      sb().from('progress_measurements').select('*, students!inner(coach_id)').eq('students.coach_id', cid).order('measured_on', { ascending: false }).limit(600),
+      sb().from('progress_photos').select('*, students!inner(coach_id)').eq('students.coach_id', cid).order('measured_on', { ascending: false }).limit(600),
+    ]);
+
+    if (studs.error) throw studs.error;
+    if (wks.error) throw wks.error;
+    if (sess.error) throw sess.error;
+    if (msgs.error) throw msgs.error;
+    if (measurements.error) throw measurements.error;
+    if (photos.error) throw photos.error;
+
+    const students = (studs.data ?? []).map((row: any) => rowToStudent(row, row.student_profile?.name));
+    const workouts = (wks.data ?? []).map(rowToWorkout);
+    const sessions = (sess.data ?? []).map(rowToSession);
+
+    let settings = base.settings;
+    try {
+      const meta = prof?.settings as Settings | null;
+      if (meta) settings = { ...settings, ...meta };
+    } catch {}
+
+    return {
+      role: 'coach',
+      coach: { name: prof?.name ?? 'Personal', email: prof?.email ?? '', cref: prof?.cref ?? '' },
+      students, workouts, sessions,
+      progressMeasurements: (measurements.data ?? []).map(rowToProgressMeasurement),
+      progressPhotos: await signProgressPhotos(photos.data ?? []),
+      messages: await loadMessages(msgs.data ?? []),
+      settings,
+    };
+  },
+
+  async saveStudent(s) {
+    console.log('💾 [remoteRepo] Salvando aluno:', s.name, 'ID:', s.id);
+    try {
+      const cid = await coachId();
+      console.log('👤 [remoteRepo] coach_id obtido:', cid);
+      
+      const payload = {
+        id: s.id,
+        coach_id: cid,
+        name: s.name,
+        email: s.email,
+        goal: s.goal,
+        status: s.status,
+        invite_code: s.code,
+        adherence: s.adherence,
+        notes: s.notes,
+        guardian_consent_at: s.guardianConsentAt ?? null,
+        guardian_consent_by: s.guardianConsentBy ?? (s.guardianConsentAt ? cid : null),
+      };
+      console.log('📦 [remoteRepo] Payload:', JSON.stringify(payload));
+      
+      const { data, error } = await sb().from('students').upsert(payload, { onConflict: 'id' });
+      
+      if (error) {
+        console.error('❌ [remoteRepo] ERRO ao salvar aluno:', error);
+        throw error;
+      }
+      console.log('✅ [remoteRepo] Aluno salvo com sucesso:', data);
+    } catch (err) {
+      console.error('💥 [remoteRepo] Exceção em saveStudent:', err);
+      throw err;
+    }
+  },
+
+  async removeStudents(ids) {
+    const { error } = await sb().from('students').delete().in('id', ids);
+    if (error) throw error;
+  },
+
+  async saveWorkout(w) {
+    const cid = await coachId();
+    const { error } = await sb().from('workouts').upsert({
+      id: w.id, coach_id: cid, student_id: w.studentId, title: w.title,
+      focus: w.focus, day_of_week: w.dayOfWeek, description: w.desc, updated_at: new Date(w.updatedAt).toISOString(),
+    });
+    if (error) throw error;
+    await sb().from('workout_items').delete().eq('workout_id', w.id);
+    if (w.items.length) {
+      const rows = w.items.map((it, i) => ({
+        workout_id: w.id, position: i, exercise_id: it.exId, technique: it.tech, params: it,
+      }));
+      const { error: e2 } = await sb().from('workout_items').insert(rows);
+      if (e2) throw e2;
+    }
+  },
+
+  async removeWorkout(id) {
+    const { error } = await sb().from('workouts').delete().eq('id', id);
+    if (error) throw error;
+  },
+
+  async addSession(s) {
+    const { error } = await sb().from('sessions').insert({
+      id: s.id, student_id: s.studentId, workout_id: s.workoutId || null, title: s.title,
+      started_at: new Date(s.ts).toISOString(), duration_s: s.duration,
+      volume_kg: s.volume, rpe_avg: s.rpeAvg, partial: s.partial,
+    });
+    if (error) throw error;
+    if (s.logs.length) {
+      const { error: e2 } = await sb().from('set_logs').insert(
+        s.logs.map((l) => ({
+          session_id: s.id, exercise_id: l.exId, ex_name: l.exName, ei: l.ei, label: l.label,
+          reps: l.reps, load_kg: l.load, rpe: l.rpe, hold_s: l.secs ?? 0, technique: l.tech,
+        })),
+      );
+      if (e2) throw e2;
+    }
+  },
+
+  async addProgressMeasurement(m: ProgressMeasurement) {
+    const { error } = await sb().from('progress_measurements').insert({
+      id: m.id,
+      student_id: m.studentId,
+      measured_on: m.measuredOn,
+      weight_kg: m.weightKg,
+      waist_cm: m.waistCm,
+      hip_cm: m.hipCm,
+      target_weight_kg: m.targetWeightKg,
+    });
+    if (error) throw error;
+  },
+
+  async addProgressPhoto(photo: ProgressPhoto, localUri: string, mimeType: string) {
+    const cid = await coachId();
+    const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+    const storagePath = `${photo.studentId}/${photo.id}.${extension}`;
+    const response = await fetch(localUri);
+    if (!response.ok) throw new Error('Não foi possível ler a foto selecionada.');
+    const file = await response.arrayBuffer();
+    if (file.byteLength > 10 * 1024 * 1024) throw new Error('A foto otimizada excede o limite de 10 MB.');
+    const { error: uploadError } = await sb().storage.from('progress-photos').upload(storagePath, file, {
+      contentType: mimeType,
+      upsert: false,
+    });
+    if (uploadError) {
+      if (uploadError.message.toLowerCase().includes('bucket not found')) {
+        throw new Error('O armazenamento de fotos não foi criado no Supabase. Execute novamente o arquivo supabase/schema.sql.');
+      }
+      if (uploadError.message.toLowerCase().includes('row-level security')) {
+        throw new Error(`O Supabase bloqueou o envio do arquivo pela policy do Storage: ${uploadError.message}. Execute novamente o schema.sql atualizado.`);
+      }
+      throw uploadError;
+    }
+
+    const { error: insertError } = await sb().from('progress_photos').insert({
+      id: photo.id,
+      student_id: photo.studentId,
+      measured_on: photo.measuredOn,
+      storage_path: storagePath,
+      recorded_by: cid,
+    });
+    if (insertError) {
+      const { error: cleanupError } = await sb().storage.from('progress-photos').remove([storagePath]);
+      if (cleanupError) {
+        throw new Error(`Não foi possível registrar a foto (${insertError.message}) nem remover o arquivo enviado (${cleanupError.message}).`);
+      }
+      if (insertError.message.toLowerCase().includes('row-level security')) {
+        throw new Error(`O arquivo foi enviado, mas a tabela progress_photos bloqueou o registro pela policy do banco: ${insertError.message}. Execute novamente o schema.sql atualizado.`);
+      }
+      throw insertError;
+    }
+
+    const { data: signed, error: signedError } = await sb().storage
+      .from('progress-photos')
+      .createSignedUrl(storagePath, 60 * 60 * 24);
+    if (signedError) {
+      const { error: rowCleanupError } = await sb().from('progress_photos').delete().eq('id', photo.id);
+      const { error: fileCleanupError } = await sb().storage.from('progress-photos').remove([storagePath]);
+      if (rowCleanupError || fileCleanupError) {
+        throw new Error(`Não foi possível gerar link seguro para a foto (${signedError.message}); a limpeza também falhou${rowCleanupError ? ` no registro (${rowCleanupError.message})` : ''}${fileCleanupError ? ` no arquivo (${fileCleanupError.message})` : ''}.`);
+      }
+      throw signedError;
+    }
+    return { ...photo, storagePath, imageUrl: signed.signedUrl };
+  },
+
+  async removeProgressPhoto(photo: ProgressPhoto) {
+    const { error: rowError } = await sb().from('progress_photos').delete().eq('id', photo.id);
+    if (rowError) throw rowError;
+    const { error: storageError } = await sb().storage.from('progress-photos').remove([photo.storagePath]);
+    if (storageError) throw storageError;
+  },
+
+  async saveSettings(s) {
+    const cid = await coachId();
+    const { error } = await sb().from('profiles').update({ settings: s }).eq('id', cid);
+    if (error) throw error;
+  },
+
+  async saveCoach(c) {
+    const cid = await coachId();
+    const { error } = await sb().from('profiles').update({ name: c.name, email: c.email, cref: c.cref }).eq('id', cid);
+    if (error) throw error;
+  },
+
+  async addMessage(message, localUri) {
+    let storagePath: string | null = null;
+    if (message.attachment) {
+      if (!localUri) throw new Error('Arquivo do anexo não encontrado.');
+      if (message.attachment.size > 25 * 1024 * 1024) throw new Error('Cada anexo pode ter no máximo 25 MB.');
+      const response = await fetch(localUri);
+      if (!response.ok) throw new Error('Não foi possível ler o arquivo selecionado.');
+      const file = await response.arrayBuffer();
+      if (file.byteLength > 25 * 1024 * 1024) throw new Error('Cada anexo pode ter no máximo 25 MB.');
+      const extension = message.attachment.name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '') || 'file';
+      storagePath = `${message.studentId}/${message.id}.${extension}`;
+      const { error: uploadError } = await sb().storage.from('chat-attachments').upload(storagePath, file, {
+        contentType: message.attachment.mimeType,
+        upsert: false,
+      });
+      if (uploadError) {
+        if (uploadError.message.toLowerCase().includes('bucket not found')) {
+          throw new Error('O armazenamento de anexos não foi criado no Supabase. Execute novamente o arquivo supabase/schema.sql.');
+        }
+        if (uploadError.message.toLowerCase().includes('row-level security')) {
+          throw new Error(`O Supabase bloqueou o envio do anexo pela policy do Storage: ${uploadError.message}. Execute novamente o schema.sql atualizado.`);
+        }
+        throw uploadError;
+      }
+    }
+
+    const { error } = await sb().from('messages').insert({
+      id: message.id,
+      student_id: message.studentId,
+      body: message.text,
+      sender_role: message.senderRole,
+      attachment_path: storagePath,
+      attachment_name: message.attachment?.name ?? null,
+      attachment_mime_type: message.attachment?.mimeType ?? null,
+      attachment_size: message.attachment?.size ?? null,
+      attachment_kind: message.attachment?.kind ?? null,
+    });
+    if (error) {
+      if (storagePath) {
+        const { error: cleanupError } = await sb().storage.from('chat-attachments').remove([storagePath]);
+        if (cleanupError) {
+          throw new Error(`Não foi possível salvar a mensagem (${error.message}) nem remover o anexo enviado (${cleanupError.message}).`);
+        }
+      }
+      if (error.message.toLowerCase().includes('row-level security')) {
+        throw new Error(`O Supabase bloqueou a mensagem pela policy do banco: ${error.message}. Execute novamente o schema.sql atualizado.`);
+      }
+      throw error;
+    }
+
+    let attachment = message.attachment;
+    if (attachment && storagePath) {
+      const { data, error: signedError } = await sb().storage.from('chat-attachments')
+        .createSignedUrl(storagePath, 60 * 60 * 24);
+      if (signedError) {
+        throw new Error(`A mensagem foi salva, mas não foi possível gerar um link seguro para o anexo: ${signedError.message}. Recarregue o chat.`);
+      }
+      attachment = { ...attachment, storagePath, url: data.signedUrl };
+    }
+    return { ...message, deliveredAt: null, readAt: null, attachment };
+  },
+
+  async loadThread(studentId, knownMessages) {
+    const { data, error } = await sb().from('messages')
+      .select('*')
+      .eq('student_id', studentId)
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (error) throw error;
+    return loadMessages(data ?? [], knownMessages);
+  },
+
+  async markMessagesDelivered(studentId) {
+    const { error } = await sb().rpc('mark_student_messages_delivered', { p_student_id: studentId });
+    if (error) throw error;
+  },
+
+  async markMessagesRead(studentId) {
+    const { error } = await sb().rpc('mark_student_messages_read', { p_student_id: studentId });
+    if (error) throw error;
+  },
+
+  async markMyMessagesDelivered() {
+    const { error } = await sb().rpc('mark_my_messages_delivered');
+    if (error) throw error;
+  },
+
+  async seedRemote() {
+    const cid = await coachId();
+    const d = seedData();
+    await sb().from('profiles').upsert({ id: cid, role: 'coach', name: d.coach.name, email: d.coach.email, cref: d.coach.cref });
+    for (const s of d.students) {
+      await sb().from('students').insert({
+        coach_id: cid, name: s.name, email: s.email, goal: s.goal, status: s.status,
+        invite_code: s.code + '-' + uid().slice(0, 3), adherence: s.adherence, notes: s.notes,
+      });
+    }
+    const { data: studs } = await sb().from('students').select('id,name').eq('coach_id', cid);
+    for (const w of d.workouts) {
+      const target = studs?.find((x: any) => x.name === d.students.find((s) => s.id === w.studentId)?.name);
+      const { data: created } = await sb().from('workouts').insert({
+        coach_id: cid, student_id: target?.id ?? null, title: w.title, focus: w.focus, day_of_week: w.dayOfWeek, description: w.desc,
+      }).select().single();
+      if (created) {
+        await sb().from('workout_items').insert(
+          w.items.map((it, i) => ({ workout_id: created.id, position: i, exercise_id: it.exId, technique: it.tech, params: it })),
+        );
+      }
+    }
+  },
+};

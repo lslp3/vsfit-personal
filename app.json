@@ -1,0 +1,35 @@
+﻿{
+  "expo": {
+    "name": "VSFIT Personal",
+    "slug": "vsfit-personal",
+    "scheme": "vsfit-personal",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#08091A",
+    "primaryColor": "#E50914",
+    "splash": { "backgroundColor": "#08091A", "resizeMode": "contain" },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.vsfit.personal",
+      "infoPlist": {
+        "UIBackgroundModes": ["audio"],
+        "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": true }
+      }
+    },
+    "android": {
+      "package": "app.vsfit.personal",
+      "adaptiveIcon": { "backgroundColor": "#08091A" },
+      "permissions": ["VIBRATE", "WAKE_LOCK", "POST_NOTIFICATIONS"],
+      "softwareKeyboardLayoutMode": "resize"
+    },
+    "web": { "bundler": "metro", "output": "single" },
+    "plugins": [
+      "expo-font",
+      ["expo-image-picker", { "photosPermission": "Permita o acesso às fotos para adicionar imagens de evolução ao seu acompanhamento." }],
+      ["expo-av", { "microphonePermission": "Permita o acesso ao microfone para gravar áudios nas conversas." }],
+    ],
+    "experiments": { "tsconfigPaths": true }
+  }
+}

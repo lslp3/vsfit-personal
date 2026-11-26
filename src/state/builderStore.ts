@@ -1,0 +1,33 @@
+import { create } from 'zustand';
+import { Workout, WorkoutItem } from '../domain/types';
+
+interface BuilderState {
+  draft: Workout | null;
+  dirty: boolean;
+  setDraft: (draft: Workout | null) => void;
+  updateDraft: (update: (draft: Workout) => Workout) => void;
+  setDirty: (dirty: boolean) => void;
+  addExercise: (item: WorkoutItem) => boolean;
+}
+
+export const useBuilder = create<BuilderState>((set, get) => ({
+  draft: null,
+  dirty: false,
+  setDraft(draft) {
+    set({ draft, dirty: false });
+  },
+  updateDraft(update) {
+    const draft = get().draft;
+    if (!draft) return;
+    set({ draft: update(draft), dirty: true });
+  },
+  setDirty(dirty) {
+    set({ dirty });
+  },
+  addExercise(item) {
+    const draft = get().draft;
+    if (!draft) return false;
+    set({ draft: { ...draft, items: [...draft.items, item] }, dirty: true });
+    return true;
+  },
+}));
