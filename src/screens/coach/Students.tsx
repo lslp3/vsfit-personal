@@ -1,43 +1,55 @@
 import React from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { Avatar, Btn, Card, Empty, IconBtn, Input, Kicker, Meter, Row, Screen, Select, Spacer } from '../../components/ui';
-import { useApp } from '../../state/appStore';
+import { Btn, Card, Empty, Input, Loader, Row, Screen, Select, Spacer } from '../../components/ui';
+import { useApp, streakOf } from '../../state/appStore';
 import { Student } from '../../domain/types';
-import { fmtDate } from '../../domain/library';
-import { C, F, R, S, T, alpha } from '../../theme';
+import { timeAgo } from '../../domain/library';
+import { C, F, S, T, alpha, initials } from '../../theme';
 import { openModal, toast } from '../../state/uiStore';
 import { haptic } from '../../services/native';
 
-type Filter = 'todos' | 'ativo' | 'inativo';
+type Filter = 'todos' | 'ativo' | 'pendente' | 'pausado';
 type Sort = 'nome' | 'adesao' | 'recente';
 
-const ACTIVE = C.green;
+const FILTERS: { key: Filter; label: string; color?: string }[] = [
+  { key: 'todos', label: 'Todos' },
+  { key: 'ativo', label: 'Ativos', color: C.green },
+  { key: 'pendente', label: 'Pendentes', color: C.amber },
+  { key: 'pausado', label: 'Pausados', color: C.dim },
+];
+
+const STATUS_LABEL: Record<string, string> = {
+  ativo: 'Ativo', pendente: 'Pendente', pausado: 'Pausado',
+};
 
 export default function Students() {
   const nav = useNavigation<any>();
+  const ready = useApp((s) => s.ready);
   const students = useApp((s) => s.students);
-  const workouts = useApp((s) => s.workouts);
+  const sessions = useApp((s) => s.sessions);
   const deleteStudents = useApp((s) => s.deleteStudents);
   const [q, setQ] = React.useState('');
   const [filter, setFilter] = React.useState<Filter>('todos');
   const [sort, setSort] = React.useState<Sort>('nome');
   const [sel, setSel] = React.useState<Set<string>>(new Set());
+  const [selectMode, setSelectMode] = React.useState(false);
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
 
   const list = React.useMemo(() => {
     let arr = [...students];
-    const term = q.trim().toLowerCase();
+    const term = q.trim().toLocaleLowerCase('pt-BR');
     if (term) {
       arr = arr.filter((s) =>
-        s.name.toLowerCase().includes(term)
-        || s.goal.toLowerCase().includes(term)
-        || s.email.toLowerCase().includes(term),
+        s.name.toLocaleLowerCase('pt-BR').includes(term)
+        || s.goal.toLocaleLowerCase('pt-BR').includes(term)
+        || s.email.toLocaleLowerCase('pt-BR').includes(term),
       );
     }
-    if (filter === 'ativo') arr = arr.filter((s) => s.status === 'ativo');
-    if (filter === 'inativo') arr = arr.filter((s) => s.status !== 'ativo');
+    if (filter !== 'todos') arr = arr.filter((s) => s.status === filter);
     arr.sort((a, b) =>
       sort === 'adesao' ? (b.adherence ?? -1) - (a.adherence ?? -1)
         : sort === 'recente' ? b.since.localeCompare(a.since)
@@ -45,109 +57,165 @@ export default function Students() {
     return arr;
   }, [students, q, filter, sort]);
 
-  const count = (f: Filter) => students.filter((s) =>
-    f === 'todos' ? true : f === 'ativo' ? s.status === 'ativo' : s.status !== 'ativo',
-  ).length;
+  const count = (f: Filter) => f === 'todos'
+    ? students.length
+    : students.filter((s) => s.status === f).length;
+
   const toggle = (id: string) => {
     const next = new Set(sel);
-    next.has(id) ? next.delete(id) : next.add(id);
+    if (next.has(id)) next.delete(id); else next.add(id);
     setSel(next);
+    setSelectMode(next.size > 0);
     haptic.tap();
   };
   const allSelected = list.length > 0 && list.every((s) => sel.has(s.id));
 
+  const askDelete = () => {
+    const ids = [...sel];
+    openModal({
+      type: 'confirm',
+      title: 'Excluir alunos selecionados?',
+      body: `${ids.length} aluno(s) serão removidos. Os treinos vinculados ficarão como modelos.`,
+      confirmLabel: 'Excluir',
+      danger: true,
+      onConfirm: async () => {
+        await deleteStudents(ids);
+        setSel(new Set());
+        setSelectMode(false);
+      },
+    });
+  };
+
   return (
-    <Screen>
-      <Row gap={13} style={{ marginTop: 2, alignItems: 'flex-start' }}>
-        <View style={{ width: 5, height: 48, borderRadius: R.pill, backgroundColor: C.orange, marginTop: 3 }} />
-        <Ionicons name="people" size={27} color={C.tx} style={{ marginTop: 8 }} />
-        <View style={{ flex: 1 }}>
-          <Text style={T.hero}>Meus Alunos</Text>
-          <Text style={[T.small, { marginTop: 2 }]}>Acompanhe seus alunos e gerencie seus treinos.</Text>
+    <Screen padTop={insets.top + S.sm}>
+      <Row gap={12} style={{ alignItems: 'flex-start' }}>
+        <View style={ss.headerText}>
+          <Text style={ss.title}>Alunos</Text>
+          <Text style={ss.subtitle}>
+            {count('ativo')} ativos • {count('pendente')} aguardando convite
+          </Text>
         </View>
-        <Btn label={width > 460 ? 'Convidar aluno' : 'Convidar'} icon="person-add" size="sm" variant="orange" onPress={() => openModal({ type: 'studentForm' })} />
+        <Pressable
+          onPress={() => openModal({ type: 'studentForm' })}
+          accessibilityRole="button"
+          accessibilityLabel="Convidar aluno"
+          hitSlop={8}
+          style={ss.addButton}
+        >
+          <Ionicons name="add" size={22} color="#FFFFFF" />
+        </Pressable>
       </Row>
 
-      <Row gap={9} style={{ marginTop: S.lg, alignItems: 'center' }}>
-        <View style={{ flex: 1, minWidth: 140 }}>
-          <Ionicons name="search" size={17} color={C.dim} style={{ position: 'absolute', left: 13, top: 13, zIndex: 1 }} />
-          <Input value={q} onChangeText={setQ} placeholder="Buscar aluno..." style={{ paddingLeft: 39, borderRadius: R.pill }} />
-        </View>
-        <View style={{ width: width < 380 ? 110 : 142 }}>
+      <View style={ss.searchRow}>
+        <Ionicons name="search" size={17} color="#8E8E93" style={ss.searchIcon} />
+        <Input value={q} onChangeText={setQ} placeholder="Buscar por nome" style={ss.searchInput} />
+      </View>
+
+      <Row gap={9} style={{ marginTop: 10, alignItems: 'center' }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={ss.filterScroll}
+          style={ss.filterScroller}
+        >
+          {FILTERS.map((item) => {
+            const active = filter === item.key;
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() => { setFilter(item.key); haptic.phase(); }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                style={[ss.filter, active ? ss.filterActive : ss.filterInactive]}
+              >
+                <Text style={[ss.filterLabel, active ? ss.filterLabelActive : ss.filterLabelInactive]} numberOfLines={1}>
+                  {item.label} ({count(item.key)})
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        <View style={{ width: width < 380 ? 112 : 142 }}>
           <Select<Sort>
             value={sort}
             onChange={setSort}
-            options={[{ value: 'nome', label: 'Nome A–Z' }, { value: 'adesao', label: 'Maior adesão' }, { value: 'recente', label: 'Mais recentes' }]}
+            options={[
+              { value: 'nome', label: 'Nome A–Z' },
+              { value: 'adesao', label: 'Maior adesão' },
+              { value: 'recente', label: 'Mais recentes' },
+            ]}
             placeholder="Ordenar"
           />
         </View>
       </Row>
 
-      <Row gap={8} style={{ marginTop: 12 }}>
-        {([
-          ['todos', 'Todos', count('todos')],
-          ['ativo', 'Ativos', count('ativo')],
-          ['inativo', 'Inativos', count('inativo')],
-        ] as const).map(([key, label, total]) => {
-          const active = filter === key;
-          return (
-            <Pressable
-              key={key}
-              onPress={() => { setFilter(key); haptic.phase(); }}
-              style={{
-                flex: 1, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-                paddingHorizontal: 8, borderRadius: R.pill, borderWidth: 1,
-                borderColor: active ? C.orange : C.line2,
-                backgroundColor: active ? C.orange : C.s1,
-              }}
-            >
-              {key !== 'todos' && <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: key === 'ativo' ? ACTIVE : C.dim }} />}
-              <Text style={{ fontFamily: F.bodyS, fontSize: width < 380 ? 11 : 12.5, color: active ? '#fff' : C.mut }} numberOfLines={1}>
-                {label} ({total})
-              </Text>
-            </Pressable>
-          );
-        })}
-      </Row>
-
       <Row style={{ justifyContent: 'space-between', marginTop: 14, marginBottom: 8 }}>
         <Text style={[T.label, { color: C.dim }]}>{list.length} aluno(s)</Text>
         {!!list.length && (
-          <Pressable onPress={() => setSel(allSelected ? new Set() : new Set(list.map((s) => s.id)))} hitSlop={8}>
-            <Text style={{ fontFamily: F.bodyS, color: C.orange, fontSize: 11.5 }}>{allSelected ? 'Desmarcar todos' : 'Selecionar todos'}</Text>
+          <Pressable
+            onPress={() => {
+              const next = allSelected ? new Set<string>() : new Set(list.map((s) => s.id));
+              setSel(next);
+              setSelectMode(next.size > 0);
+            }}
+            hitSlop={8}
+          >
+            <Text style={{ fontFamily: F.bodyS, color: C.brand, fontSize: 11.5 }}>
+              {allSelected ? 'Desmarcar todos' : 'Selecionar todos'}
+            </Text>
           </Pressable>
         )}
       </Row>
 
-      <View style={{ gap: 10 }}>
-        {list.length ? list.map((student) => (
-          <StudentCard
-            key={student.id}
-            student={student}
-            workout={workouts.filter((w) => w.studentId === student.id).sort((a, b) => b.updatedAt - a.updatedAt)[0]}
-            selected={sel.has(student.id)}
-            onToggle={() => toggle(student.id)}
-            onDetails={() => openModal({ type: 'studentDetail', id: student.id })}
-          />
-        )) : (
-          <Card>
-            <Empty
-              icon="search-outline"
-              title="Nenhum aluno encontrado"
-              body="Ajuste a busca ou os filtros para ver seus alunos."
-              action={<Btn label="Limpar filtros" size="sm" onPress={() => { setQ(''); setFilter('todos'); }} />}
+      {!ready ? (
+        <View style={ss.loading}><Loader label="Carregando alunos" /></View>
+      ) : (
+        <View style={{ gap: 10 }}>
+          {list.length ? list.map((student) => (
+            <StudentCard
+              key={student.id}
+              student={student}
+              sessions={sessions}
+              selected={sel.has(student.id)}
+              selectionMode={selectMode}
+              onToggle={() => toggle(student.id)}
+              onDetails={() => nav.navigate('StudentDetail', { studentId: student.id, tab: 'overview' })}
+              onCreateWorkout={() => nav.navigate('Builder', { studentId: student.id })}
             />
-          </Card>
-        )}
-      </View>
+          )) : (
+            <Card>
+              {students.length === 0 ? (
+                <Empty
+                  icon="person-add-outline"
+                  title="Sua equipe começa com uma conexão."
+                  body="Crie um convite e acompanhe cada etapa da evolução dos seus alunos."
+                  action={<Btn label="Convidar aluno" size="sm" onPress={() => openModal({ type: 'studentForm' })} />}
+                />
+              ) : (
+                <Empty
+                  icon="search-outline"
+                  title="Nenhum aluno encontrado"
+                  body="Ajuste a busca ou os filtros para ver seus alunos."
+                  action={<Btn label="Limpar filtros" size="sm" onPress={() => { setQ(''); setFilter('todos'); }} />}
+                />
+              )}
+            </Card>
+          )}
+        </View>
+      )}
 
       {sel.size > 0 && (
-        <Row gap={10} style={{ marginTop: 12, backgroundColor: C.s3, borderWidth: 1, borderColor: alpha(C.orange, 0.35), borderRadius: R.md, padding: 12, flexWrap: 'wrap' }}>
-          <Text style={[T.monoB, { color: C.orange }]}>{sel.size} selecionado(s)</Text>
+        <Row gap={10} style={[ss.selection, { borderColor: alpha(C.brand, 0.35) }]}>
+          <Text style={[T.monoB, { color: C.brand }]}>{sel.size} selecionado(s)</Text>
           <Spacer />
-          <Btn label="Lembrar" icon="notifications-outline" size="sm" onPress={() => { toast(`Lembrete enviado para ${sel.size} aluno(s) 🔔`); setSel(new Set()); }} />
-          <Btn label="Excluir" icon="trash-outline" size="sm" variant="danger" onPress={() => { deleteStudents([...sel]); setSel(new Set()); }} />
-          <Btn label="Limpar" size="sm" variant="quiet" onPress={() => setSel(new Set())} />
+          <Btn
+            label="Lembrar"
+            icon="notifications-outline"
+            size="sm"
+            onPress={() => { toast(`Lembrete enviado para ${sel.size} aluno(s) 🔔`); setSel(new Set()); setSelectMode(false); }}
+          />
+          <Btn label="Excluir" icon="trash-outline" size="sm" variant="danger" onPress={askDelete} />
+          <Btn label="Limpar" size="sm" variant="quiet" onPress={() => { setSel(new Set()); setSelectMode(false); }} />
         </Row>
       )}
     </Screen>
@@ -155,59 +223,301 @@ export default function Students() {
 }
 
 function StudentCard({
-  student, workout, selected, onToggle, onDetails,
+  student, sessions, selected, selectionMode, onToggle, onDetails, onCreateWorkout,
 }: {
   student: Student;
-  workout?: { title: string; focus: string; updatedAt: number };
+  sessions: ReturnType<typeof useApp.getState>['sessions'];
   selected: boolean;
+  selectionMode: boolean;
   onToggle: () => void;
   onDetails: () => void;
+  onCreateWorkout: () => void;
 }) {
-  const sessions = useApp((state) => state.sessions);
-  const { width: screenWidth } = useWindowDimensions();
-  const nSessions = sessions.filter((session) => session.studentId === student.id && session.ts >= Date.now() - 30 * 864e5).length;
-  const statusColor = student.status === 'ativo' ? ACTIVE : C.dim;
-  const adherence = student.adherence ?? 0;
+  const mine = sessions.filter((s) => s.studentId === student.id);
+  const latest = mine.slice().sort((a, b) => b.ts - a.ts)[0];
+  const streak = streakOf(student.id, sessions);
+
+  // Aceita tanto 92 quanto 0.92. Nulo/zero resulta em largura 0%.
+  const adherence = React.useMemo(() => {
+    const raw = student.adherence;
+    if (raw == null || raw <= 0) return 0;
+    const value = raw <= 1 ? raw * 100 : raw;
+    return Math.max(0, Math.min(100, value));
+  }, [student.adherence]);
+
+  const fill = React.useMemo(
+    () => StyleSheet.create({ fill: { width: `${adherence}%` } }).fill,
+    [adherence],
+  );
+
+  const status = student.status === 'ativo'
+    ? { badge: ss.statusBadgeActive, text: ss.statusTextActive }
+    : student.status === 'pendente'
+      ? { badge: ss.statusBadgePending, text: ss.statusTextPending }
+      : { badge: ss.statusBadgePaused, text: ss.statusTextPaused };
+
+  const footerText = latest
+    ? `${timeAgo(latest.ts)} • ${streak} dias de sequência`
+    : 'Ainda não treinou';
 
   return (
-    <Card style={{ padding: 10, overflow: 'hidden', backgroundColor: C.s1 }}>
-      <Row gap={8} style={{ alignItems: 'stretch' }}>
+    <View style={ss.card}>
+      {selectionMode && (
+        <Pressable
+          onPress={onToggle}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: selected }}
+          style={ss.cardCheckbox}
+          hitSlop={8}
+        >
+          <Ionicons name={selected ? 'checkbox' : 'square-outline'} size={18} color={selected ? '#E8112D' : '#8E8E93'} />
+        </Pressable>
+      )}
+
+      <View style={ss.cardLayout}>
         <Pressable
           onPress={onDetails}
-          style={{ width: 62, height: 72, borderRadius: R.md, borderWidth: 1, borderColor: C.line2, padding: 3, justifyContent: 'center', alignItems: 'center' }}
-          accessibilityLabel={`Ver perfil de ${student.name}`}
+          onLongPress={onToggle}
+          accessibilityRole="button"
+          accessibilityLabel={`Ver visão geral de ${student.name}`}
+          style={({ pressed }) => [ss.cardMain, pressed && ss.cardPressed]}
         >
-          <Avatar name={student.name} id={student.id} size={52} />
-          <Pressable
-            onPress={(event) => { event.stopPropagation(); onToggle(); }}
-            hitSlop={8}
-            style={{ position: 'absolute', top: -1, left: -1, backgroundColor: C.bg, borderRadius: R.pill }}
-          >
-            <Ionicons name={selected ? 'checkbox' : 'square-outline'} size={17} color={selected ? C.orange : C.dim} />
-          </Pressable>
+          <Row gap={12} style={ss.cardTop}>
+            <View style={ss.avatar}>
+              <Text style={ss.avatarText}>{initials(student.name)}</Text>
+            </View>
+            <View style={ss.cardIdentity}>
+              <Text style={ss.cardName} numberOfLines={1}>{student.name}</Text>
+              <Text style={ss.cardGoal} numberOfLines={1}>{student.goal}</Text>
+            </View>
+          </Row>
+
+          <View style={ss.adherenceBlock}>
+            <Text style={ss.adherenceLabel}>Adesão {Math.round(adherence)}%</Text>
+            <View style={ss.adherenceTrack}>
+              <View style={[ss.adherenceFill, fill]} />
+            </View>
+          </View>
+
+          <Text style={ss.cardFooterText} numberOfLines={1}>{footerText}</Text>
         </Pressable>
 
-        <Pressable onPress={onDetails} style={{ flex: 1, minWidth: 58, justifyContent: 'center' }}>
-          <Row gap={6} style={{ alignItems: 'center' }}>
-            <Text style={[T.h3, { flexShrink: 1, fontSize: 14 }]} numberOfLines={1}>{student.name}</Text>
-            <View style={{ width: 8, height: 8, borderRadius: 5, backgroundColor: statusColor }} />
-          </Row>
-          <Row gap={5} style={{ marginTop: 5 }}>
-            <Ionicons name="calendar-outline" size={12} color={C.mut} />
-            <Text style={[T.tiny, { color: C.mut, flex: 1 }]} numberOfLines={1}>Início: {fmtDate(new Date(`${student.since}T00:00:00`).getTime())}</Text>
-          </Row>
-          <Row gap={5} style={{ marginTop: 3 }}>
-            <Ionicons name="barbell-outline" size={12} color={C.mut} />
-            <Text style={[T.tiny, { color: C.mut, flex: 1 }]} numberOfLines={1}>Treino: {workout?.title ?? student.goal}</Text>
-          </Row>
-          <Row gap={7} style={{ marginTop: 6 }}>
-            <Text style={[T.tiny, { fontSize: screenWidth < 390 ? 8 : 9, flex: 1 }]} numberOfLines={1}>Progresso do mês · {nSessions} sessões</Text>
-            <Text style={{ fontFamily: F.bodyS, fontSize: 11, color: C.tx }}>{student.adherence != null ? `${student.adherence}%` : '—'}</Text>
-          </Row>
-          <Meter value={adherence} color={C.orange} height={5} />
-        </Pressable>
+        <View style={ss.cardRight}>
+          <View style={[ss.statusBadge, status.badge]}>
+            <Text style={[ss.statusText, status.text]} numberOfLines={1}>
+              {STATUS_LABEL[student.status] ?? student.status}
+            </Text>
+          </View>
 
-      </Row>
-    </Card>
+          <Row gap={8} style={ss.cardActions}>
+            <Pressable
+              onPress={onDetails}
+              accessibilityRole="button"
+              accessibilityLabel="Ver visão geral"
+              hitSlop={8}
+              style={({ pressed }) => [ss.actionButton, pressed && ss.actionPressed]}
+            >
+              <Ionicons name="eye-outline" size={20} color="#8E8E93" />
+            </Pressable>
+            <Pressable
+              onPress={onCreateWorkout}
+              accessibilityRole="button"
+              accessibilityLabel="Criar treino para o aluno"
+              hitSlop={8}
+              style={({ pressed }) => [ss.actionButton, pressed && ss.actionPressed]}
+            >
+              <Ionicons name="add" size={20} color="#8E8E93" />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                useApp.getState().setActiveStudent(student.id);
+                openModal({ type: 'message' });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Abrir conversa"
+              hitSlop={8}
+              style={({ pressed }) => [ss.actionButton, pressed && ss.actionPressed]}
+            >
+              <Ionicons name="chatbubble-outline" size={20} color="#8E8E93" />
+            </Pressable>
+          </Row>
+        </View>
+      </View>
+    </View>
   );
 }
+
+const ss = StyleSheet.create({
+  headerText: { flex: 1, minWidth: 190 },
+  title: {
+    color: '#FFFFFF',
+    fontFamily: F.disp,
+    fontSize: 24,
+    fontWeight: '700',
+  },
+  subtitle: {
+    color: '#8E8E93',
+    fontFamily: F.body,
+    fontSize: 14,
+    marginTop: 4,
+  },
+  addButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#E8112D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchRow: { marginTop: S.lg, position: 'relative' },
+  searchIcon: { position: 'absolute', left: 13, top: 13, zIndex: 1 },
+  searchInput: {
+    backgroundColor: '#141519',
+    borderColor: '#2A2B30',
+    borderRadius: 12,
+    paddingLeft: 39,
+    paddingVertical: 12,
+  },
+  filterScroller: { flexGrow: 0, minWidth: 0 },
+  filterScroll: { gap: 6, paddingRight: 8 },
+  filter: {
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  filterActive: { backgroundColor: '#E8112D', borderColor: '#E8112D' },
+  filterInactive: { backgroundColor: 'transparent', borderColor: '#2A2B30' },
+  filterLabel: { fontFamily: F.bodyS, fontSize: 12 },
+  filterLabelActive: { color: '#FFFFFF' },
+  filterLabelInactive: { color: '#C7C7CC' },
+  card: {
+    backgroundColor: '#141519',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+  },
+  cardLayout: { flexDirection: 'row', alignItems: 'stretch', gap: 12 },
+  cardMain: { flex: 1, minWidth: 0 },
+  cardRight: {
+    minWidth: 100,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  cardPressed: { opacity: 0.82 },
+  cardCheckbox: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    zIndex: 2,
+    backgroundColor: '#141519',
+    borderRadius: 10,
+    padding: 2,
+  },
+  cardTop: { alignItems: 'center' },
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#2A2B30',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    color: '#FFFFFF',
+    fontFamily: F.disp,
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  cardIdentity: { flex: 1, minWidth: 0 },
+  cardName: {
+    color: '#FFFFFF',
+    fontFamily: F.bodyB,
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  cardGoal: {
+    color: '#8E8E93',
+    fontFamily: F.body,
+    fontSize: 14,
+    marginTop: 4,
+  },
+  statusBadge: {
+    alignSelf: 'flex-end',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    maxWidth: 100,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusText: {
+    fontFamily: F.bodyB,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  statusBadgeActive: {
+    backgroundColor: 'rgba(34, 197, 94, 0.15)',
+    borderColor: 'rgba(34, 197, 94, 0.3)',
+  },
+  statusTextActive: { color: '#22C55E' },
+  statusBadgePending: {
+    backgroundColor: 'rgba(234, 179, 8, 0.15)',
+    borderColor: 'rgba(234, 179, 8, 0.3)',
+  },
+  statusTextPending: { color: '#EAB308' },
+  statusBadgePaused: {
+    backgroundColor: 'rgba(107, 114, 128, 0.15)',
+    borderColor: 'rgba(107, 114, 128, 0.3)',
+  },
+  statusTextPaused: { color: '#6B7280' },
+  adherenceBlock: { marginTop: 14 },
+  adherenceLabel: {
+    color: '#D1D5DB',
+    fontFamily: F.body,
+    fontSize: 12,
+    textAlign: 'left',
+  },
+  adherenceTrack: {
+    alignSelf: 'stretch',
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#2A2B30',
+    marginTop: 8,
+    marginRight: 8,
+    overflow: 'hidden',
+  },
+  adherenceFill: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#E8112D',
+  },
+  cardFooterText: {
+    color: '#6B7280',
+    fontFamily: F.body,
+    fontSize: 12,
+    flexShrink: 1,
+    marginTop: 12,
+  },
+  cardActions: { alignItems: 'center', justifyContent: 'center' },
+  actionButton: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  actionPressed: { opacity: 0.5 },
+  loading: { paddingVertical: 56, alignItems: 'center', justifyContent: 'center' },
+  selection: {
+    marginTop: 12,
+    backgroundColor: '#1C1D22',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 12,
+    padding: 12,
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+});

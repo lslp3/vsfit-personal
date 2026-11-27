@@ -27,6 +27,10 @@ export const useBuilder = create<BuilderState>((set, get) => ({
   addExercise(item) {
     const draft = get().draft;
     if (!draft) return false;
+    // Regra de negocio: um exercicio so pode existir uma vez por treino.
+    // A comparacao usa o ID estavel (exId), nunca o nome. Item existente
+    // (inclusive sua prescricao, series e tecnica) permanece intacto.
+    if (draft.items.some((existing) => existing.exId === item.exId)) return false;
     set({ draft: { ...draft, items: [...draft.items, item] }, dirty: true });
     return true;
   },

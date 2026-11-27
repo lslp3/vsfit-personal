@@ -1,15 +1,15 @@
 ﻿import React from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, Image } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { C, F, R, S, T, alpha } from '../../theme';
+import { F, alpha } from '../../theme';
 import { generateUUID, useApp } from '../../state/appStore';
 import { useExec } from '../../state/execStore';
 import { openModal, toast } from '../../state/uiStore';
-import { TECHS, TECH_KEYS, estMinutes, exById, flowText } from '../../domain/library';
+import { GOALS, TECHS, TECH_KEYS, estMinutes, exById, flowText, setExerciseCatalog } from '../../domain/library';
+import { loadExerciseCatalog, loadExerciseIds } from '../../data/exerciseCatalog';
 import { Technique, Workout, WorkoutItem, WORKOUT_DAYS } from '../../domain/types';
-import { Btn, Card, Chip, Field, IconBtn, Input, Kicker, Row, Select, TechBadge, TechSig } from '../../components/ui';
 import { VIDEO_MAP, getImageUrl } from '../../data/videoMap';
 import { useBuilder } from '../../state/builderStore';
 
@@ -44,6 +44,10 @@ export default function Builder() {
     setDraft(makeDraft(route.params?.id, route.params?.studentId));
     setExpandedItemId(null);
     previousItemCount.current = 0;
+    // Novo treino: atualiza a biblioteca antes de qualquer selecao, sem cache.
+    if (!route.params?.id) {
+      loadExerciseCatalog().then(setExerciseCatalog).catch(() => {});
+    }
   }, [route.params?.id, route.params?.studentId]);
 
   React.useEffect(() => {
@@ -62,99 +66,178 @@ export default function Builder() {
     if (!d.title.trim()) { toast('Dê um nome ao treino antes de salvar.', 'err'); return; }
     if (!d.dayOfWeek) { toast('Selecione o dia da semana deste treino.', 'err'); return; }
     if (!d.items.length) { toast('Adicione pelo menos um exercício.', 'err'); return; }
+
+    const malformed = d.items.some((item) => (
+      typeof item.exId !== 'string' || !item.exId.trim()
+    ));
+    if (malformed) { toast('Exercício inválido detectado', 'err'); return; }
+
     try {
+      // Consulta atual de `exercises` (sem cache): a FK de workout_items e aqui.
+      const validIds = await loadExerciseIds();
+      if (d.items.some((item) => !validIds.has(item.exId))) {
+        toast('Exercício inválido detectado', 'err');
+        return;
+      }
       await upsert({ ...d, updatedAt: Date.now() });
       setDirty(false);
       toast('Treino salvo.', 'ok');
       nav.goBack();
     } catch (error: any) {
-      toast(error.message || 'Não foi possível salvar o treino.', 'err');
+      if (error?.code === '23503') {
+        toast('Erro ao salvar: Um dos exercícios selecionados não foi encontrado no banco. Tente recarregar a biblioteca.', 'err');
+      } else {
+        toast(error.message || 'Não foi possível salvar o treino.', 'err');
+      }
     }
   };
 
   const back = () => { if (dirty) openModal({ type: 'unsaved' }); else nav.goBack(); };
-  const techs = [...new Set(d.items.map((i) => i.tech))];
   const withVideo = d.items.filter((i) => VIDEO_MAP[i.exId] || i.video).length;
+  const focusOptions = [...new Set([...GOALS, d.focus].filter(Boolean))].map((value) => ({ value, label: value }));
+  const headerTitle = d.title.trim() || (route.params?.id ? 'Editar treino' : 'Novo treino');
+
+  const preview = () => {
+    if (!d.items.length) { toast('Adicione exercícios para ver a prévia.', 'err'); return; }
+    start({ ...d, title: d.title || 'Prévia do treino' }, true);
+  };
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
+    <View style={[bs.root, { paddingTop: insets.top + 8 }]}>
+      <View style={bs.header}>
+        <Pressable
+          onPress={back}
+          accessibilityRole="button"
+          accessibilityLabel="Voltar"
+          hitSlop={8}
+          style={({ pressed }) => [bs.backButton, pressed && bs.pressed]}
+        >
+          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+        </Pressable>
+        <View style={bs.headerCopy}>
+          <Text style={bs.headerTitle} numberOfLines={1}>{headerTitle}</Text>
+          <View style={bs.statusRow}>
+            {dirty ? (
+              <View style={bs.statusDot} />
+            ) : (
+              <Ionicons name="checkmark-circle" size={13} color="#22C55E" />
+            )}
+            <Text style={dirty ? bs.statusPending : bs.statusSaved}>
+              {dirty ? 'Alterações não salvas' : 'Salvo'}
+            </Text>
+          </View>
+        </View>
+      </View>
+
       <ScrollView
-        contentContainerStyle={{ padding: S.lg, paddingBottom: insets.bottom + 40, gap: 12, maxWidth: 1100, width: '100%', alignSelf: 'center' }}
+        contentContainerStyle={bs.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <Row gap={12}>
-          <IconBtn name="arrow-back" onPress={back} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Row gap={7}>
-              <Kicker>{route.params?.id ? 'editando treino' : 'novo treino'}</Kicker>
-              {dirty && <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.orange }} />}
-            </Row>
-            <Input
+        <View style={bs.configCard}>
+          <View style={bs.fieldBlock}>
+            <Text style={bs.fieldLabel}>Nome do treino</Text>
+            <TextInput
               value={d.title}
               onChangeText={(v) => updateDraft((draft) => ({ ...draft, title: v }))}
               placeholder="Nome do treino"
-              numberOfLines={1}
-              style={{ fontFamily: F.disp, fontSize: 18, backgroundColor: 'transparent', borderColor: 'transparent', paddingHorizontal: 0, marginTop: 2 }}
+              placeholderTextColor="#8E8E93"
+              accessibilityLabel="Nome do treino"
+              style={bs.nameInput}
             />
           </View>
-        </Row>
 
-        <Card>
-          <Kicker>configuração</Kicker>
-          <View style={{ gap: 12, marginTop: 12 }}>
-            <Field label="Aluno">
-              <Select
+          <View style={bs.configRow}>
+            <View style={[bs.fieldBlock, bs.fieldStudent]}>
+              <Text style={bs.fieldLabel}>Aluno</Text>
+              <Dropdown<string>
                 value={d.studentId ?? ''}
                 onChange={(v) => updateDraft((draft) => ({ ...draft, studentId: v || null }))}
-                options={[{ value: '', label: 'Modelo (sem aluno)' } as any, ...students.map((s) => ({ value: s.id, label: s.name }))]}
+                options={[
+                  { value: '', label: 'Modelo (sem aluno)' },
+                  ...students.map((student) => ({ value: student.id, label: student.name })),
+                ]}
                 placeholder="Modelo (sem aluno)"
               />
-            </Field>
-            <Field label="Dia do treino">
-              <Select
-                value={d.dayOfWeek ?? ''}
-                onChange={(v) => updateDraft((draft) => ({ ...draft, dayOfWeek: v }))}
-                options={WORKOUT_DAYS.map((day) => ({ value: day.value, label: day.label }))}
-                placeholder="Selecione o dia da semana"
+            </View>
+            <View style={[bs.fieldBlock, bs.fieldFocus]}>
+              <Text style={bs.fieldLabel}>Foco</Text>
+              <Dropdown<string>
+                value={d.focus}
+                onChange={(v) => updateDraft((draft) => ({ ...draft, focus: v }))}
+                options={focusOptions}
+                placeholder="Hipertrofia"
               />
-            </Field>
-            <Field label="Foco">
-              <Input value={d.focus} onChangeText={(v) => updateDraft((draft) => ({ ...draft, focus: v }))} placeholder="Hipertrofia, Força…" />
-            </Field>
-            <Field label="Descrição">
-              <Input value={d.desc} onChangeText={(v) => updateDraft((draft) => ({ ...draft, desc: v }))} placeholder="Orientações gerais do treino…" multiline style={{ minHeight: 64, textAlignVertical: 'top' }} />
-            </Field>
+            </View>
           </View>
-          <Row gap={7} style={{ marginTop: 14, flexWrap: 'wrap' }}>
-            <Chip label={d.items.length + ' exercícios'} />
-            {d.items.length > 0 && <Chip label={'~' + estMinutes(d.items) + ' min'} icon="time-outline" />}
-            {d.items.length > 0 && <Chip label={withVideo + ' com vídeo'} icon="videocam-outline" color={withVideo > 0 ? C.green : C.amber} filled />}
-          </Row>
-          <Row gap={6} style={{ marginTop: 10, flexWrap: 'wrap' }}>{techs.map((t) => <TechBadge key={t} tech={t} small />)}</Row>
-          <Row gap={9} style={{ marginTop: 16, flexWrap: 'wrap' }}>
-            <Btn label="Salvar treino" icon="checkmark" variant="orange" style={{ flex: 1, minWidth: 150 }} onPress={save} />
-            <Btn label="Prévia como aluno" icon="eye-outline" style={{ flex: 1, minWidth: 150 }} onPress={() => {
-              if (!d.items.length) { toast('Adicione exercícios para ver a prévia.', 'err'); return; }
-              start({ ...d, title: d.title || 'Prévia do treino' }, true);
-            }} />
-          </Row>
-        </Card>
 
-        <Row style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-          <Text style={T.h2}>Exercícios</Text>
-          <Btn label="Adicionar" icon="add" size="sm" onPress={() => openModal({ type: 'picker' })} />
-        </Row>
+          <View style={bs.configRow}>
+            <View style={[bs.fieldBlock, bs.fieldDay]}>
+              <Text style={bs.fieldLabel}>Dia</Text>
+              <Dropdown<string>
+                value={d.dayOfWeek ?? ''}
+                onChange={(v) => updateDraft((draft) => ({ ...draft, dayOfWeek: v as Workout['dayOfWeek'] }))}
+                options={WORKOUT_DAYS.map((day) => ({ value: day.value, label: day.label.replace('-feira', '') }))}
+                placeholder="Dia da semana"
+              />
+            </View>
+          </View>
+
+          <View style={bs.fieldBlock}>
+            <Text style={bs.fieldLabel}>Descrição</Text>
+            <TextInput
+              value={d.desc}
+              onChangeText={(v) => updateDraft((draft) => ({ ...draft, desc: v }))}
+              placeholder="Controle o movimento. Sinta cada fase."
+              placeholderTextColor="#8E8E93"
+              multiline
+              textAlignVertical="top"
+              accessibilityLabel="Descrição do treino"
+              style={bs.descriptionInput}
+            />
+          </View>
+
+          <View style={bs.summaryRow}>
+            <View style={bs.summaryBadge}><Text style={bs.summaryLabel}>{d.items.length} exercícios</Text></View>
+            {d.items.length > 0 && (
+              <View style={bs.summaryBadge}><Text style={bs.summaryLabel}>~{estMinutes(d.items)} min</Text></View>
+            )}
+            <View style={[bs.summaryBadge, withVideo > 0 ? bs.summaryVideoOk : bs.summaryVideoBad]}>
+              <Text style={[bs.summaryLabel, withVideo > 0 ? bs.summaryVideoOkLabel : bs.summaryVideoBadLabel]}>
+                {withVideo} com vídeo
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={bs.exercisesHeader}>
+          <Text style={bs.exercisesTitle}>Exercícios</Text>
+          <Pressable
+            onPress={() => openModal({ type: 'picker' })}
+            accessibilityRole="button"
+            accessibilityLabel="Adicionar exercícios"
+            hitSlop={8}
+            style={({ pressed }) => [bs.addExerciseButton, pressed && bs.pressed]}
+          >
+            <Ionicons name="add" size={20} color="#FFFFFF" />
+          </Pressable>
+        </View>
 
         {d.items.length === 0 ? (
-          <Card>
-            <View style={{ alignItems: 'center', paddingVertical: 30, gap: 10 }}>
-              <Ionicons name="barbell-outline" size={28} color={C.dim} />
-              <Text style={T.h3}>Treino vazio</Text>
-              <Text style={[T.small, { textAlign: 'center' }]}>Adicione exercícios — o vídeo toca automaticamente da biblioteca.</Text>
-              <Btn label="Adicionar exercício" icon="add" variant="orange" style={{ alignSelf: 'center' }} onPress={() => openModal({ type: 'picker' })} />
-            </View>
-          </Card>
+          <View style={bs.emptyCard}>
+            <Ionicons name="barbell-outline" size={28} color="#8E8E93" />
+            <Text style={bs.emptyTitle}>Treino vazio</Text>
+            <Text style={bs.emptyBody}>
+              Adicione exercícios — o vídeo toca automaticamente da biblioteca.
+            </Text>
+            <Pressable
+              onPress={() => openModal({ type: 'picker' })}
+              accessibilityRole="button"
+              style={({ pressed }) => [bs.secondaryButton, pressed && bs.pressed]}
+            >
+              <Text style={bs.secondaryButtonLabel}>Adicionar exercício</Text>
+            </Pressable>
+          </View>
         ) : d.items.map((item, idx) => (
           <ExerciseItem
             key={item.eid}
@@ -165,13 +248,68 @@ export default function Builder() {
             onToggle={() => setExpandedItemId((current) => current === item.eid ? null : item.eid)}
           />
         ))}
-
-        {d.items.length > 0 && (
-          <View style={{ marginTop: 12 }}>
-            <Btn label="+ Adicionar exercício" icon="add" variant="orange" style={{ alignSelf: 'stretch' }} onPress={() => openModal({ type: 'picker' })} />
-          </View>
-        )}
       </ScrollView>
+
+      <View style={[bs.footer, { paddingBottom: Math.max(12, insets.bottom + 8) }]}>
+        <Pressable
+          onPress={save}
+          accessibilityRole="button"
+          style={({ pressed }) => [bs.primaryButton, pressed && bs.pressed]}
+        >
+          <Text style={bs.primaryButtonLabel}>Salvar treino</Text>
+        </Pressable>
+        <Pressable
+          onPress={preview}
+          accessibilityRole="button"
+          style={({ pressed }) => [bs.secondaryButton, bs.footerSecondary, pressed && bs.pressed]}
+        >
+          <Text style={bs.secondaryButtonLabel}>Prévia como aluno</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function Dropdown<T extends string>({ value, options, onChange, placeholder }: {
+  value: T | '';
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const current = options.find((option) => option.value === value);
+
+  return (
+    <View style={[bs.dropdownWrap, open && bs.dropdownWrapOpen]}>
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        style={({ pressed }) => [bs.fieldBox, pressed && bs.pressed]}
+      >
+        <Text style={[bs.fieldValue, !current && bs.fieldPlaceholder]} numberOfLines={1}>
+          {current?.label ?? placeholder ?? 'Selecionar'}
+        </Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color="#8E8E93" />
+      </Pressable>
+      {open && (
+        <View style={bs.dropdownList}>
+          <ScrollView style={bs.dropdownScroll} nestedScrollEnabled showsVerticalScrollIndicator={false}>
+            {options.map((option) => (
+              <Pressable
+                key={option.value}
+                onPress={() => { onChange(option.value); setOpen(false); }}
+                accessibilityRole="button"
+                style={({ pressed }) => [bs.dropdownOption, pressed && bs.pressed]}
+              >
+                <Text style={[bs.dropdownOptionLabel, option.value === value && bs.dropdownOptionLabelActive]} numberOfLines={1}>
+                  {option.label}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
     </View>
   );
 }
@@ -184,49 +322,122 @@ function ExerciseItem({ item, idx, patch, expanded, onToggle }: {
   onToggle: () => void;
 }) {
   const ex = exById(item.exId);
+  const hasVideo = !!(VIDEO_MAP[item.exId] || item.video);
+  const techColor = TECHS[item.tech].color;
+
   return (
-    <View style={bs.item}>
-      <Row gap={9} style={{ alignItems: 'center' }}>
+    <View style={bs.itemCard}>
+      <View style={bs.itemMain}>
         <ExerciseThumb exId={item.exId} />
-        <Pressable onPress={onToggle} style={{ flex: 1, minWidth: 0, paddingVertical: 3 }}>
-          <Text style={[T.h3, { fontSize: 14 }]} numberOfLines={1}>{ex.name}</Text>
-          <Text style={[T.small, { marginTop: 2, fontSize: 11 }]} numberOfLines={1}>
-            {TECHS[item.tech].short} · {exerciseSummary(item)}
-          </Text>
-        </Pressable>
-        <IconBtn name="videocam-outline" size={32} onPress={() => openModal({ type: 'demo', exId: item.exId, itemIndex: idx })} />
-        <IconBtn name="trash-outline" size={32} color={C.red} onPress={() => {
-          useBuilder.getState().updateDraft((draft) => ({ ...draft, items: draft.items.filter((_, i) => i !== idx) }));
-        }} />
-        <Pressable onPress={onToggle} accessibilityLabel={expanded ? 'Recolher exercício' : 'Editar exercício'}>
-          <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={19} color={C.mut} />
-        </Pressable>
-      </Row>
+        <View style={bs.itemInfo}>
+          <Pressable onPress={onToggle} style={({ pressed }) => pressed && bs.pressed}>
+            <Text style={bs.itemName} numberOfLines={1}>{ex.name}</Text>
+            <View style={bs.metaLine}>
+              <Text style={bs.itemMeta} numberOfLines={1}>
+                {[ex.group, ex.equip].filter(Boolean).join(' • ')}
+              </Text>
+              <View style={[bs.videoBadge, hasVideo ? bs.videoBadgeOk : bs.videoBadgeNone]}>
+                <Text style={[bs.videoBadgeLabel, hasVideo ? bs.videoBadgeOkLabel : bs.videoBadgeNoneLabel]}>
+                  {hasVideo ? 'vídeo ✓' : 'sem vídeo'}
+                </Text>
+              </View>
+            </View>
+          </Pressable>
+
+          <View style={bs.techniqueRow}>
+            <Pressable onPress={onToggle} style={bs.techniqueLine}>
+              <Text style={bs.techniqueLabel} numberOfLines={1}>Técnica: </Text>
+              <View style={[bs.techniqueValuePill, { backgroundColor: alpha(techColor, 0.14) }]}>
+                <Text style={[bs.techniqueValue, { color: techColor }]} numberOfLines={1}>
+                  {TECHS[item.tech].name}
+                </Text>
+              </View>
+            </Pressable>
+
+            <View style={bs.itemActions}>
+              <Pressable
+                onPress={() => openModal({ type: 'demo', exId: item.exId, itemIndex: idx })}
+                accessibilityRole="button"
+                accessibilityLabel="Ver vídeo do exercício"
+                hitSlop={8}
+                style={({ pressed }) => [bs.itemAction, pressed && bs.pressed]}
+              >
+                <Ionicons name="videocam-outline" size={20} color="#8E8E93" />
+              </Pressable>
+              <Pressable
+                onPress={() => useBuilder.getState().updateDraft((draft) => ({
+                  ...draft,
+                  items: draft.items.filter((_, i) => i !== idx),
+                }))}
+                accessibilityRole="button"
+                accessibilityLabel="Excluir exercício"
+                hitSlop={8}
+                style={({ pressed }) => [bs.itemAction, pressed && bs.pressed]}
+              >
+                <Ionicons name="trash-outline" size={20} color="#E8112D" />
+              </Pressable>
+              <Pressable
+                onPress={onToggle}
+                accessibilityRole="button"
+                accessibilityLabel={expanded ? 'Recolher técnicas' : 'Editar técnicas'}
+                hitSlop={8}
+                style={({ pressed }) => [bs.itemAction, pressed && bs.pressed]}
+              >
+                <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color="#8E8E93" />
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </View>
+
+      {item.tech === 'bi' && (
+        <View style={bs.nestedExercise}>
+          <ExerciseThumb exId={item.partnerId} size={30} />
+          <View style={bs.nestedCopy}>
+            <Text style={bs.nestedLabel}>Combinado com · A2</Text>
+            <Text style={bs.nestedName} numberOfLines={1}>
+              {item.partnerId ? exById(item.partnerId).name : 'Selecionar exercício A2'}
+            </Text>
+          </View>
+        </View>
+      )}
 
       {expanded && (
-        <>
-          <View style={{ marginTop: 12 }}>
-            <Select<Technique> value={item.tech} onChange={(v) => patch(idx, { tech: v })} options={TECH_KEYS.map((t) => ({ value: t, label: TECHS[t].name }))} />
-          </View>
+        <View style={bs.techniquePanel}>
+          <Text style={bs.fieldLabel}>Técnica</Text>
+          <Dropdown<Technique>
+            value={item.tech}
+            onChange={(v) => patch(idx, { tech: v })}
+            options={TECH_KEYS.map((tech) => ({ value: tech, label: TECHS[tech].name }))}
+          />
           <ParamGrid item={item} idx={idx} patch={patch} />
-          <Row gap={9} style={{ marginTop: 13, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line, borderStyle: 'dashed', flexWrap: 'wrap' }}>
-            <TechSig tech={item.tech} w={34} />
-            <Text style={[T.small, { flex: 1, fontSize: 12 }]}>{flowText(item)}</Text>
-          </Row>
-        </>
+          <View style={bs.tempoRow}>
+            {(['EXC', 'PAUSA', 'CON', 'DESC'] as const).map((label, position) => (
+              <View key={`${label}-${position}`} style={bs.tempoBox}>
+                <Text style={[bs.tempoValue, position === 0 && bs.tempoExc, position === 1 && bs.tempoPauseA, position === 2 && bs.tempoCon, position === 3 && bs.tempoPauseB]}>
+                  {item.tempo[position]}s
+                </Text>
+                <Text style={bs.tempoLabel}>{label}</Text>
+              </View>
+            ))}
+          </View>
+          <Text style={bs.flowText}>{flowText(item)}</Text>
+        </View>
       )}
     </View>
   );
 }
 
-function ExerciseThumb({ exId }: { exId: string }) {
+function ExerciseThumb({ exId, size = 44 }: { exId: string; size?: number }) {
   const [failed, setFailed] = React.useState(false);
   const imageUrl = getImageUrl(exId);
 
+  React.useEffect(() => setFailed(false), [exId]);
+
   if (!imageUrl || failed) {
     return (
-      <View style={bs.thumbFallback}>
-        <Ionicons name="barbell-outline" size={22} color={C.dim} />
+      <View style={[bs.thumbFallback, { width: size, height: size }]}>
+        <Ionicons name="barbell-outline" size={Math.round(size * 0.45)} color="#6B7280" />
       </View>
     );
   }
@@ -234,7 +445,7 @@ function ExerciseThumb({ exId }: { exId: string }) {
   return (
     <Image
       source={{ uri: imageUrl }}
-      style={bs.thumb}
+      style={[bs.thumb, { width: size, height: size }]}
       resizeMode="cover"
       onError={() => setFailed(true)}
       accessibilityLabel={`Imagem de ${exById(exId).name}`}
@@ -242,22 +453,13 @@ function ExerciseThumb({ exId }: { exId: string }) {
   );
 }
 
-function exerciseSummary(item: WorkoutItem) {
-  if (item.tech === 'bi') return `${item.sets} rounds · A1 ${item.repsMin} reps · A2 ${item.repsB} reps`;
-  if (item.tech === 'iso') return `${item.sets} séries · ${item.hold}s isometria`;
-  if (item.tech === 'amrap') return `${item.sets} séries · ${item.dur}s`;
-  const reps = item.repsMin === item.repsMax ? `${item.repsMin}` : `${item.repsMin}–${item.repsMax}`;
-  return `${item.sets} séries · ${reps} reps · ${item.load} kg`;
-}
-
 function NumField({ label, value, onChange, k }: { label: string; value: number; onChange: (v: number) => void; k: string }) {
   const [min, max] = RANGE[k] ?? [0, 999, 1];
   const [txt, setTxt] = React.useState(String(value));
   React.useEffect(() => setTxt(String(value)), [value]);
   return (
-    <View style={{ width: '31%', minWidth: 96, flexGrow: 1, gap: 5 }}>
-      <Text style={[T.label, { fontSize: 9 }]}>{label}</Text>
-      <Input
+    <View style={bs.paramBox}>
+      <TextInput
         value={txt}
         keyboardType="numeric"
         onChangeText={setTxt}
@@ -268,8 +470,9 @@ function NumField({ label, value, onChange, k }: { label: string; value: number;
           setTxt(String(v));
           onChange(v);
         }}
-        style={{ paddingVertical: 8, paddingHorizontal: 10, fontSize: 13.5 }}
+        style={bs.paramInput}
       />
+      <Text style={bs.paramLabel} numberOfLines={1}>{label}</Text>
     </View>
   );
 }
@@ -295,29 +498,323 @@ function ParamGrid({ item, idx, patch }: { item: WorkoutItem; idx: number; patch
     case 'amrap': fields.push(N('sets', 'Séries'), N('dur', 'Tempo s'), N('load', 'Carga kg'), N('rest', 'Descanso s')); break;
   }
   return (
-    <View style={{ marginTop: 12, gap: 10 }}>
+    <View style={bs.paramSection}>
       {item.tech === 'bi' && (
-        <Field label="Exercício A2 (sem descanso)">
-          <Btn
-            label="Selecionar A2"
-            icon="barbell-outline"
-            variant="ghost"
-            full
+        <View style={bs.partnerBlock}>
+          <Pressable
             onPress={() => openModal({ type: 'partnerPicker', itemIndex: idx })}
-          />
-          <View style={{ marginTop: 8, padding: 12, borderRadius: R.sm, backgroundColor: C.s2, borderWidth: 1, borderColor: C.line }}>
-            <Text style={[T.label, { color: C.orange, fontSize: 10 }]}>EXERCÍCIO A2 SELECIONADO</Text>
-            <Text style={[T.h3, { marginTop: 4, fontSize: 16 }]}>{exById(item.partnerId).name}</Text>
+            accessibilityRole="button"
+            style={({ pressed }) => [bs.partnerButton, pressed && bs.pressed]}
+          >
+            <Text style={bs.partnerButtonLabel}>Selecionar A2</Text>
+          </Pressable>
+          <View style={bs.partnerSelected}>
+            <Text style={bs.partnerLabel}>EXERCÍCIO A2 SELECIONADO</Text>
+            <Text style={bs.partnerName}>{exById(item.partnerId).name}</Text>
           </View>
-        </Field>
+        </View>
       )}
-      <Row gap={8} style={{ flexWrap: 'wrap' }}>{fields}</Row>
+      <View style={bs.paramGrid}>{fields}</View>
     </View>
   );
 }
 
 const bs = StyleSheet.create({
-  item: { backgroundColor: C.s1, borderWidth: 1, borderColor: C.line, borderRadius: R.lg, padding: 15 },
-  thumb: { width: 54, height: 54, borderRadius: R.sm, backgroundColor: C.s2, borderWidth: 1, borderColor: C.line2 },
-  thumbFallback: { width: 54, height: 54, borderRadius: R.sm, backgroundColor: C.s2, borderWidth: 1, borderColor: C.line2, alignItems: 'center', justifyContent: 'center' },
+  root: { flex: 1, backgroundColor: '#0A0B0E' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+  },
+  backButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  headerCopy: { flex: 1, minWidth: 0 },
+  headerTitle: {
+    color: '#FFFFFF',
+    fontFamily: F.disp,
+    fontSize: 24,
+    fontWeight: '700',
+  },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  statusDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#8E8E93' },
+  statusPending: { color: '#8E8E93', fontFamily: F.body, fontSize: 12 },
+  statusSaved: { color: '#22C55E', fontFamily: F.body, fontSize: 12 },
+  scrollContent: { paddingHorizontal: 20, paddingBottom: 24, gap: 16 },
+  configCard: {
+    backgroundColor: '#141519',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 16,
+    padding: 16,
+    gap: 14,
+  },
+  fieldBlock: { gap: 6, minWidth: 0 },
+  fieldStudent: { flex: 1.5 },
+  fieldFocus: { flex: 1 },
+  fieldDay: { flex: 1 },
+  configRow: { flexDirection: 'row', gap: 10 },
+  fieldLabel: { color: '#8E8E93', fontFamily: F.body, fontSize: 12 },
+  nameInput: {
+    backgroundColor: '#141519',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 12,
+    padding: 16,
+    color: '#FFFFFF',
+    fontFamily: F.body,
+    fontSize: 16,
+  },
+  fieldBox: {
+    minHeight: 48,
+    backgroundColor: '#141519',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  fieldValue: { color: '#FFFFFF', fontFamily: F.body, fontSize: 14, flex: 1 },
+  fieldPlaceholder: { color: '#8E8E93' },
+  descriptionInput: {
+    backgroundColor: '#141519',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 12,
+    padding: 16,
+    minHeight: 80,
+    color: '#FFFFFF',
+    fontFamily: F.body,
+    fontSize: 14,
+  },
+  dropdownWrap: { position: 'relative', zIndex: 1 },
+  dropdownWrapOpen: { zIndex: 20 },
+  dropdownList: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    zIndex: 20,
+    backgroundColor: '#1C1D22',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 12,
+    marginTop: 4,
+    overflow: 'hidden',
+  },
+  dropdownScroll: { maxHeight: 220 },
+  dropdownOption: { paddingHorizontal: 14, paddingVertical: 12 },
+  dropdownOptionLabel: { color: '#D1D5DB', fontFamily: F.body, fontSize: 14 },
+  dropdownOptionLabelActive: { color: '#E8112D', fontFamily: F.bodyB },
+  summaryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  summaryBadge: {
+    backgroundColor: '#2A2B30',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  summaryLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 12 },
+  summaryVideoOk: { backgroundColor: 'rgba(34, 197, 94, 0.15)' },
+  summaryVideoOkLabel: { color: '#22C55E', fontFamily: F.bodyS, fontSize: 12 },
+  summaryVideoBad: { backgroundColor: 'rgba(232, 17, 45, 0.15)' },
+  summaryVideoBadLabel: { color: '#E8112D', fontFamily: F.bodyS, fontSize: 12 },
+  exercisesHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  exercisesTitle: { color: '#FFFFFF', fontFamily: F.disp, fontSize: 18, fontWeight: '700' },
+  addExerciseButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#E8112D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemCard: {
+    backgroundColor: '#141519',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 12,
+    padding: 12,
+  },
+  itemMain: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  thumb: {
+    borderRadius: 8,
+    backgroundColor: '#1C1D22',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+  },
+  thumbFallback: {
+    borderRadius: 8,
+    backgroundColor: '#1C1D22',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nestedExercise: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+    marginLeft: 4,
+    paddingLeft: 8,
+    paddingRight: 8,
+    paddingVertical: 5,
+    borderLeftWidth: 2,
+    borderLeftColor: '#E8112D',
+    backgroundColor: '#0A0B0E',
+    borderRadius: 8,
+  },
+  nestedCopy: { flex: 1, minWidth: 0 },
+  nestedLabel: {
+    color: '#E8112D',
+    fontFamily: F.bodyB,
+    fontSize: 10,
+    marginBottom: 2,
+  },
+  nestedName: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 13 },
+  itemInfo: { flex: 1, minWidth: 0 },
+  itemName: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 16, fontWeight: '700' },
+  metaLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  itemMeta: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, flexShrink: 1, minWidth: 0 },
+  videoBadge: { alignSelf: 'center', borderRadius: 20, paddingHorizontal: 8, paddingVertical: 3 },
+  videoBadgeLabel: { fontFamily: F.bodyS, fontSize: 11 },
+  videoBadgeOk: { backgroundColor: 'rgba(34, 197, 94, 0.15)' },
+  videoBadgeOkLabel: { color: '#22C55E', fontFamily: F.bodyS, fontSize: 11 },
+  videoBadgeNone: { backgroundColor: 'rgba(142, 142, 147, 0.15)' },
+  videoBadgeNoneLabel: { color: '#8E8E93', fontFamily: F.body, fontSize: 11 },
+  techniqueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 5,
+  },
+  techniqueLine: {
+    flexDirection: 'row',
+    flexShrink: 1,
+    alignItems: 'center',
+    minWidth: 0,
+  },
+  techniqueLabel: { color: '#8E8E93', fontFamily: F.body, fontSize: 12 },
+  techniqueValuePill: {
+    flexShrink: 1,
+    minWidth: 0,
+    borderRadius: 20,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  techniqueValue: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 12, fontWeight: '600' },
+  itemActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    flexShrink: 0,
+    gap: 10,
+  },
+  itemAction: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  techniquePanel: { width: '100%', gap: 8, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#2A2B30' },
+  partnerBlock: { gap: 8 },
+  partnerButton: {
+    height: 40,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  partnerButtonLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 13 },
+  partnerSelected: { backgroundColor: '#0A0B0E', borderWidth: 1, borderColor: '#2A2B30', borderRadius: 8, padding: 12 },
+  partnerLabel: { color: '#E8112D', fontFamily: F.bodyB, fontSize: 10 },
+  partnerName: { color: '#FFFFFF', fontFamily: F.body, fontSize: 14, marginTop: 4 },
+  paramSection: { gap: 8 },
+  paramGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  paramBox: {
+    width: '30%',
+    minWidth: 92,
+    flexGrow: 1,
+    backgroundColor: '#0A0B0E',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+  },
+  paramInput: {
+    color: '#FFFFFF',
+    fontFamily: F.bodyB,
+    fontSize: 16,
+    fontWeight: '700',
+    textAlign: 'center',
+    padding: 0,
+    minWidth: 44,
+  },
+  paramLabel: { color: '#6B7280', fontFamily: F.body, fontSize: 10, marginTop: 4 },
+  tempoRow: { flexDirection: 'row', gap: 6 },
+  tempoBox: {
+    flex: 1,
+    backgroundColor: '#0A0B0E',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+  },
+  tempoValue: { fontFamily: F.bodyB, fontSize: 15, fontWeight: '700' },
+  tempoCon: { color: '#E8112D' },
+  tempoPauseA: { color: '#8E8E93' },
+  tempoExc: { color: '#22C55E' },
+  tempoPauseB: { color: '#6B7280' },
+  tempoLabel: { color: '#6B7280', fontFamily: F.body, fontSize: 10, marginTop: 3 },
+  flowText: { color: '#D1D5DB', fontFamily: F.body, fontSize: 12 },
+  emptyCard: {
+    backgroundColor: '#141519',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 12,
+    padding: 24,
+    alignItems: 'center',
+    gap: 10,
+  },
+  emptyTitle: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 16, fontWeight: '700' },
+  emptyBody: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, textAlign: 'center' },
+  footer: {
+    backgroundColor: '#0A0B0E',
+    borderTopWidth: 1,
+    borderTopColor: '#2A2B30',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    gap: 12,
+  },
+  primaryButton: {
+    height: 50,
+    borderRadius: 12,
+    backgroundColor: '#E8112D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryButtonLabel: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 16, fontWeight: '700' },
+  secondaryButton: {
+    height: 50,
+    borderRadius: 12,
+    backgroundColor: '#141519',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+  footerSecondary: { marginTop: 0 },
+  secondaryButtonLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 14 },
+  pressed: { opacity: 0.82 },
 });

@@ -4,8 +4,18 @@ import { supabase } from '../data/client';
 import { useApp } from '../state/appStore';
 import { usePresence } from '../state/presenceStore';
 
+type PresenceChannel = ReturnType<NonNullable<typeof supabase>['channel']>;
+
+/**
+ * Presenca do chat. Um unico canal por identidade, com todos os callbacks
+ * registrados ANTES de subscribe() e remoção concluída antes de reconectar.
+ * Falhas de rede são silenciosas: nao poluem o log nem derrubam a interface.
+ */
 export default function ChatPresence() {
-  const { mode, role, students, activeStudentId } = useApp();
+  const mode = useApp((state) => state.mode);
+  const role = useApp((state) => state.role);
+  const activeStudentId = useApp((state) => state.activeStudentId);
+  const students = useApp((state) => state.students);
   const [isForeground, setIsForeground] = React.useState(AppState.currentState === 'active');
   const setPresence = usePresence((state) => state.setPresence);
   const setConnected = usePresence((state) => state.setConnected);
@@ -18,147 +28,162 @@ export default function ChatPresence() {
     return () => subscription.remove();
   }, []);
 
+  // Chave estavel: nao recria o canal quando o array de alunos e substituido
+  // por atualizacoes sem relacao com o vinculo de presença.
+  const coachId = role === 'student'
+    ? students.find((item) => item.id === activeStudentId)?.coachId ?? students[0]?.coachId ?? ''
+    : '';
+  const rosterKey = students
+    .filter((item) => item.profileId)
+    .map((item) => `${item.id}:${item.profileId}`)
+    .join('|');
+  const identityKey = role === 'coach' ? 'coach' : `${coachId}|${rosterKey}`;
+
   React.useEffect(() => {
     let cancelled = false;
-    let channel: ReturnType<NonNullable<typeof supabase>['channel']> | undefined;
+    let currentChannel: PresenceChannel | undefined;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let deliveryTimer: ReturnType<typeof setInterval> | undefined;
     let reconnectDelay = 1500;
-    let connect: () => Promise<void>;
+    let connectionId = 0;
+    let removing: Promise<void> = Promise.resolve();
 
-    const scheduleReconnect = (status: string) => {
+    const safeRemove = (channel?: PresenceChannel): Promise<void> => {
+      if (!channel || !supabase) return Promise.resolve();
+      return supabase.removeChannel(channel)
+        .then(() => undefined)
+        .catch(() => undefined);
+    };
+
+    const scheduleReconnect = () => {
       setConnected(false);
       setPresence(false, []);
       if (deliveryTimer) {
         clearInterval(deliveryTimer);
         deliveryTimer = undefined;
       }
-      if (reconnectTimer || cancelled) return;
-      console.warn(`A conexão de presença do chat foi interrompida (${status}); tentando reconectar.`);
-      const oldChannel = channel;
-      channel = undefined;
-      if (oldChannel && supabase) {
-        void supabase.removeChannel(oldChannel).then((removeStatus) => {
-          if (removeStatus !== 'ok' && removeStatus !== 'timed out') {
-            console.warn('Não foi possível encerrar o canal anterior de presença:', removeStatus);
-          }
-        }).catch((error) => console.warn('Não foi possível encerrar o canal anterior de presença:', error));
-      }
-      reconnectTimer = setTimeout(() => {
-        reconnectTimer = undefined;
-        if (cancelled) return;
-        void connect().catch((error) => {
-          if (!cancelled) {
-            console.error('Não foi possível reconectar a presença do chat:', error);
-            scheduleReconnect('erro de conexão');
-          }
-        });
-      }, reconnectDelay);
-      reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+      if (cancelled || reconnectTimer) return;
+
+      const oldChannel = currentChannel;
+      const id = connectionId;
+      currentChannel = undefined;
+
+      // Nunca cria um canal novo enquanto o antigo ainda esta sendo removido.
+      removing = removing.then(() => safeRemove(oldChannel)).then(() => {
+        if (cancelled || id !== connectionId) return;
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = undefined;
+          if (!cancelled) void connect().catch(() => {
+            if (!cancelled) scheduleReconnect();
+          });
+        }, reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+      });
     };
 
-    connect = async () => {
-      if (!supabase || mode !== 'supabase' || !isForeground) {
+    const connect = async (): Promise<void> => {
+      if (cancelled || !supabase || mode !== 'supabase' || !isForeground) {
         clear();
         return;
       }
 
       const { data, error } = await supabase.auth.getUser();
       if (cancelled) return;
-      if (error) {
-        clear();
-        console.error('Não foi possível iniciar a presença do chat:', error.message);
-        return;
-      }
-      if (!data.user) {
+      if (error || !data.user) {
         clear();
         return;
       }
 
+      const state = useApp.getState();
       const student = role === 'student'
-        ? students.find((item) => item.id === activeStudentId) ?? students[0]
+        ? state.students.find((item) => item.id === state.activeStudentId) ?? state.students[0]
         : undefined;
-      const coachId = role === 'coach' ? data.user.id : student?.coachId;
-      if (!coachId) {
+      const targetCoachId = role === 'coach' ? data.user.id : student?.coachId;
+      if (!targetCoachId) {
         clear();
         return;
       }
 
-      channel = supabase.channel(`coach-presence:${coachId}`, {
-        config: { private: true, presence: { key: data.user.id } },
+      await removing;
+      if (cancelled) return;
+
+      const userId = data.user.id;
+      const channel = supabase.channel(`coach-presence:${targetCoachId}`, {
+        config: { private: true, presence: { key: userId } },
       });
+      currentChannel = channel;
+      const id = ++connectionId;
 
       const syncPresence = () => {
-        if (!channel) return;
+        if (cancelled || id !== connectionId || currentChannel !== channel) return;
         const participants = Object.values(channel.presenceState())
           .flat() as { userId?: string }[];
-        const participantIds = new Set(participants.map((participant) => participant.userId).filter(Boolean));
+        const participantIds = new Set(
+          participants.map((participant) => participant.userId).filter(Boolean),
+        );
+        const roster = useApp.getState().students;
         setPresence(
-          role === 'student' && participantIds.has(coachId),
-          students.filter((item) => item.profileId && participantIds.has(item.profileId)).map((item) => item.id),
+          role === 'student' && participantIds.has(targetCoachId),
+          roster.filter((item) => item.profileId && participantIds.has(item.profileId)).map((item) => item.id),
         );
       };
 
+      // ORDEM OBRIGATORIA: todos os callbacks de presence antes de subscribe().
       channel
         .on('presence', { event: 'sync' }, syncPresence)
         .on('presence', { event: 'join' }, syncPresence)
         .on('presence', { event: 'leave' }, syncPresence)
-        .subscribe(async (status) => {
-          if (cancelled) return;
+        .subscribe((status) => {
+          if (cancelled || id !== connectionId || currentChannel !== channel) return;
+
           if (status === 'SUBSCRIBED') {
             reconnectDelay = 1500;
             setConnected(true);
             syncPresence();
-            if (channel) {
-              let tracked = false;
+
+            void (async () => {
               try {
-                const trackStatus = await channel.track({ userId: data.user.id });
-                tracked = trackStatus === 'ok';
-                if (!tracked && !cancelled) scheduleReconnect(`track ${trackStatus}`);
-              } catch (trackError) {
-                if (!cancelled) {
-                  console.warn('Não foi possível publicar presença no chat:', trackError);
-                  scheduleReconnect('falha ao publicar presença');
+                const trackStatus = await channel.track({ userId });
+                if (trackStatus !== 'ok' && !cancelled && id === connectionId) {
+                  scheduleReconnect();
+                  return;
                 }
+              } catch {
+                if (!cancelled && id === connectionId) scheduleReconnect();
+                return;
               }
-              if (tracked && !cancelled) {
-                const markDelivered = () => {
-                  void useApp.getState().markMyMessagesDelivered().catch((error) => {
-                    console.error('Não foi possível marcar mensagens como entregues:', error);
-                  });
-                };
-                markDelivered();
-                if (!deliveryTimer) deliveryTimer = setInterval(markDelivered, 5000);
-              }
-            }
+
+              if (cancelled || id !== connectionId) return;
+              const markDelivered = () => {
+                void useApp.getState().markMyMessagesDelivered().catch(() => undefined);
+              };
+              markDelivered();
+              if (!deliveryTimer) deliveryTimer = setInterval(markDelivered, 5000);
+            })();
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-            scheduleReconnect(status);
+            scheduleReconnect();
           }
         });
     };
 
-    void connect().catch((error) => {
-      if (cancelled) return;
-      clear();
-      console.error('Não foi possível iniciar a presença do chat:', error);
+    void connect().catch(() => {
+      if (!cancelled) {
+        clear();
+        scheduleReconnect();
+      }
     });
 
     return () => {
       cancelled = true;
+      connectionId += 1;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (deliveryTimer) clearInterval(deliveryTimer);
       clear();
-      if (channel && supabase) {
-        void supabase.removeChannel(channel).then((status) => {
-          if (status !== 'ok' && status !== 'timed out') {
-            console.warn('Não foi possível encerrar a presença do chat:', status);
-          }
-        }).catch((error) => {
-          console.error('Não foi possível encerrar a presença do chat:', error);
-        });
-      }
+      const oldChannel = currentChannel;
+      currentChannel = undefined;
+      void safeRemove(oldChannel);
     };
-  }, [activeStudentId, clear, isForeground, mode, role, setConnected, setPresence, students]);
+  }, [activeStudentId, clear, identityKey, isForeground, mode, role, setConnected, setPresence]);
 
   return null;
 }

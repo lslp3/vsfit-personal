@@ -10,10 +10,12 @@ export type ModalSpec =
   | { type: 'picker' }
   | { type: 'partnerPicker'; itemIndex: number }
   | { type: 'demo'; exId: string; itemIndex?: number; workoutId?: string }
+  | { type: 'workoutPreview'; workoutId: string }
   | { type: 'guide' }
   | { type: 'plans' }
   | { type: 'session'; id: string }
   | { type: 'message' }
+  | { type: 'notifications' }
   | { type: 'confirm'; title: string; body: string; confirmLabel: string; danger?: boolean; onConfirm: () => void }
   | { type: 'unsaved' };
 

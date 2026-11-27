@@ -79,8 +79,16 @@ export const LIB: Exercise[] = [
 export const GROUPS = ['Todos', 'Peito', 'Costas', 'Pernas', 'Ombros', 'Braços', 'Core'];
 export const GOALS = ['Hipertrofia', 'Emagrecimento', 'Força', 'Condicionamento'];
 
+/** Catalogo efetivo: começa com os 28 curados e pode ser ampliado com os
+ * registros reais lidos de exercise_media (somente leitura). */
+let catalog: Exercise[] = LIB;
+export function setExerciseCatalog(list: Exercise[]) {
+  if (list?.length) catalog = list;
+}
+export function allExercises(): Exercise[] { return catalog; }
+
 const FALLBACK: Exercise = { id: '?', name: 'Exercício', group: '—', equip: '—', rig: 'curl', cue: '' };
-export const exById = (id: string): Exercise => LIB.find((e) => e.id === id) ?? { ...FALLBACK, id, name: id };
+export const exById = (id: string): Exercise => catalog.find((e) => e.id === id) ?? { ...FALLBACK, id, name: id };
 
 export const DEFAULT_TEMPO: Tempo = [3, 1, 2, 0];
 

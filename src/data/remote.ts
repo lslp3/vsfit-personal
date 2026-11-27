@@ -3,6 +3,7 @@ import { AppData, Message, ProgressMeasurement, ProgressPhoto, Session, SetLog, 
 import { emptyData, seedData, newInviteCode } from './seed';
 import { Repo } from './repo';
 import { uid } from '../domain/library';
+import { loadExerciseIds } from './exerciseCatalog';
 
 const sb = () => {
   if (!supabase) throw new Error('Supabase não configurado');
@@ -250,6 +251,19 @@ export const remoteRepo: Repo = {
   },
 
   async saveWorkout(w) {
+    // Validacao antes de QUALQUER escrita: workout_items.exercise_id tem FK
+    // para exercises, nao para exercise_media. Ids de midia sem registro em
+    // exercises gerariam Postgres 23503.
+    const validIds = await loadExerciseIds();
+    const invalid = w.items.filter((it) => (
+      typeof it.exId !== 'string' || !it.exId.trim() || !validIds.has(it.exId)
+    ));
+    if (invalid.length) {
+      const err: any = new Error('Exercício inválido detectado');
+      err.code = 'INVALID_EXERCISE';
+      throw err;
+    }
+
     const cid = await coachId();
     const { error } = await sb().from('workouts').upsert({
       id: w.id, coach_id: cid, student_id: w.studentId, title: w.title,
@@ -261,6 +275,7 @@ export const remoteRepo: Repo = {
       const rows = w.items.map((it, i) => ({
         workout_id: w.id, position: i, exercise_id: it.exId, technique: it.tech, params: it,
       }));
+      console.log('[SAVE DEBUG] IDs being sent:', rows.map((r) => r.exercise_id));
       const { error: e2 } = await sb().from('workout_items').insert(rows);
       if (e2) throw e2;
     }

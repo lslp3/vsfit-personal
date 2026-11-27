@@ -35,16 +35,27 @@ const FILE: Record<string, string> = {
   'abd-supra': '0073-abdominal',
 };
 
+// Catalogo remoto (exercise_media): mesma identidade por hevy_id.
+// Registrado em memoria na leitura do catalogo; nunca sobrescreve FILE.
+const EXTRA: Record<string, { video: string; image: string }> = {};
+export function registerExerciseMedia(id: string, video: string, image: string) {
+  EXTRA[id] = { video, image };
+}
+
 export function getVideoUrl(exId: string, override?: string): string {
   if (override && override.trim()) return override.trim();
   const f = FILE[exId];
-  const url = f ? BASE + '/videos/' + f + '.mp4' : '';
-  return exId === 'supino-reto' ? url + '?fit=safe-v2' : url;
+  if (f) {
+    const url = BASE + '/videos/' + f + '.mp4';
+    return exId === 'supino-reto' ? url + '?fit=safe-v2' : url;
+  }
+  return EXTRA[exId]?.video ?? '';
 }
 
 export function getImageUrl(exId: string): string {
   const f = FILE[exId];
-  return f ? BASE + '/images/' + f.split('-')[0] + '.jpg' : '';
+  if (f) return BASE + '/images/' + f.split('-')[0] + '.jpg';
+  return EXTRA[exId]?.image ?? '';
 }
 
 // usado no chip "video ok" do Builder

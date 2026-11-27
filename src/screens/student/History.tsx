@@ -17,8 +17,7 @@ export default function History() {
   return (
     <Screen>
       <Kicker>linha do tempo</Kicker>
-      <Text style={[T.hero, { marginTop: 6 }]}>Histórico</Text>
-      <Text style={[T.small, { marginTop: 4 }]}>Cada sessão registrada com séries, cargas e técnicas executadas.</Text>
+      <Text style={[T.small, { marginTop: 6 }]}>Cada sessão registrada com séries, cargas e técnicas executadas.</Text>
 
       <Row gap={12} style={{ marginTop: S.lg, flexWrap: 'wrap' }}>
         <Stat label="Sessões" value={mine.length} icon="barbell-outline" color={C.orange} />

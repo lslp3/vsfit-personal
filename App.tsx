@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { View, Text, ActivityIndicator, StyleSheet, Linking } from 'react-native';
+import { View, Text, StyleSheet, Linking } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -19,6 +19,7 @@ import { onAuthChange, getCurrentUser, signOut, restorePasswordRecovery } from '
 import { hasSupabase } from './src/data/client';
 import { Btn } from './src/components/ui';
 import PasswordRecovery from './src/screens/PasswordRecovery';
+import SplashScreen from './src/screens/SplashScreen';
 
 export default function App() {
   const [fontsLoaded] = useFonts({
@@ -29,10 +30,16 @@ export default function App() {
   
   const [user, setUser] = React.useState<any>(null);
   const [loading, setLoading] = React.useState(true);
+  const [minSplashElapsed, setMinSplashElapsed] = React.useState(false);
   const [passwordRecovery, setPasswordRecovery] = React.useState(false);
   const [recoveryError, setRecoveryError] = React.useState<string | null>(null);
   const bootstrap = useApp((s) => s.bootstrap);
   const appError = useApp((s) => s.error);
+
+  React.useEffect(() => {
+    const timer = setTimeout(() => setMinSplashElapsed(true), 1600);
+    return () => clearTimeout(timer);
+  }, []);
 
   React.useEffect(() => {
     let isMounted = true;
@@ -108,16 +115,8 @@ export default function App() {
     };
   }, []);
 
-  if (!fontsLoaded || loading) {
-    return (
-      <View style={styles.splash}>
-        <ActivityIndicator color={C.orange} size="large" />
-        <Text style={[T.small, { marginTop: 16 }]}>
-          <Text style={{ color: C.orange }}>Carregando VSFIT</Text>
-          <Text style={{ color: C.tx }}> Personal...</Text>
-        </Text>
-      </View>
-    );
+  if (!fontsLoaded || loading || !minSplashElapsed) {
+    return <SplashScreen />;
   }
 
   if (!hasSupabase) {

@@ -28,7 +28,13 @@ export const C = {
   red: '#EF4444',
   scrim: 'rgba(5,6,15,0.72)',
 
-  // Aliases semanticos do Figma (para uso nas proximas sprints)
+  // Aliases diretos do Figma — Sistema/Fundamentos.png.
+  // C.orange permanece #E8112D por compatibilidade com as telas atuais.
+  brand: '#E8112D',
+  accent: '#FB923C',
+  subtle: '#1F2025',
+
+  // Aliases semanticos do Figma.
   background: '#0A0B0E',
   card: '#141519',
   input: '#1C1D22',
@@ -37,10 +43,13 @@ export const C = {
   hover: '#FF3B4E',
   success: '#22C55E',
   warning: '#F59E0B',
+  danger: '#EF4444',
   error: '#EF4444',
   info: '#60A5FA',
   warm: '#FB923C',
   text: '#FFFFFF',
+  secondary: '#9CA3AF',
+  muted: '#6B7280',
   textSecondary: '#9CA3AF',
   textMuted: '#6B7280',
 } as const;
@@ -66,6 +75,17 @@ export const PHASE_COLOR: Record<string, string> = {
 
 export const S = { xs: 8, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, hero: 32, xxxl: 40 };
 export const R = { sm: 8, md: 12, lg: 16, xl: 24, pill: 999 };
+
+/** Tokens dimensionais documentados nas pranchas do Design System. */
+export const GRID = 16;
+export const TOUCH_TARGET = 44;
+export const CARD_BORDER = 1;
+/** Referencia visual da prancha (390 x 844). Documentacao apenas:
+ *  nao usar no lugar dos insets reais de useSafeAreaInsets. */
+export const SAFE = { top: 47, bottom: 34 } as const;
+
+/** Movimento documentado em Sistema/Matriz de botões e Padrões e estados. */
+export const MOTION = { fade: 160, press: 160, sheet: 240, context: 400 } as const;
 
 export const F = {
   disp: 'Sora_700Bold',
@@ -98,14 +118,16 @@ export const T = {
   cta: { ...base, fontFamily: F.dispX, fontSize: 15, letterSpacing: 0.4, textTransform: 'uppercase' as const },
 };
 
+/** Sombra dos cards: 0 / 8 / 24 / 16% preto (Sistema/Componentes.png). */
 export const shadow = Platform.select({
-  web: { boxShadow: '0 18px 50px -18px rgba(0,0,0,0.7)' } as any,
+  web: { boxShadow: '0 8px 24px rgba(0,0,0,0.16)' } as any,
   default: {
     shadowColor: '#000',
-    shadowOpacity: 0.45,
+    shadowOpacity: 0.16,
     shadowRadius: 24,
-    shadowOffset: { width: 0, height: 14 },
-    elevation: 12,
+    shadowOffset: { width: 0, height: 8 },
+    // Equivalente Android aproximado para a mesma sombra; nao consta na prancha.
+    elevation: 8,
   },
 });
 

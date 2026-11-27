@@ -1,15 +1,15 @@
 ﻿import React from 'react';
-import { View, Text, Modal, Pressable, ScrollView, StyleSheet, Share, Platform, Image, FlatList, useWindowDimensions } from 'react-native';
+import { Dimensions, Keyboard, View, Text, TextInput, Modal, Pressable, ScrollView, StyleSheet, Share, Platform, Image, FlatList, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
-import { C, F, R, S, T, alpha } from '../theme';
+import { C, F, R, S, T, TOUCH_TARGET, alpha } from '../theme';
 import { useUI, closeModal, toast } from '../state/uiStore';
 import { useApp, sessionsOf, streakOf, workoutsOf } from '../state/appStore';
 import { useExec } from '../state/execStore';
-import { GOALS, GROUPS, LIB, TECHS, TECH_KEYS, estMinutes, exById, flowText, fmtDate, fmtKg, fmtVol, mmss, newItem } from '../domain/library';
-import { Student, StudentStatus, Technique } from '../domain/types';
+import { GOALS, GROUPS, TECHS, TECH_KEYS, allExercises, estMinutes, exById, flowText, fmtDate, fmtKg, fmtVol, mmss, newItem, setExerciseCatalog, timeAgo, todayKey } from '../domain/library';
+import { Student, StudentStatus, Technique, WORKOUT_DAYS } from '../domain/types';
 import { Avatar, Btn, Card, Chip, Empty, Field, IconBtn, Input, Kicker, Row, Select, Spacer, TechBadge, TechSig } from '../components/ui';
 import { DemoPlayer } from '../components/DemoPlayer';
 import { TempoStrip } from '../components/TempoStrip';
@@ -17,14 +17,34 @@ import { PhaseKey } from '../domain/rigs';
 import { useBuilder } from '../state/builderStore';
 import { haptic } from '../services/native';
 import { getVideoUrl, getImageUrl } from '../data/videoMap';
+import { loadExerciseCatalog } from '../data/exerciseCatalog';
 import { goBack, navigate } from '../navigationRef';
 
 export default function ModalHost() {
   const modal = useUI((s) => s.modal);
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  useWindowDimensions();
+  const [keyboardHeight, setKeyboardHeight] = React.useState(0);
+
+  React.useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (event) => {
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
   if (!modal) return null;
   const isExercisePicker = modal.type === 'picker' || modal.type === 'partnerPicker';
+
+  // Usa a altura fisica da tela para nao somar duas vezes o teclado no Android.
+  const screenHeight = Dimensions.get('screen').height;
+  const sheetMaxHeight = Math.max(240, screenHeight - insets.top - insets.bottom - keyboardHeight - 16);
+  const bottomPad = isExercisePicker ? 16 : Math.max(insets.bottom, 16) + 16;
+  const contentMaxHeight = Math.max(160, sheetMaxHeight - 20 - bottomPad);
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={closeModal}>
@@ -33,8 +53,11 @@ export default function ModalHost() {
           onPress={(e) => e.stopPropagation()}
           style={[
             ms.sheet,
-            { paddingBottom: isExercisePicker ? 16 : Math.max(insets.bottom, 16) + 16 },
-            isExercisePicker && { height: Math.min(height * 0.88, 760), borderRadius: R.xl },
+            {
+              maxHeight: sheetMaxHeight,
+              paddingBottom: bottomPad,
+            },
+            isExercisePicker && { height: Math.min(sheetMaxHeight, 760), borderRadius: R.xl, backgroundColor: '#0A0B0E' },
           ]}
         >
           <Animated.View entering={FadeInDown.duration(260)} style={isExercisePicker ? { flex: 1, minHeight: 0 } : undefined}>
@@ -43,15 +66,17 @@ export default function ModalHost() {
             ) : modal.type === 'partnerPicker' ? (
               <PartnerPicker itemIndex={modal.itemIndex} />
             ) : (
-              <ScrollView style={{ maxHeight: 620 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <ScrollView style={{ maxHeight: contentMaxHeight }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 {modal.type === 'studentForm' && <StudentForm id={modal.id} />}
                 {modal.type === 'invite' && <Invite id={modal.id} />}
                 {modal.type === 'studentDetail' && <StudentDetail id={modal.id} />}
                 {modal.type === 'demo' && <Demo exId={modal.exId} itemIndex={modal.itemIndex} workoutId={modal.workoutId} />}
+                {modal.type === 'workoutPreview' && <WorkoutPreview workoutId={modal.workoutId} />}
                 {modal.type === 'guide' && <Guide />}
                 {modal.type === 'plans' && <Plans />}
                 {modal.type === 'session' && <SessionDetail id={modal.id} />}
                 {modal.type === 'message' && <Message />}
+                {modal.type === 'notifications' && <NotificationCenter />}
                 {modal.type === 'confirm' && <Confirm {...modal} />}
                 {modal.type === 'unsaved' && <Unsaved />}
               </ScrollView>
@@ -65,12 +90,13 @@ export default function ModalHost() {
 
 function Head({ title, sub }: { title: string; sub?: string }) {
   return (
-    <Row gap={10} style={{ marginBottom: 16, alignItems: 'flex-start' }}>
-      <View style={{ flex: 1 }}>
+    <Row gap={10} style={{ marginBottom: 16, alignItems: 'center' }}>
+      <IconBtn name="chevron-back" size={28} color={C.tx} variant="ghost" onPress={closeModal} />
+      <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={T.h2}>{title}</Text>
         {!!sub && <Text style={[T.small, { marginTop: 3 }]}>{sub}</Text>}
       </View>
-      <IconBtn name="close" onPress={closeModal} />
+      <IconBtn name="close" size={28} color={C.dim} variant="ghost" onPress={closeModal} />
     </Row>
   );
 }
@@ -102,7 +128,7 @@ function StudentForm({ id }: { id?: string }) {
 
   return (
     <View>
-      <Head title={id ? 'Editar aluno' : 'Convidar novo aluno'} sub={id ? undefined : 'Um código de convite será gerado automaticamente.'} />
+      <Head title={id ? 'Editar aluno' : 'Convidar aluno'} sub={id ? undefined : 'Uma conexão. Muitas conquistas.'} />
       <View style={{ gap: 12 }}>
         <Field label="Nome completo *"><Input value={name} onChangeText={setName} placeholder="Ex.: Paula Ribeiro" /></Field>
         <Field label="E-mail"><Input value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="aluno@email.com" /></Field>
@@ -123,10 +149,11 @@ function StudentForm({ id }: { id?: string }) {
           </Pressable>
         )}
       </View>
-      <Row gap={10} style={{ marginTop: 20, justifyContent: 'flex-end' }}>
+      <Row gap={10} style={{ marginTop: 20, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         <Btn label="Cancelar" variant="quiet" onPress={closeModal} />
         <Btn label={id ? 'Salvar alterações' : 'Gerar convite'} icon={id ? 'checkmark' : 'link'} variant="orange" onPress={submit} />
       </Row>
+      {!id && <Text style={[T.tiny, { marginTop: 10, color: C.dim }]}>O aluno recebe um código para se vincular a você.</Text>}
     </View>
   );
 }
@@ -140,28 +167,33 @@ function Invite({ id }: { id: string }) {
   };
   return (
     <View>
-      <Head title={'Convite de ' + s.name.split(' ')[0]} sub="Compartilhe o código ou o link. Ao aceitar, o aluno entra como ativo." />
-      <Text style={[T.tiny, { color: s.guardianConsentAt ? C.green : C.amber, marginBottom: 10 }]}>
-        {s.guardianConsentAt
-          ? `Maioridade/autorização do responsável confirmada em ${new Date(s.guardianConsentAt).toLocaleDateString('pt-BR')}.`
-          : 'Confirmação de maioridade/autorização não registrada para este convite.'}
+      <Head title="Convite pronto" sub="Agora é só compartilhar com seu aluno." />
+      <Text style={[T.h2, { marginBottom: 6 }]}>O próximo passo é de {s.name.split(' ')[0]}.</Text>
+      <Text style={[T.small, { color: C.mut }]}>
+        Envie o código abaixo para {s.name} começar a treinar.
       </Text>
-      <View style={ms.code}><Text style={{ fontFamily: F.monoB, fontSize: 26, color: C.orange, letterSpacing: 3 }}>{s.code}</Text></View>
+      <Text style={[T.label, { marginTop: 20, marginBottom: 8, color: C.dim }]}>CÓDIGO DE CONVITE</Text>
+      <View style={ms.code}><Text style={{ fontFamily: F.monoB, fontSize: 26, color: C.brand, letterSpacing: 3 }}>{s.code}</Text></View>
       <Row gap={8} style={ms.linkBox}>
         <Ionicons name="link" size={15} color={C.mut} />
         <Text style={[T.mono, { flex: 1, color: C.mut }]} numberOfLines={1}>{link}</Text>
       </Row>
+      <Text style={[T.tiny, { color: s.guardianConsentAt ? C.green : C.amber, marginTop: 12 }]}>
+        {s.guardianConsentAt
+          ? `Maioridade/autorização do responsável confirmada em ${new Date(s.guardianConsentAt).toLocaleDateString('pt-BR')}.`
+          : 'Confirmação de maioridade/autorização não registrada para este convite.'}
+      </Text>
       <View style={{ gap: 9, marginTop: 16 }}>
         {['Você envia o convite por WhatsApp ou e-mail.', s.name.split(' ')[0] + ' cria a conta e cai direto no treino que você montar.', 'Cada série executada volta pra você no painel.'].map((t, i) => (
           <Row key={i} gap={11} style={{ alignItems: 'flex-start' }}>
-            <View style={ms.stepNum}><Text style={[T.monoB, { color: C.orange, fontSize: 11 }]}>{i + 1}</Text></View>
+            <View style={ms.stepNum}><Text style={[T.monoB, { color: C.brand, fontSize: 11 }]}>{i + 1}</Text></View>
             <Text style={[T.small, { flex: 1 }]}>{t}</Text>
           </Row>
         ))}
       </View>
-      <Row gap={10} style={{ marginTop: 20, justifyContent: 'flex-end' }}>
+      <Row gap={10} style={{ marginTop: 20, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         <Btn label="Copiar código" icon="copy-outline" onPress={() => { copy(s.code); toast('Código copiado.', 'ok'); }} />
-        <Btn label="Compartilhar" icon="share-social-outline" variant="orange" onPress={share} />
+        <Btn label="Compartilhar convite" icon="share-social-outline" variant="orange" onPress={share} />
       </Row>
     </View>
   );
@@ -223,10 +255,37 @@ function StudentDetail({ id }: { id: string }) {
       <Btn label="Salvar notas" icon="checkmark" size="sm" style={{ marginTop: 8 }} onPress={() => saveNotes(id, notes)} />
 
       <Row gap={8} style={{ marginTop: 20, flexWrap: 'wrap' }}>
+        <Btn label="Visão geral" icon="stats-chart-outline" size="sm" variant="quiet" onPress={() => { closeModal(); setTimeout(() => navigate('StudentDetail', { studentId: id }), 240); }} />
         <Btn label="Editar" icon="create-outline" size="sm" onPress={() => useUI.getState().open({ type: 'studentForm', id })} />
-        <Btn label={s.status === 'pausado' ? 'Reativar' : 'Pausar'} icon={s.status === 'pausado' ? 'play' : 'pause'} size="sm" onPress={() => toggleStudentStatus(id)} />
+        <Btn
+          label={s.status === 'pausado' ? 'Reativar' : 'Pausar'}
+          icon={s.status === 'pausado' ? 'play' : 'pause'}
+          size="sm"
+          onPress={() => useUI.getState().open({
+            type: 'confirm',
+            title: s.status === 'pausado' ? 'Reativar aluno?' : 'Pausar aluno?',
+            body: s.status === 'pausado'
+              ? `${s.name} voltará a constar como ativo no acompanhamento.`
+              : `${s.name} ficará marcado como pausado.`,
+            confirmLabel: s.status === 'pausado' ? 'Reativar' : 'Pausar',
+            onConfirm: () => toggleStudentStatus(id),
+          })}
+        />
         <Spacer />
-        <Btn label="Excluir" icon="trash-outline" size="sm" variant="danger" onPress={() => { deleteStudents([id]); closeModal(); }} />
+        <Btn
+          label="Excluir"
+          icon="trash-outline"
+          size="sm"
+          variant="danger"
+          onPress={() => useUI.getState().open({
+            type: 'confirm',
+            title: 'Excluir aluno?',
+            body: `${s.name} será removido. Os treinos vinculados ficarão como modelos.`,
+            confirmLabel: 'Excluir aluno',
+            danger: true,
+            onConfirm: async () => { await deleteStudents([id]); closeModal(); },
+          })}
+        />
       </Row>
     </View>
   );
@@ -236,62 +295,220 @@ function StudentDetail({ id }: { id: string }) {
 function Picker() {
   const [q, setQ] = React.useState('');
   const [g, setG] = React.useState('Todos');
+  const [equip, setEquip] = React.useState('Todos');
+  const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const [catalog, setCatalog] = React.useState(allExercises());
   const d = useBuilder((s) => s.draft);
   const addExercise = useBuilder((s) => s.addExercise);
-  const list = LIB.filter((e) => (g === 'Todos' || e.group === g) && (!q || e.name.toLowerCase().includes(q.toLowerCase())));
+
+  React.useEffect(() => {
+    let alive = true;
+    loadExerciseCatalog().then((list) => {
+      if (!alive) return;
+      setExerciseCatalog(list);
+      setCatalog(list);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  // ID estavel: um exercicio ja presente no treino nunca é candidato a selecao.
+  const addedIds = React.useMemo(
+    () => new Set((d?.items ?? []).map((item) => item.exId)),
+    [d?.items],
+  );
+  const groups = ['Todos', ...Array.from(new Set(catalog.map((e) => e.group)))];
+  const equipment = ['Todos', ...Array.from(new Set(catalog.map((e) => e.equip)))];
+  const list = catalog.filter((e) =>
+    (g === 'Todos' || e.group === g)
+    && (equip === 'Todos' || e.equip === equip)
+    && (!q || e.name.toLocaleLowerCase('pt-BR').includes(q.toLocaleLowerCase('pt-BR'))));
+
+  const toggle = (id: string) => {
+    if (addedIds.has(id)) return;
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setSelected(next);
+  };
+
+  // Unico caminho de selecao: checkbox, nome ou botao "+" todos atualizam o
+  // mesmo Set. Antes o "+" inseria direto no draft e removia o ID da selecao,
+  // fazendo o rodapé continuar em "0 selecionados".
+  const select = (id: string) => {
+    if (addedIds.has(id)) {
+      toast('Este exercício já está no treino.', 'warn');
+      return;
+    }
+    toggle(id);
+  };
+
+  const addSelected = () => {
+    const candidates = [...selected].filter((id) => !addedIds.has(id));
+    let added = 0;
+    candidates.forEach((id) => { if (addExercise(newItem(id))) added++; });
+    const skipped = candidates.length - added;
+    if (!added) {
+      toast(skipped ? 'Os exercícios selecionados já estão no treino.' : 'Não foi possível adicionar: o rascunho do treino não está disponível.', 'warn');
+      setSelected(new Set());
+      return;
+    }
+    toast(`${added} exercício(s) adicionado(s).${skipped ? ` ${skipped} já estava(m) no treino.` : ''}`, skipped ? 'warn' : 'ok');
+    if (added === candidates.length) closeModal(); else setSelected(new Set());
+  };
 
   return (
-    <View style={{ flex: 1, minHeight: 0 }}>
-      <Head title="Adicionar exercícios" sub="O vídeo toca automaticamente da biblioteca — nada de colar URL." />
-      <View>
-        <Ionicons name="search" size={16} color={C.dim} style={{ position: 'absolute', left: 12, top: 13, zIndex: 1 }} />
-        <Input value={q} onChangeText={setQ} placeholder="Buscar exercício…" style={{ paddingLeft: 36 }} />
+    <View style={pk.root}>
+      <View style={pk.header}>
+        <View style={pk.headerCopy}>
+          <Text style={pk.title}>Adicionar exercícios</Text>
+          <Text style={pk.subtitle}>Selecione um ou mais da biblioteca.</Text>
+        </View>
+        <Pressable
+          onPress={closeModal}
+          accessibilityRole="button"
+          accessibilityLabel="Fechar"
+          hitSlop={8}
+          style={({ pressed }) => [pk.closeButton, pressed && pk.pressed]}
+        >
+          <Ionicons name="close" size={22} color="#C7C7CC" />
+        </Pressable>
       </View>
-      <Row gap={6} style={{ marginTop: 10, flexWrap: 'wrap' }}>
-        {GROUPS.map((x) => (
-          <Pressable key={x} onPress={() => setG(x)} style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: R.pill, borderWidth: 1, borderColor: g === x ? C.orange : C.line, backgroundColor: g === x ? C.orange : C.s1 }}>
-            <Text style={{ fontFamily: F.bodyS, fontSize: 12, color: g === x ? C.bg : C.mut }}>{x}</Text>
-          </Pressable>
-        ))}
-      </Row>
+
+      <View style={pk.searchWrap}>
+        <Ionicons name="search" size={18} color="#8E8E93" style={pk.searchIcon} />
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          placeholder="Buscar exercício"
+          placeholderTextColor="#8E8E93"
+          accessibilityLabel="Buscar exercício"
+          style={pk.searchInput}
+        />
+      </View>
+
+      <View style={pk.filters}>
+        <View style={pk.filterItem}>
+          <FilterDropdown value={g} options={groups} onChange={setG} accessibilityLabel="Filtrar por grupo" />
+        </View>
+        <View style={pk.filterItem}>
+          <FilterDropdown value={equip} options={equipment} onChange={setEquip} accessibilityLabel="Filtrar por equipamento" />
+        </View>
+      </View>
+
       <FlatList
-        style={{ flex: 1, minHeight: 0, marginTop: 12, borderWidth: 1, borderColor: C.line, borderRadius: R.md }}
-        contentContainerStyle={{ flexGrow: 1 }}
+        style={pk.list}
+        contentContainerStyle={pk.listContent}
         data={list}
-        extraData={d?.items}
+        extraData={[d?.items, selected]}
         contentOffset={{ x: 0, y: 0 }}
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
         showsVerticalScrollIndicator
-        ListEmptyComponent={<Empty icon="search-outline" title="Nada encontrado" />}
+        ListEmptyComponent={<Empty icon="search-outline" title="Nada encontrado" body="Ajuste a busca ou os filtros." />}
         renderItem={({ item: e }) => {
-          const n = d?.items.filter((i) => i.exId === e.id).length ?? 0;
+          const alreadyAdded = addedIds.has(e.id);
+          const isSelected = selected.has(e.id);
           return (
-            <Row key={e.id} gap={11} style={{ padding: 11, borderBottomWidth: 1, borderBottomColor: C.line }}>
-              <Thumb exId={e.id} />
-              <View style={{ flex: 1, minWidth: 90 }}>
-                <Row gap={7}>
-                  <Text style={[T.h3, { fontSize: 13.5, flex: 1 }]} numberOfLines={1}>{e.name}</Text>
-                  {!!n && <Chip label={'×' + n} color={C.green} filled />}
-                </Row>
-                <Text style={[T.label, { marginTop: 2, fontSize: 9 }]}>{e.group + ' · ' + e.equip}</Text>
-              </View>
-              <IconBtn name="videocam-outline" size={30} onPress={() => useUI.getState().open({ type: 'demo', exId: e.id })} />
-              <Btn label="Add" icon="add" size="sm" variant="orange" onPress={() => {
-                if (!addExercise(newItem(e.id))) {
-                  toast('Não foi possível adicionar: o rascunho do treino não está disponível.', 'err');
-                  return;
-                }
-                toast(e.name + ' adicionado.', 'ok');
-              }} />
-            </Row>
+            <View style={pk.item}>
+              <Pressable
+                onPress={() => useUI.getState().open({ type: 'demo', exId: e.id })}
+                accessibilityRole="button"
+                accessibilityLabel={`Prévia de ${e.name}`}
+                style={({ pressed }) => [pk.thumbPress, pressed && pk.pressed]}
+              >
+                <Thumb exId={e.id} />
+                <View style={pk.playBadge}>
+                  <Ionicons name="play" size={9} color="#FFFFFF" />
+                </View>
+              </Pressable>
+
+              <Pressable
+                onPress={() => select(e.id)}
+                accessibilityRole="button"
+                style={({ pressed }) => [pk.itemCopy, pressed && pk.pressed]}
+              >
+                <Text style={[pk.itemName, alreadyAdded && pk.itemNameDim]} numberOfLines={1}>{e.name}</Text>
+                <Text style={pk.itemMeta} numberOfLines={1}>{e.group + ' • ' + e.equip}</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => select(e.id)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: isSelected }}
+                accessibilityLabel={isSelected ? 'Remover seleção' : 'Selecionar exercício'}
+                hitSlop={8}
+                style={({ pressed }) => [pk.check, isSelected && pk.checkOn, alreadyAdded && pk.checkAdded, pressed && pk.pressed]}
+              >
+                {isSelected || alreadyAdded ? (
+                  <Ionicons name="checkmark" size={16} color={alreadyAdded ? '#6B7280' : '#FFFFFF'} />
+                ) : null}
+              </Pressable>
+            </View>
           );
         }}
       />
-      <Row style={{ justifyContent: 'flex-end', marginTop: 16 }}>
-        <Btn label="Concluir" icon="checkmark" variant="orange" onPress={closeModal} />
-      </Row>
+
+      <View style={pk.footer}>
+        <Pressable
+          onPress={closeModal}
+          accessibilityRole="button"
+          style={({ pressed }) => [pk.cancelButton, pressed && pk.pressed]}
+        >
+          <Text style={pk.cancelLabel}>Cancelar</Text>
+        </Pressable>
+        <Pressable
+          onPress={addSelected}
+          disabled={!selected.size}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !selected.size }}
+          style={({ pressed }) => [pk.addButton, !selected.size && pk.addButtonDisabled, pressed && pk.pressed]}
+        >
+          <Text style={[pk.addButtonLabel, !selected.size && pk.addButtonLabelDisabled]}>
+            {`Adicionar ${selected.size} ${selected.size === 1 ? 'selecionado' : 'selecionados'}`}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function FilterDropdown({ value, options, onChange, accessibilityLabel }: {
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+  accessibilityLabel: string;
+}) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <View style={[pk.filterWrap, open && pk.filterWrapOpen]}>
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={accessibilityLabel}
+        style={({ pressed }) => [pk.filterBox, pressed && pk.pressed]}
+      >
+        <Text style={pk.filterValue} numberOfLines={1}>{value}</Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color="#8E8E93" />
+      </Pressable>
+      {open && (
+        <View style={pk.filterList}>
+          <ScrollView style={pk.filterScroll} nestedScrollEnabled showsVerticalScrollIndicator={false}>
+            {options.map((option) => (
+              <Pressable
+                key={option}
+                onPress={() => { onChange(option); setOpen(false); }}
+                accessibilityRole="button"
+                style={({ pressed }) => [pk.filterOption, pressed && pk.pressed]}
+              >
+                <Text style={[pk.filterOptionLabel, option === value && pk.filterOptionLabelActive]} numberOfLines={1}>
+                  {option}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
     </View>
   );
 }
@@ -300,7 +517,9 @@ function PartnerPicker({ itemIndex }: { itemIndex: number }) {
   const [q, setQ] = React.useState('');
   const [g, setG] = React.useState('Todos');
   const { height } = useWindowDimensions();
-  const list = LIB.filter((e) => (g === 'Todos' || e.group === g) && (!q || e.name.toLowerCase().includes(q.toLowerCase())));
+  const catalog = allExercises();
+  const groups = ['Todos', ...Array.from(new Set(catalog.map((e) => e.group)))];
+  const list = catalog.filter((e) => (g === 'Todos' || e.group === g) && (!q || e.name.toLowerCase().includes(q.toLowerCase())));
 
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
@@ -311,7 +530,7 @@ function PartnerPicker({ itemIndex }: { itemIndex: number }) {
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, marginTop: 10 }}>
         <Row gap={6}>
-          {GROUPS.map((group) => (
+          {groups.map((group) => (
             <Pressable
               key={group}
               onPress={() => setG(group)}
@@ -371,6 +590,52 @@ function Thumb({ exId }: { exId: string }) {
   return <Image source={{ uri: src }} style={pk.thumb} resizeMode="cover" onError={() => setErr(true)} />;
 }
 
+/** Previa somente leitura do treino: nao chama useExec.start(). */
+function WorkoutPreview({ workoutId }: { workoutId: string }) {
+  const workout = useApp((state) => state.workouts.find((item) => item.id === workoutId));
+
+  if (!workout) {
+    return (
+      <View>
+        <Head title="Prévia do treino" sub="Treino não encontrado" />
+        <Empty icon="barbell-outline" title="Treino indisponível" body="Selecione novamente um treino da lista." />
+      </View>
+    );
+  }
+
+  return (
+    <View style={pw.container}>
+      <Head title="Prévia do treino" sub="Somente leitura · a execução não foi iniciada" />
+
+      <Card>
+        <Text style={pw.title} numberOfLines={2}>{workout.title}</Text>
+        <Text style={pw.focus}>{workout.focus || 'Treino'}</Text>
+        <Row gap={6} style={pw.meta}>
+          <Text style={pw.metaText}>{workout.items.length} exercícios</Text>
+          <Text style={pw.metaDot}>•</Text>
+          <Text style={pw.metaText}>~{estMinutes(workout.items)} min</Text>
+        </Row>
+      </Card>
+
+      <View style={pw.list}>
+        {workout.items.length ? workout.items.map((item) => (
+          <View key={item.eid} style={pw.item}>
+            <Thumb exId={item.exId} />
+            <View style={pw.itemBody}>
+              <Text style={pw.itemName} numberOfLines={2}>{exById(item.exId).name}</Text>
+              <Text style={pw.itemFlow} numberOfLines={2}>{flowText(item)}</Text>
+            </View>
+          </View>
+        )) : (
+          <Text style={pw.emptyText}>Este treino ainda não possui exercícios.</Text>
+        )}
+      </View>
+
+      <Btn label="Fechar" icon="checkmark" variant="orange" full onPress={closeModal} />
+    </View>
+  );
+}
+
 function Demo({ exId, itemIndex, workoutId }: { exId: string; itemIndex?: number; workoutId?: string }) {
   const ex = exById(exId);
   const item = workoutId
@@ -378,16 +643,26 @@ function Demo({ exId, itemIndex, workoutId }: { exId: string; itemIndex?: number
     : itemIndex != null ? useBuilder.getState().draft?.items[itemIndex] : null;
   const [phase, setPhase] = React.useState<PhaseKey | null>(null);
   const tempo = item?.tempo ?? [3, 1, 2, 0];
+  const steps = ex.cue.split('. ').map((s) => s.replace(/\.$/, '').trim()).filter(Boolean);
   return (
     <View>
-      <Head title={ex.name} sub={ex.group + ' · ' + ex.equip + ' · tempo ' + tempo.join('-')} />
+      <Head title="Demonstração" sub={ex.name} />
+      <Text style={[T.label, { color: C.dim, marginBottom: 8 }]}>VÍDEO DA BIBLIOTECA</Text>
       <DemoPlayer exId={exId} item={item} onPhase={(p) => setPhase(p)} />
-      <View style={{ marginTop: 12 }}><TempoStrip tempo={tempo as any} phase={phase} /></View>
+      <Text style={[T.label, { color: C.dim, marginTop: 14, marginBottom: 8 }]}>
+        CADÊNCIA {tempo.join('-')}
+      </Text>
+      <TempoStrip tempo={tempo as any} phase={phase} />
       <Card style={{ marginTop: 12, padding: 14 }}>
-        <Row gap={7} style={{ marginBottom: 6 }}>
-          <Ionicons name="locate-outline" size={13} color={C.dim} /><Text style={T.label}>execução</Text>
+        <Row gap={7} style={{ marginBottom: 8 }}>
+          <Ionicons name="locate-outline" size={13} color={C.dim} /><Text style={T.label}>Execução guiada em vídeo</Text>
         </Row>
-        <Text style={T.small}>{ex.cue}</Text>
+        {steps.length ? steps.map((step, i) => (
+          <Row key={i} gap={10} style={{ alignItems: 'flex-start', marginBottom: 7 }}>
+            <View style={ms.stepNum}><Text style={[T.monoB, { color: C.brand, fontSize: 11 }]}>{i + 1}</Text></View>
+            <Text style={[T.small, { flex: 1 }]}>{step}</Text>
+          </Row>
+        )) : <Text style={T.small}>{ex.cue || 'Sem instrução cadastrada para este exercício.'}</Text>}
       </Card>
     </View>
   );
@@ -467,6 +742,80 @@ function SessionDetail({ id }: { id: string }) {
   );
 }
 
+/** Centro de notificacoes com eventos reais do app: mensagens nao lidas e treinos pendentes de hoje. */
+function NotificationCenter() {
+  const { role, students, workouts, sessions, messages } = useApp();
+  const today = WORKOUT_DAYS[(new Date().getDay() + 6) % 7];
+
+  const workoutAlerts = students
+    .filter((student) => student.status === 'ativo')
+    .flatMap((student) => workoutsOf(student.id)
+      .filter((workout) => workout.dayOfWeek === today.value
+        && !sessions.some((session) => session.studentId === student.id
+          && session.workoutId === workout.id
+          && session.date === todayKey()))
+      .map((workout) => ({
+        id: `w-${student.id}-${workout.id}`,
+        icon: 'calendar-outline' as const,
+        color: C.brand,
+        title: `${student.name} • ${workout.title}`,
+        sub: 'Treino de hoje aguardando execução',
+        ts: workout.updatedAt,
+      })));
+
+  const messageAlerts = messages
+    .filter((message) => message.senderRole !== role && !message.readAt)
+    .slice()
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, 5)
+    .map((message) => ({
+      id: `m-${message.id}`,
+      icon: 'chatbubble-ellipses-outline' as const,
+      color: C.info,
+      title: message.from,
+      sub: message.text,
+      ts: message.ts,
+    }));
+
+  const alerts = [...messageAlerts, ...workoutAlerts]
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, 10);
+
+  return (
+    <View>
+      <Head title="Notificações" sub="Avisos reais da sua conta e da equipe." />
+      {alerts.length ? (
+        <View style={nc.list}>
+          {alerts.map((alert) => (
+            <Pressable
+              key={alert.id}
+              onPress={() => { closeModal(); navigate('Messages'); }}
+              accessibilityRole="button"
+              style={({ pressed }) => [nc.row, pressed && nc.pressed]}
+            >
+              <View style={[nc.iconBox, { backgroundColor: alpha(alert.color, 0.12) }]}>
+                <Ionicons name={alert.icon} size={16} color={alert.color} />
+              </View>
+              <View style={nc.body}>
+                <Text style={nc.title} numberOfLines={1}>{alert.title}</Text>
+                <Text style={nc.sub} numberOfLines={2}>{alert.sub}</Text>
+              </View>
+              <Text style={nc.time}>{timeAgo(alert.ts)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <Empty
+          icon="notifications-outline"
+          title="Tudo em dia por aqui"
+          body="Novas mensagens e treinos pendentes aparecem neste painel."
+        />
+      )}
+      <Btn label="Fechar" variant="quiet" full style={{ marginTop: 14 }} onPress={closeModal} />
+    </View>
+  );
+}
+
 function Message() {
   const coach = useApp((s) => s.coach);
   const send = useApp((s) => s.sendMessage);
@@ -508,11 +857,17 @@ function Unsaved() {
       <Row gap={9} style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         <Btn label="Continuar editando" variant="quiet" onPress={closeModal} />
         <Btn label="Descartar" variant="danger" onPress={() => { setDirty(false); closeModal(); goBack(); }} />
-        <Btn label="Salvar" icon="checkmark" variant="orange" onPress={() => {
+        <Btn label="Salvar" icon="checkmark" variant="orange" onPress={async () => {
           const d = draft;
           if (!d?.title.trim() || !d.items.length) { toast('Preencha nome e ao menos um exercício.', 'err'); return; }
-          d.updatedAt = Date.now(); upsert({ ...d }); setDirty(false);
-          closeModal(); goBack(); toast('Treino salvo.', 'ok');
+          try {
+            d.updatedAt = Date.now(); await upsert({ ...d }); setDirty(false);
+            closeModal(); goBack(); toast('Treino salvo.', 'ok');
+          } catch (error: any) {
+            toast(error?.code === '23503'
+              ? 'Erro ao salvar: Um dos exercícios selecionados não foi encontrado no banco. Tente recarregar a biblioteca.'
+              : error?.message || 'Não foi possível salvar o treino.', 'err');
+          }
         }} />
       </Row>
     </View>
@@ -535,6 +890,175 @@ const ms = StyleSheet.create({
   planRow: { borderWidth: 1, borderColor: C.line, borderRadius: R.md, padding: 14, marginBottom: 10 },
 });
 
+const nc = StyleSheet.create({
+  list: { gap: 8 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: C.s2,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: R.md,
+    padding: 12,
+  },
+  pressed: { opacity: 0.82 },
+  iconBox: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  body: { flex: 1, minWidth: 0 },
+  title: { color: C.tx, fontFamily: F.bodyB, fontSize: 13 },
+  sub: { color: C.mut, fontFamily: F.body, fontSize: 11, marginTop: 2 },
+  time: { color: C.dim, fontFamily: F.body, fontSize: 10 },
+});
+
+const pw = StyleSheet.create({
+  container: { gap: 12 },
+  title: { color: C.tx, fontFamily: F.disp, fontSize: 18, fontWeight: '700' },
+  focus: { color: C.mut, fontFamily: F.body, fontSize: 13, marginTop: 4 },
+  meta: { marginTop: 10, alignItems: 'center' },
+  metaText: { color: C.mut, fontFamily: F.body, fontSize: 12 },
+  metaDot: { color: C.dim, fontFamily: F.body, fontSize: 12 },
+  list: { gap: 8 },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: C.s2,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: R.md,
+    padding: 12,
+  },
+  itemBody: { flex: 1, minWidth: 0 },
+  itemName: { color: C.tx, fontFamily: F.bodyS, fontSize: 13 },
+  itemFlow: { color: C.mut, fontFamily: F.body, fontSize: 11, marginTop: 3 },
+  emptyText: { color: C.mut, fontFamily: F.body, fontSize: 13, textAlign: 'center', paddingVertical: 16 },
+});
+
 const pk = StyleSheet.create({
-  thumb: { width: 52, height: 52, borderRadius: R.sm, backgroundColor: C.s2, borderWidth: 1, borderColor: C.line2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  root: { flex: 1, minHeight: 0 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
+  headerCopy: { flex: 1, minWidth: 0 },
+  title: { color: '#FFFFFF', fontFamily: F.disp, fontSize: 20, fontWeight: '700' },
+  subtitle: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, marginTop: 4 },
+  closeButton: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  searchWrap: { position: 'relative' },
+  searchIcon: { position: 'absolute', left: 12, top: 14, zIndex: 1 },
+  searchInput: {
+    backgroundColor: '#141519',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingLeft: 38,
+    color: '#FFFFFF',
+    fontFamily: F.body,
+    fontSize: 14,
+  },
+  filters: { flexDirection: 'row', gap: 12, marginVertical: 16, zIndex: 5 },
+  filterItem: { flex: 1, minWidth: 0 },
+  filterWrap: { position: 'relative', zIndex: 1 },
+  filterWrapOpen: { zIndex: 20 },
+  filterBox: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: '#141519',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+  },
+  filterValue: { flex: 1, color: '#FFFFFF', fontFamily: F.body, fontSize: 14 },
+  filterList: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    zIndex: 20,
+    marginTop: 4,
+    backgroundColor: '#1C1D22',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  filterScroll: { maxHeight: 200 },
+  filterOption: { paddingHorizontal: 14, paddingVertical: 11 },
+  filterOptionLabel: { color: '#D1D5DB', fontFamily: F.body, fontSize: 14 },
+  filterOptionLabelActive: { color: '#E8112D', fontFamily: F.bodyB },
+  list: { flex: 1, minHeight: 0 },
+  listContent: { flexGrow: 1 },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#2A2B30',
+  },
+  thumbPress: { position: 'relative' },
+  playBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#E8112D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  thumb: {
+    width: 56,
+    height: 56,
+    borderRadius: 12,
+    backgroundColor: '#1C1D22',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  itemCopy: { flex: 1, minWidth: 0 },
+  itemName: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 16, fontWeight: '600' },
+  itemNameDim: { color: '#6B7280' },
+  itemMeta: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, marginTop: 3 },
+  check: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    backgroundColor: '#141519',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkOn: { backgroundColor: '#E8112D', borderColor: '#E8112D' },
+  checkAdded: { backgroundColor: '#2A2B30', borderColor: '#2A2B30' },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#2A2B30',
+  },
+  cancelButton: { paddingHorizontal: 4, paddingVertical: 12 },
+  cancelLabel: { color: '#8E8E93', fontFamily: F.bodyS, fontSize: 14 },
+  addButton: {
+    flex: 1,
+    height: 50,
+    borderRadius: 12,
+    backgroundColor: '#E8112D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addButtonDisabled: { backgroundColor: '#2A2B30' },
+  addButtonLabel: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 15, fontWeight: '700' },
+  addButtonLabelDisabled: { color: '#8E8E93' },
+  pressed: { opacity: 0.82 },
 });

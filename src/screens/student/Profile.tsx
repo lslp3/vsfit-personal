@@ -57,7 +57,6 @@ export default function StudentProfile() {
     return (
       <Screen>
         <Kicker>minha conta</Kicker>
-        <Text style={[T.hero, { marginTop: 6 }]}>Perfil</Text>
         <Card style={{ marginTop: S.lg }}>
           <Text style={T.body}>Não encontramos os dados do seu perfil. Saia e entre novamente ou peça ajuda ao seu personal.</Text>
           <Btn label={loggingOut ? 'Saindo...' : 'Sair da conta'} icon="log-out-outline" variant="danger" style={{ marginTop: 16 }} onPress={() => void logout()} disabled={loggingOut} />
@@ -69,8 +68,7 @@ export default function StudentProfile() {
   return (
     <Screen>
       <Kicker>seu espaço</Kicker>
-      <Text style={[T.hero, { marginTop: 6 }]}>Meu perfil</Text>
-      <Text style={[T.small, { marginTop: 4 }]}>Acompanhe seus dados e sua evolução.</Text>
+      <Text style={[T.small, { marginTop: 6 }]}>Acompanhe seus dados e sua evolução.</Text>
 
       <Card accent={C.orange} style={{ marginTop: S.lg, padding: 0, overflow: 'hidden' }}>
         <LinearGradient

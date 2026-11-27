@@ -185,7 +185,6 @@ export default function Progress() {
   return (
     <Screen>
       <Kicker>acompanhamento personalizado</Kicker>
-      <Text style={[T.hero, { marginTop: 5, fontSize: 26 }]}>Evolução do Aluno</Text>
 
       {role === 'coach' && students.length > 0 && (
         <View style={{ marginTop: S.md }}>

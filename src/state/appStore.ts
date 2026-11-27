@@ -1,4 +1,5 @@
-﻿import { create } from 'zustand';
+﻿import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from 'zustand';
 import { AppData, Coach, PendingMessageAttachment, ProgressMeasurement, ProgressPhoto, Session, Settings, Student, Workout, WORKOUT_DAYS } from '../domain/types';
 import { hasSupabase } from '../data/client';
 import { localRepo } from '../data/local';
@@ -21,12 +22,16 @@ export function generateUUID() {
 
 export const repo: Repo = hasSupabase ? remoteRepo : localRepo;
 
+// Foto do coach e local ao dispositivo: nao entra em tabelas nem Storage do Supabase.
+const COACH_AVATAR_KEY = 'vsfit.coach.avatar';
+
 interface AppState extends AppData {
   ready: boolean;
   error: string | null;
   role: 'coach' | 'student';
   activeStudentId: string | null;
   mode: 'supabase' | 'demo';
+  coachAvatarUri: string | null;
   bootstrap: () => Promise<void>;
   setRole: (r: 'coach' | 'student') => void;
   setActiveStudent: (id: string) => void;
@@ -40,6 +45,7 @@ interface AppState extends AppData {
   recordSession: (s: Session) => Promise<void>;
   updateSettings: (p: Partial<Settings>) => Promise<void>;
   updateCoach: (c: Partial<Coach>) => Promise<void>;
+  setCoachAvatar: (uri: string | null) => Promise<void>;
   sendMessage: (text: string, studentId?: string, attachment?: PendingMessageAttachment) => Promise<void>;
   syncThread: (studentId: string) => Promise<void>;
   markMessagesDelivered: (studentId: string) => Promise<void>;
@@ -61,6 +67,7 @@ export const useApp = create<AppState>((set, get) => ({
   role: 'coach',
   activeStudentId: null,
   mode: hasSupabase ? 'supabase' : 'demo',
+  coachAvatarUri: null,
 
   async bootstrap() {
     const attempt = ++bootstrapAttempt;
@@ -70,7 +77,8 @@ export const useApp = create<AppState>((set, get) => ({
       setSoundEnabled(d.settings.sound);
       setHapticsEnabled(d.settings.haptics);
       const first = d.students.find((s) => d.workouts.some((w) => w.studentId === s.id)) ?? d.students[0];
-      set({ ...d, role: d.role ?? 'coach', ready: true, error: null, activeStudentId: first?.id ?? null });
+      const coachAvatarUri = await AsyncStorage.getItem(COACH_AVATAR_KEY).catch(() => null);
+      set({ ...d, role: d.role ?? 'coach', ready: true, error: null, activeStudentId: first?.id ?? null, coachAvatarUri });
     } catch (e: any) {
       if (attempt !== bootstrapAttempt) return;
       set({ ready: true, error: e?.message ?? 'Falha ao carregar dados' });
@@ -219,6 +227,12 @@ export const useApp = create<AppState>((set, get) => ({
     const next = { ...get().coach, ...c };
     set({ coach: next });
     await repo.saveCoach(next).catch(() => {});
+  },
+
+  async setCoachAvatar(uri) {
+    if (uri) await AsyncStorage.setItem(COACH_AVATAR_KEY, uri);
+    else await AsyncStorage.removeItem(COACH_AVATAR_KEY);
+    set({ coachAvatarUri: uri });
   },
 
   async sendMessage(text, studentId, attachment) {

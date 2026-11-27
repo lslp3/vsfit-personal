@@ -1,85 +1,175 @@
 import React from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { ImageSourcePropType } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { C, S, T } from '../../theme';
+import { useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { F, S } from '../../theme';
 import { useApp } from '../../state/appStore';
-import { useExec } from '../../state/execStore';
-import { estMinutes, exById, flowText } from '../../domain/library';
-import { Btn, Card, Chip, Empty, IconBtn, Kicker, Row, Screen, TechBadge } from '../../components/ui';
-import { openModal } from '../../state/uiStore';
+import { estMinutes } from '../../domain/library';
 import { WORKOUT_DAYS } from '../../domain/types';
+import { getVideoUrl } from '../../data/videoMap';
+import { Btn, Card, Empty, Screen } from '../../components/ui';
+import { openModal } from '../../state/uiStore';
 
-export default function Plans() {
-  const { students, workouts, activeStudentId } = useApp();
-  const start = useExec((s) => s.start);
-  const st = students.find((s) => s.id === activeStudentId) ?? students[0];
-  const mine = workouts.filter((w) => w.studentId === st?.id);
-  const [open, setOpen] = React.useState<Set<string>>(new Set());
+/** Mesmo mapeamento da Home: foco/titulo do treino -> imagem local do grupo muscular. */
+function getMuscleImage(...values: Array<string | null | undefined>): ImageSourcePropType {
+  const text = values.filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
 
-  const toggle = (id: string) => {
-    const n = new Set(open);
-    n.has(id) ? n.delete(id) : n.add(id);
-    setOpen(n);
-  };
+  if (/(peito|tr[íi]ceps|supino)/.test(text)) return require('../../../assets/peito.jpg');
+  if (/(pernas|inferiores|quadr[íi]ceps|posterior|gl[úu]teo|agachamento)/.test(text)) return require('../../../assets/pernas.jpg');
+  if (/(costas|dorsal|b[íi]ceps|remada|puxada)/.test(text)) return require('../../../assets/costas.jpg');
+  if (/(ombros|deltoide|eleva[çc][ãa]o)/.test(text)) return require('../../../assets/ombros.jpg');
+  if (/(abd[ôo]men|core|abdominal)/.test(text)) return require('../../../assets/abdomen.jpg');
+
+  return require('../../../assets/peito.jpg');
+}
+
+function Thumb({ focus, title }: { focus?: string | null; title?: string | null }) {
+  const [failed, setFailed] = React.useState(false);
+  const source = getMuscleImage(focus, title);
+
+  React.useEffect(() => setFailed(false), [source]);
+
+  if (failed) {
+    return (
+      <View style={[ps.thumb, ps.thumbFallback]}>
+        <Ionicons name="barbell-outline" size={22} color="#6B7280" />
+      </View>
+    );
+  }
 
   return (
-    <Screen>
-      <Kicker>programa de {st?.name.split(' ')[0] ?? 'aluno'}</Kicker>
-      <Row style={{ justifyContent: 'space-between', marginTop: 6, flexWrap: 'wrap', gap: 8 }}>
-        <Text style={T.hero}>Meus treinos</Text>
-        <Btn label="Técnicas" icon="layers-outline" size="sm" variant="quiet" onPress={() => openModal({ type: 'guide' })} />
-      </Row>
-      <Text style={[T.small, { marginTop: 4 }]}>Toque no ícone de vídeo para ver a execução de cada exercício antes de começar.</Text>
+    <Image
+      source={source}
+      style={ps.thumb}
+      resizeMode="cover"
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
-      <View style={{ marginTop: S.lg, gap: 12 }}>
-        {mine.length ? mine.map((w) => {
-          const isOpen = open.has(w.id);
-          const techs = [...new Set(w.items.map((i) => i.tech))];
-          const day = WORKOUT_DAYS.find((item) => item.value === w.dayOfWeek);
-          return (
-            <Card key={w.id}>
-              <Row gap={10} style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                <View style={{ flex: 1, minWidth: 190 }}>
-                  <Kicker>{w.focus}</Kicker>
-                  <Text style={[T.h2, { marginTop: 3 }]}>{w.title}</Text>
-                  <Row gap={12} style={{ marginTop: 8 }}>
-                    <Row gap={5}><Ionicons name="calendar-outline" size={14} color={C.orange} /><Text style={T.small}>{day?.label ?? 'Dia não definido'}</Text></Row>
-                    <Row gap={5}><Ionicons name="barbell-outline" size={14} color={C.mut} /><Text style={T.small}>{w.items.length}</Text></Row>
-                    <Row gap={5}><Ionicons name="time-outline" size={14} color={C.mut} /><Text style={T.small}>~{estMinutes(w.items)} min</Text></Row>
-                  </Row>
-                  <Row gap={6} style={{ marginTop: 10, flexWrap: 'wrap' }}>{techs.map((t) => <TechBadge key={t} tech={t} small />)}</Row>
-                </View>
-                <Btn label="Iniciar" icon="play" variant="orange" onPress={() => start(w, false)} />
-              </Row>
+/** Figma p24 · Meus treinos do Aluno: cards horizontais comthumbnail e acao no card inteiro. */
+export default function Plans() {
+  const nav = useNavigation<any>();
+  const insets = useSafeAreaInsets();
+  const { students, workouts, activeStudentId, coach } = useApp();
+  const st = students.find((item) => item.id === activeStudentId) ?? students[0];
+  const coachName = coach?.name || 'seu personal';
+  const dayOrder = (day: string | null) => {
+    const index = WORKOUT_DAYS.findIndex((item) => item.value === day);
+    return index === -1 ? WORKOUT_DAYS.length : index;
+  };
+  const mine = workouts
+    .filter((w) => w.studentId === st?.id)
+    .sort((a, b) => dayOrder(a.dayOfWeek) - dayOrder(b.dayOfWeek)
+      || a.title.localeCompare(b.title, 'pt-BR'));
 
-              <Pressable onPress={() => toggle(w.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 10 }}>
-                <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12.5, color: C.mut }}>
-                  {isOpen ? 'Ocultar exercícios' : 'Ver exercícios'}
-                </Text>
-                <Ionicons name={isOpen ? 'chevron-up' : 'chevron-down'} size={15} color={C.mut} />
-              </Pressable>
+  return (
+    <Screen pad={false} padTop={0}>
+      <View style={[ps.root, { paddingTop: insets.top + S.sm }]}>
+        <Text style={ps.title}>Meus treinos</Text>
+        <Text style={ps.subtitle}>Criados para você por {coachName}.</Text>
 
-              {isOpen && w.items.map((it, ix) => {
-                const ex = exById(it.exId);
-                return (
-                  <Row key={it.eid} gap={10} style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line }}>
-                    <Text style={[T.label, { width: 20, fontSize: 9.5 }]}>{String(ix + 1).padStart(2, '0')}</Text>
-                    <View style={{ flex: 1, minWidth: 100 }}>
-                      <Text style={[T.h3, { fontSize: 13 }]} numberOfLines={2}>
-                        {ex.name}
-                        {it.tech === 'bi' && <Text style={{ color: C.magenta }}> + {exById(it.partnerId).name}</Text>}
+        <View style={ps.countPill}>
+          <Text style={ps.countLabel}>
+            {mine.length} {mine.length === 1 ? 'treino atribuído' : 'treinos atribuídos'}
+          </Text>
+        </View>
+
+        {mine.length ? (
+          <View style={ps.list}>
+            {mine.map((w) => {
+              const withVideo = w.items.filter((item) => !!getVideoUrl(item.exId, item.video)).length;
+              const allVideo = w.items.length > 0 && withVideo === w.items.length;
+              return (
+                <Pressable
+                  key={w.id}
+                  onPress={() => nav.navigate('WorkoutDetail', { workoutId: w.id })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Abrir ${w.title}`}
+                  style={({ pressed }) => [ps.card, pressed && ps.pressed]}
+                >
+                  <Thumb focus={w.focus} title={w.title} />
+                  <View style={ps.info}>
+                    <Text style={ps.name} numberOfLines={1}>{w.title}</Text>
+                    <Text style={ps.meta} numberOfLines={1}>
+                      {w.items.length} exercícios • ~{estMinutes(w.items)} min
+                    </Text>
+                    <View style={ps.badges}>
+                      {!!w.focus && (
+                        <View style={ps.focusPill}>
+                          <Text style={ps.focusLabel} numberOfLines={1}>{w.focus}</Text>
+                        </View>
+                      )}
+                      <Text style={[ps.videoLabel, !allVideo && ps.videoPartial]} numberOfLines={1}>
+                        {allVideo ? 'Vídeos ok' : `${withVideo}/${w.items.length} vídeos`}
                       </Text>
-                      <Text style={[T.tiny, { marginTop: 2 }]}>{flowText(it)}</Text>
                     </View>
-                    <IconBtn name="videocam-outline" size={30} onPress={() => openModal({ type: 'demo', exId: it.exId, workoutId: w.id, itemIndex: ix })} />
-                    <TechBadge tech={it.tech} small />
-                  </Row>
-                );
-              })}
-            </Card>
-          );
-        }) : <Card><Empty title="Nenhum treino atribuído ainda" body="Seu personal está preparando seu programa." /></Card>}
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color="#6B7280" />
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : (
+          <Card>
+            <Empty
+              icon="barbell-outline"
+              title="Nenhum treino atribuído ainda"
+              body="Seu personal está preparando seu programa."
+              action={<Btn label="Entender as técnicas" size="sm" variant="quiet" onPress={() => openModal({ type: 'guide' })} />}
+            />
+          </Card>
+        )}
+
+        {mine.length > 0 && (
+          <View style={ps.note}>
+            <Text style={ps.noteTitle}>Seu treino tem intenção.</Text>
+            <Text style={ps.noteBody}>
+              Acompanhe os vídeos e respeite a cadência indicada pelo seu personal.
+            </Text>
+          </View>
+        )}
       </View>
     </Screen>
   );
 }
+
+const ps = StyleSheet.create({
+  root: { paddingHorizontal: 20, paddingBottom: S.xl },
+  title: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 24, lineHeight: 30, fontWeight: '700' },
+  subtitle: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, marginTop: 4 },
+  countPill: {
+    alignSelf: 'flex-start', marginVertical: 16, paddingVertical: 7, paddingHorizontal: 12,
+    borderRadius: 999, backgroundColor: '#2A2B30',
+  },
+  countLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 12 },
+  list: { gap: 0 },
+  card: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 16, padding: 12, marginBottom: 12,
+  },
+  thumb: { width: 64, height: 64, borderRadius: 12, overflow: 'hidden' },
+  thumbFallback: { backgroundColor: '#1C1D22', alignItems: 'center', justifyContent: 'center' },
+  info: { flex: 1, minWidth: 0 },
+  name: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 16 },
+  meta: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, marginTop: 3 },
+  badges: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 7 },
+  focusPill: {
+    borderRadius: 999, backgroundColor: 'rgba(232,17,45,0.12)',
+    borderWidth: 1, borderColor: 'rgba(232,17,45,0.24)',
+    paddingHorizontal: 8, paddingVertical: 3, maxWidth: 150,
+  },
+  focusLabel: { color: '#E8112D', fontFamily: F.bodyS, fontSize: 11 },
+  videoLabel: { color: '#22C55E', fontFamily: F.bodyS, fontSize: 11 },
+  videoPartial: { color: '#8E8E93' },
+  note: {
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 16, padding: 24, marginTop: 24, marginBottom: 24,
+  },
+  noteTitle: { color: '#FFFFFF', fontFamily: F.disp, fontSize: 18, fontWeight: '700', textAlign: 'center' },
+  noteBody: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, textAlign: 'center', marginTop: 8 },
+  pressed: { opacity: 0.82 },
+});

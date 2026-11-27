@@ -295,8 +295,7 @@ export default function Messages() {
               <Ionicons name="chatbubble-ellipses" size={17} color={C.orange} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[T.hero, { fontSize: 24, lineHeight: 28 }]}>Chat</Text>
-              <Text style={[T.tiny, { marginTop: 1 }]}>{role === 'coach' ? 'Conecte-se com seus alunos' : `Converse com ${coach.name || 'seu personal'}`}</Text>
+              <Text style={[T.small, { fontSize: 13 }]}>{role === 'coach' ? 'Conecte-se com seus alunos' : `Converse com ${coach.name || 'seu personal'}`}</Text>
             </View>
           </Row>
 
