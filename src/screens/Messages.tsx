@@ -1,50 +1,31 @@
 import React from 'react';
-import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import {
+  FlatList, Image, Pressable, StyleSheet, Text, TextInput, View,
+  ListRenderItem,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
-import { Audio, AVPlaybackStatus, ResizeMode, Video } from 'expo-av';
-import * as ImagePicker from 'expo-image-picker';
-import * as Sharing from 'expo-sharing';
-import { Avatar, Card, Empty, Input, Row, Screen } from '../components/ui';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Avatar } from '../components/ui';
 import { useApp } from '../state/appStore';
-import { Message, PendingMessageAttachment, Student } from '../domain/types';
-import { C, F, S, T, alpha } from '../theme';
-import { toast } from '../state/uiStore';
+import { Message, Student } from '../domain/types';
+import { F } from '../theme';
 import { usePresence } from '../state/presenceStore';
 
-type InboxTab = 'conversations' | 'notifications' | 'all';
-const MAX_ATTACHMENT_SIZE = 25 * 1024 * 1024;
-const MAX_ATTACHMENT_LABEL = '25 MB';
+const P = {
+  bg: '#0A0B0E', surface: '#141519', surface2: '#1C1D22', border: '#2A2B30',
+  red: '#E8112D', white: '#FFFFFF', muted: '#8E8E93', light: '#D1D5DB',
+  green: '#22C55E', blue: '#3B82F6', dim: '#6B7280',
+};
 
-function inferMimeType(fileName: string, provided?: string | null) {
-  if (provided && provided !== 'application/octet-stream') return provided === 'image/jpg' ? 'image/jpeg' : provided;
-  const extension = fileName.split('.').pop()?.toLowerCase();
-  const byExtension: Record<string, string> = {
-    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
-    heic: 'image/heic', heif: 'image/heif', mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/x-m4v',
-    '3gp': 'video/3gpp', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav',
-    ogg: 'audio/ogg', pdf: 'application/pdf', doc: 'application/msword',
-    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    ppt: 'application/vnd.ms-powerpoint',
-    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    txt: 'text/plain', csv: 'text/csv', rtf: 'application/rtf',
-  };
-  return extension ? byExtension[extension] ?? provided ?? 'application/octet-stream' : provided ?? 'application/octet-stream';
-}
+type Filter = 'unread' | 'all';
 
-function attachmentKind(mimeType: string): PendingMessageAttachment['kind'] {
-  if (mimeType.startsWith('image/')) return 'image';
-  if (mimeType.startsWith('video/')) return 'video';
-  if (mimeType.startsWith('audio/')) return 'audio';
-  return 'document';
-}
-
-function fileSizeLabel(size: number) {
-  if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-}
+type ConversationItem = {
+  student: Student;
+  latest?: Message;
+  unread: number;
+  updatedAt: number;
+};
 
 const timeLabel = (timestamp: number) => {
   const date = new Date(timestamp);
@@ -58,682 +39,293 @@ const timeLabel = (timestamp: number) => {
   return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 };
 
+function preview(message?: Message) {
+  if (!message) return 'Comece uma conversa';
+  if (message.text) return `${message.senderRole === 'coach' ? 'Você: ' : ''}${message.text}`;
+  return message.attachment ? `📎 ${message.attachment.name}` : '';
+}
+
 export default function Messages() {
-  const { role, coach, students, messages, activeStudentId, sendMessage, syncThread, markMessagesRead } = useApp();
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
-  const [tab, setTab] = React.useState<InboxTab>('conversations');
+  const nav = useNavigation<any>();
+  const route = useRoute<any>();
+  const insets = useSafeAreaInsets();
+  const params = (route.params as { targetUserId?: string; studentId?: string } | undefined) ?? {};
+  const { role, coach, coachAvatarUri, students, messages, activeStudentId } = useApp();
   const [query, setQuery] = React.useState('');
-  const [text, setText] = React.useState('');
-  const [sending, setSending] = React.useState(false);
-  const [uploadingAttachment, setUploadingAttachment] = React.useState(false);
-  const [recording, setRecording] = React.useState(false);
-  const recordingRef = React.useRef<Audio.Recording | null>(null);
+  const [filter, setFilter] = React.useState<Filter>('all');
 
-  const studentId = selectedId;
-  const student = students.find((item) => item.id === studentId);
-  const thread = messages
-    .filter((message) => message.studentId === studentId)
-    .sort((a, b) => a.ts - b.ts);
+  /** Atalho da Home do aluno: entra direto na conversa com o personal. */
+  React.useEffect(() => {
+    if (role === 'student' && (params.targetUserId || params.studentId) && activeStudentId) {
+      nav.navigate('ChatRoom', { studentId: activeStudentId });
+      nav.setParams({ targetUserId: undefined, studentId: undefined });
+    }
+  }, [activeStudentId, nav, params.studentId, params.targetUserId, role]);
 
-  const inbox = React.useMemo(() => {
+  /** Atalho da Home do personal: entra direto na conversa do aluno. */
+  React.useEffect(() => {
+    if (role === 'coach' && params.studentId) {
+      nav.navigate('ChatRoom', { studentId: params.studentId });
+      nav.setParams({ studentId: undefined });
+    }
+  }, [nav, params.studentId, role]);
+
+  const inbox = React.useMemo<ConversationItem[]>(() => {
     const term = query.trim().toLocaleLowerCase('pt-BR');
     return students
       .filter((item) => role === 'coach' || item.id === activeStudentId)
       .map((item) => {
-        const threadMessages = messages
+        const thread = messages
           .filter((message) => message.studentId === item.id)
           .sort((a, b) => b.ts - a.ts);
-        return { student: item, latest: threadMessages[0] };
+        const unread = thread.filter((message) => message.senderRole !== role && !message.readAt).length;
+        return {
+          student: item,
+          latest: thread[0],
+          unread,
+          updatedAt: thread[0]?.ts ?? 0,
+          matches: !term || item.name.toLocaleLowerCase('pt-BR').includes(term)
+            || thread.some((message) => message.text.toLocaleLowerCase('pt-BR').includes(term)),
+        };
       })
-      .filter(({ student: item, latest }) => {
-        if (tab === 'conversations' && !latest) return false;
-        if (tab === 'notifications' && (!latest || latest.senderRole === role)) return false;
-        return !term || item.name.toLocaleLowerCase('pt-BR').includes(term)
-          || latest?.text.toLocaleLowerCase('pt-BR').includes(term);
-      })
-      .sort((a, b) => (b.latest?.ts ?? 0) - (a.latest?.ts ?? 0));
-  }, [activeStudentId, messages, query, role, tab]);
+      .filter((item) => item.matches && (filter !== 'unread' || item.unread > 0))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [activeStudentId, filter, messages, query, role, students]);
 
-  const openConversation = (item: Student) => {
-    setSelectedId(item.id);
+  const unreadCount = React.useMemo(
+    () => messages.filter((message) => message.senderRole !== role && !message.readAt).length,
+    [messages, role],
+  );
+
+  const openConversation = (item: ConversationItem) => {
+    nav.navigate('ChatRoom', { studentId: item.student.id });
   };
 
-  React.useEffect(() => {
-    if (!selectedId) return;
-    let active = true;
-    const syncConversation = async () => {
-      try {
-        await syncThread(selectedId);
-        if (active) await markMessagesRead(selectedId);
-      } catch (error) {
-        if (active) console.error('Não foi possível sincronizar a conversa:', error);
-      }
-    };
-    void syncConversation();
-    const timer = setInterval(() => { void syncConversation(); }, 4000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [markMessagesRead, selectedId, syncThread]);
-
-  const submit = async () => {
-    if (!text.trim() || !student || sending || uploadingAttachment || recording) return;
-    setSending(true);
-    try {
-      await sendMessage(text.trim(), student.id);
-      setText('');
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Não foi possível enviar a mensagem.', 'err');
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const sendAttachment = async (attachment: PendingMessageAttachment) => {
-    if (!student || sending || uploadingAttachment) return;
-    let preparedAttachment = attachment;
-    if (!preparedAttachment.size) {
-      const info = await FileSystem.getInfoAsync(preparedAttachment.uri);
-      if (info.exists && 'size' in info) preparedAttachment = { ...preparedAttachment, size: info.size };
-    }
-    if (preparedAttachment.size > MAX_ATTACHMENT_SIZE) {
-      toast(`O arquivo excede o limite de ${MAX_ATTACHMENT_LABEL}.`, 'err');
+  const startConversation = () => {
+    if (role === 'student') {
+      if (activeStudentId) nav.navigate('ChatRoom', { studentId: activeStudentId });
       return;
     }
-    setUploadingAttachment(true);
-    try {
-      await sendMessage(text.trim(), student.id, preparedAttachment);
-      setText('');
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Não foi possível enviar o anexo.', 'err');
-    } finally {
-      setUploadingAttachment(false);
-    }
+    nav.navigate('Students');
   };
 
-  const chooseMedia = async () => {
-    try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        toast('Permita o acesso à galeria para anexar fotos ou vídeos.', 'err');
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.All,
-        quality: 0.9,
-        allowsEditing: false,
-      });
-      if (result.canceled) return;
-      const asset = result.assets[0];
-      if (!asset) return;
-      const mimeType = inferMimeType(asset.fileName ?? 'arquivo', asset.mimeType);
-      let size = asset.fileSize ?? 0;
-      if (!size) {
-        const info = await FileSystem.getInfoAsync(asset.uri);
-        if (info.exists && 'size' in info) size = info.size;
-      }
-      await sendAttachment({
-        uri: asset.uri,
-        name: asset.fileName || `arquivo-${Date.now()}`,
-        mimeType,
-        size,
-        kind: asset.type === 'video' ? 'video' : attachmentKind(mimeType),
-      });
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Não foi possível selecionar a foto ou o vídeo.', 'err');
-    }
-  };
-
-  const chooseDocument = async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: [
-          'audio/*', 'application/pdf', 'application/msword',
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-          'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-          'text/plain', 'text/csv', 'application/rtf',
-        ],
-        copyToCacheDirectory: true,
-      });
-      if (result.canceled) return;
-      const file = result.assets[0];
-      const mimeType = inferMimeType(file.name, file.mimeType);
-      await sendAttachment({
-        uri: file.uri,
-        name: file.name,
-        mimeType,
-        size: file.size ?? 0,
-        kind: attachmentKind(mimeType),
-      });
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Não foi possível selecionar o arquivo.', 'err');
-    }
-  };
-
-  const toggleRecording = async () => {
-    if (recordingRef.current) {
-      const current = recordingRef.current;
-      recordingRef.current = null;
-      setRecording(false);
-      try {
-        await current.stopAndUnloadAsync();
-        await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
-        const uri = current.getURI();
-        if (!uri) throw new Error('Não foi possível concluir a gravação.');
-        const info = await FileSystem.getInfoAsync(uri);
-        const size = info.exists && 'size' in info ? info.size : 0;
-        await sendAttachment({
-          uri,
-          name: `audio-${Date.now()}.m4a`,
-          mimeType: 'audio/mp4',
-          size,
-          kind: 'audio',
-        });
-      } catch (error) {
-        toast(error instanceof Error ? error.message : 'Não foi possível salvar o áudio gravado.', 'err');
-      }
-      return;
-    }
-
-    try {
-      const permission = await Audio.requestPermissionsAsync();
-      if (!permission.granted) {
-        toast('Permita o acesso ao microfone para gravar um áudio.', 'err');
-        return;
-      }
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-      const created = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
-      recordingRef.current = created.recording;
-      setRecording(true);
-    } catch (error) {
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
-      toast(error instanceof Error ? error.message : 'Não foi possível iniciar a gravação.', 'err');
-    }
-  };
-
-  React.useEffect(() => () => {
-    const current = recordingRef.current;
-    recordingRef.current = null;
-    if (current) {
-      void current.stopAndUnloadAsync().catch((error) => console.error('Falha ao encerrar gravação de áudio:', error));
-    }
-  }, []);
-
-  if (student) {
-    return (
-      <KeyboardAvoidingView
-        style={{ flex: 1, backgroundColor: C.bg }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <Conversation
-          student={student}
-          messages={thread}
-          role={role}
-          coachName={coach.name}
-          text={text}
-          setText={setText}
-          sending={sending}
-          onBack={() => setSelectedId(null)}
-          onSubmit={() => { void submit(); }}
-          onChooseMedia={() => { void chooseMedia(); }}
-          onChooseDocument={() => { void chooseDocument(); }}
-          onToggleRecording={() => { void toggleRecording(); }}
-          recording={recording}
-          uploadingAttachment={uploadingAttachment}
-        />
-      </KeyboardAvoidingView>
-    );
-  }
+  const renderItem: ListRenderItem<ConversationItem> = ({ item }) => (
+    <ConversationRow item={item} role={role} onPress={() => openConversation(item)} />
+  );
 
   return (
-    <Screen>
-      <>
-          <Row gap={9} style={{ marginTop: 1 }}>
-            <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: alpha(C.orange, 0.14), alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="chatbubble-ellipses" size={17} color={C.orange} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[T.small, { fontSize: 13 }]}>{role === 'coach' ? 'Conecte-se com seus alunos' : `Converse com ${coach.name || 'seu personal'}`}</Text>
-            </View>
-          </Row>
-
-          <Row gap={5} style={{ marginTop: S.md, padding: 4, borderRadius: 99, backgroundColor: C.s1, borderWidth: 1, borderColor: C.line }}>
-            <InboxTabButton label="Conversas" selected={tab === 'conversations'} onPress={() => setTab('conversations')} />
-            <InboxTabButton label="Notificações" selected={tab === 'notifications'} onPress={() => setTab('notifications')} />
-            <InboxTabButton label="Todos" selected={tab === 'all'} onPress={() => setTab('all')} />
-          </Row>
-
-          <View style={{ marginTop: S.md }}>
-            <Ionicons name="search" size={16} color={C.dim} style={{ position: 'absolute', left: 13, top: 13, zIndex: 1 }} />
-            <Input
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Buscar conversa..."
-              style={{ height: 42, borderRadius: 99, paddingLeft: 38 }}
-              accessibilityLabel="Buscar conversas"
-            />
+    <View style={ms.root}>
+      <View style={[ms.header, { paddingTop: insets.top + 12 }]}>
+        <Text style={ms.title}>Mensagens</Text>
+        {role === 'coach' && !!unreadCount && (
+          <View style={ms.headerBadge}>
+            <Text style={ms.headerBadgeLabel}>{unreadCount} nova{unreadCount > 1 ? 's' : ''}</Text>
           </View>
-
-          <View style={{ gap: 2, marginTop: 9 }}>
-            {inbox.length ? inbox.map(({ student: item, latest }) => (
-              <ConversationRow
-                key={item.id}
-                student={item}
-                latest={latest}
-                role={role}
-                onPress={() => openConversation(item)}
-              />
-            )) : (
-              <Card style={{ marginTop: S.md, padding: 10 }}>
-                <Empty
-                  icon={tab === 'notifications' ? 'notifications-outline' : 'chatbubble-ellipses-outline'}
-                  title={tab === 'notifications' ? 'Nenhuma mensagem recebida' : 'Nenhuma conversa encontrada'}
-                  body={tab === 'all' ? 'As conversas com seus alunos aparecerão aqui.' : 'Tente outra busca ou confira a aba Todos.'}
-                />
-              </Card>
-            )}
-          </View>
-      </>
-    </Screen>
-  );
-}
-
-function InboxTabButton({
-  label, selected, onPress,
-}: {
-  label: string; selected: boolean; onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={{
-        flex: 1, height: 34, borderRadius: 99, paddingHorizontal: 5,
-        backgroundColor: selected ? C.orange : 'transparent',
-        alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4,
-      }}
-    >
-      <Text numberOfLines={1} style={{ fontFamily: F.bodyS, fontSize: 10, color: selected ? '#fff' : C.mut }}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function ConversationRow({
-  student, latest, role, onPress,
-}: {
-  student: Student; latest?: Message; role: 'coach' | 'student'; onPress: () => void;
-}) {
-  const presenceConnected = usePresence((state) => state.connected);
-  const onlineStudentIds = usePresence((state) => state.onlineStudentIds);
-  const coachOnline = usePresence((state) => state.coachOnline);
-  const online = role === 'coach' ? onlineStudentIds.includes(student.id) : coachOnline;
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityLabel={`${student.name}, ${presenceConnected ? online ? 'online' : 'offline' : 'status indisponível'}`}
-      style={({ pressed }) => ({
-        minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 10,
-        paddingHorizontal: 3, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.line,
-        opacity: pressed ? 0.72 : 1,
-      })}
-    >
-      <View>
-        <Avatar name={student.name} id={student.id} size={40} />
-        <View style={{
-                  position: 'absolute', right: -1, bottom: 0, width: 10, height: 10, borderRadius: 6,
-                  backgroundColor: presenceConnected ? online ? C.green : C.dim : C.orange,
-                  borderWidth: 1.5, borderColor: C.bg,
-                }} />
-      </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[T.body, { fontFamily: F.bodyS, color: C.tx, fontSize: 11.5 }]} numberOfLines={1}>{student.name}</Text>
-        <Text style={[T.small, { fontSize: 10.5, lineHeight: 15, marginTop: 2 }]} numberOfLines={1}>
-          {latest
-            ? `${latest.senderRole === role ? 'Você: ' : ''}${latest.text || (latest.attachment ? `📎 ${latest.attachment.name}` : '')}`
-            : 'Comece uma conversa'}
-        </Text>
-      </View>
-      <View style={{ alignItems: 'flex-end', justifyContent: 'center', minWidth: 32, gap: 4 }}>
-        {latest && <Text style={[T.tiny, { fontSize: 8.5 }]}>{timeLabel(latest.ts)}</Text>}
-      </View>
-    </Pressable>
-  );
-}
-
-function Conversation({
-  student, messages, role, coachName, text, setText, sending, onBack, onSubmit,
-  onChooseMedia, onChooseDocument, onToggleRecording, recording, uploadingAttachment,
-}: {
-  student: Student;
-  messages: Message[];
-  role: 'coach' | 'student';
-  coachName: string;
-  text: string;
-  setText: (value: string) => void;
-  sending: boolean;
-  onBack: () => void;
-  onSubmit: () => void;
-  onChooseMedia: () => void;
-  onChooseDocument: () => void;
-  onToggleRecording: () => void;
-  recording: boolean;
-  uploadingAttachment: boolean;
-}) {
-  const presenceConnected = usePresence((state) => state.connected);
-  const onlineStudentIds = usePresence((state) => state.onlineStudentIds);
-  const coachOnline = usePresence((state) => state.coachOnline);
-  const peerOnline = role === 'coach' ? onlineStudentIds.includes(student.id) : coachOnline;
-  const title = role === 'coach' ? student.name : coachName || 'Personal';
-  const messageList = React.useRef<ScrollView>(null);
-  return (
-    <View style={{ flex: 1, minHeight: 0, paddingHorizontal: S.lg, paddingTop: S.lg, paddingBottom: S.md }}>
-      <Row gap={9} style={{ paddingBottom: 11, borderBottomWidth: 1, borderBottomColor: C.line }}>
-        <Pressable onPress={onBack} accessibilityLabel="Voltar às conversas" style={{ padding: 3 }}>
-          <Ionicons name="arrow-back" size={21} color={C.tx} />
-        </Pressable>
-        <Avatar name={title} id={student.id} size={36} />
-        <View style={{ flex: 1 }}>
-          <Text style={[T.h3, { fontSize: 13 }]} numberOfLines={1}>{title}</Text>
-          <Row gap={4}>
-                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: presenceConnected ? peerOnline ? C.green : C.dim : C.orange }} />
-            <Text style={[T.tiny, { fontSize: 9 }]}>
-              {presenceConnected ? peerOnline ? 'Online agora' : 'Offline' : 'Status indisponível'}
-            </Text>
-          </Row>
-        </View>
-      </Row>
-
-      <ScrollView
-        ref={messageList}
-        style={{ flex: 1, minHeight: 0 }}
-        contentContainerStyle={{ flexGrow: 1, gap: 9, paddingVertical: 13 }}
-        keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => messageList.current?.scrollToEnd({ animated: true })}
-      >
-        {messages.length ? messages.map((message) => (
-          <MessageBubble key={message.id} message={message} mine={message.senderRole === role} />
-        )) : (
-          <Empty icon="chatbubble-ellipses-outline" title="Comece a conversa" body="Envie uma mensagem para iniciar o acompanhamento." />
         )}
-      </ScrollView>
+      </View>
 
-      <Row gap={8} style={{ paddingTop: 9, borderTopWidth: 1, borderTopColor: C.line, alignItems: 'flex-end' }}>
-        <Pressable
-          onPress={onChooseMedia}
-          disabled={uploadingAttachment || recording}
-          accessibilityLabel="Anexar foto ou vídeo"
-          style={{ width: 30, height: 38, alignItems: 'center', justifyContent: 'center', opacity: uploadingAttachment || recording ? 0.4 : 1 }}
-        >
-          <Ionicons name="image-outline" size={20} color={C.mut} />
-        </Pressable>
-        <Pressable
-          onPress={onChooseDocument}
-          disabled={uploadingAttachment || recording}
-          accessibilityLabel="Anexar áudio ou documento"
-          style={{ width: 30, height: 38, alignItems: 'center', justifyContent: 'center', opacity: uploadingAttachment || recording ? 0.4 : 1 }}
-        >
-          <Ionicons name="document-attach-outline" size={19} color={C.mut} />
-        </Pressable>
-        <Pressable
-          onPress={onToggleRecording}
-          disabled={uploadingAttachment}
-          accessibilityLabel={recording ? 'Parar gravação de áudio' : 'Gravar áudio'}
-          style={{ width: 30, height: 38, alignItems: 'center', justifyContent: 'center', opacity: uploadingAttachment ? 0.4 : 1 }}
-        >
-          <Ionicons name={recording ? 'stop-circle' : 'mic-outline'} size={20} color={recording ? C.red : C.mut} />
-        </Pressable>
+      <View style={ms.searchWrap}>
+        <Ionicons name="search" size={17} color={P.muted} style={ms.searchIcon} />
         <TextInput
-          value={text}
-          onChangeText={setText}
-            editable={!uploadingAttachment && !recording}
-          multiline
-          placeholder="Digite sua mensagem..."
-          placeholderTextColor={C.dim}
-          style={{
-            flex: 1, maxHeight: 100, minHeight: 38, borderRadius: 19, backgroundColor: C.s2,
-            borderWidth: 1, borderColor: C.line2, paddingHorizontal: 14, paddingVertical: 9,
-            color: C.tx, fontFamily: F.body, fontSize: 12, textAlignVertical: 'center',
-          }}
-          onSubmitEditing={onSubmit}
+          value={query}
+          onChangeText={setQuery}
+          placeholder={role === 'coach' ? 'Buscar aluno ou mensagem...' : 'Buscar por nome ou mensagem...'}
+          placeholderTextColor={P.muted}
+          style={ms.searchInput}
+          accessibilityLabel="Buscar conversas"
         />
-        <Pressable
-          onPress={onSubmit}
-          disabled={!text.trim() || sending || uploadingAttachment || recording}
-          accessibilityLabel="Enviar mensagem"
-          style={{
-            width: 37, height: 37, borderRadius: 19, backgroundColor: C.orange,
-            alignItems: 'center', justifyContent: 'center', opacity: !text.trim() || sending || uploadingAttachment || recording ? 0.45 : 1,
-          }}
-        >
-          <Ionicons name="send" size={16} color="#fff" />
-        </Pressable>
-      </Row>
-      {(sending || uploadingAttachment || recording) && (
-        <Text style={[T.tiny, { textAlign: 'center', marginTop: 4, color: recording ? C.red : C.dim }]}>
-          {recording ? 'Gravando áudio · toque no botão vermelho para parar' : uploadingAttachment ? 'Enviando anexo...' : 'Enviando mensagem...'}
-        </Text>
+      </View>
+
+      {role === 'coach' && (
+        <View style={ms.filters}>
+          <Pressable
+            onPress={() => setFilter('unread')}
+            accessibilityRole="button"
+            style={({ pressed }) => [ms.chip, filter === 'unread' && ms.chipActive, pressed && ms.pressed]}
+          >
+            <Text style={[ms.chipLabel, filter === 'unread' && ms.chipLabelActive]}>Não lidas</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setFilter('all')}
+            accessibilityRole="button"
+            style={({ pressed }) => [ms.chip, filter === 'all' && ms.chipActive, pressed && ms.pressed]}
+          >
+            <Text style={[ms.chipLabel, filter === 'all' && ms.chipLabelActive]}>Todos</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {inbox.length ? (
+        <FlatList
+          data={inbox}
+          keyExtractor={(item) => item.student.id}
+          renderItem={renderItem}
+          contentContainerStyle={ms.list}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          ItemSeparatorComponent={() => <View style={ms.separator} />}
+          ListEmptyComponent={() => (
+            <View style={ms.emptyCard}>
+              <Ionicons name="chatbubble-ellipses-outline" size={30} color={P.muted} />
+              <Text style={ms.emptyTitle}>Nenhuma conversa por aqui.</Text>
+              <Text style={ms.emptyBody}>
+                {role === 'coach'
+                  ? 'Seus alunos aparecerão aqui quando enviarem a primeira mensagem.'
+                  : 'Converse com seu Personal sobre dúvidas, cargas ou motivação.'}
+              </Text>
+              <Pressable
+                onPress={startConversation}
+                accessibilityRole="button"
+                style={({ pressed }) => [ms.emptyButton, pressed && ms.pressed]}
+              >
+                <Text style={ms.emptyButtonLabel}>Iniciar Conversa</Text>
+              </Pressable>
+            </View>
+          )}
+        />
+      ) : (
+        <View style={ms.emptyCard}>
+          <Ionicons name="chatbubble-ellipses-outline" size={30} color={P.muted} />
+          <Text style={ms.emptyTitle}>
+            {filter === 'unread' && role === 'coach' ? 'Nenhuma mensagem não lida.' : 'Nenhuma conversa ainda.'}
+          </Text>
+          <Text style={ms.emptyBody}>
+            {role === 'coach'
+              ? 'Seus alunos aparecerão aqui quando enviarem a primeira mensagem.'
+              : 'Converse com seu Personal sobre dúvidas, cargas ou motivação.'}
+          </Text>
+          <Pressable
+            onPress={startConversation}
+            accessibilityRole="button"
+            style={({ pressed }) => [ms.emptyButton, pressed && ms.pressed]}
+          >
+            <Text style={ms.emptyButtonLabel}>Iniciar Conversa</Text>
+          </Pressable>
+        </View>
       )}
     </View>
   );
 }
 
-function MessageBubble({ message, mine }: { message: Message; mine: boolean }) {
-  const time = new Date(message.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return (
-    <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '86%' }}>
-      <View style={{
-        paddingHorizontal: 12, paddingVertical: 9, borderRadius: 15,
-        borderBottomRightRadius: mine ? 4 : 15,
-        borderBottomLeftRadius: mine ? 15 : 4,
-        backgroundColor: mine ? C.orange : C.s2,
-        borderWidth: 1, borderColor: mine ? C.orange : C.line2,
-      }}>
-        {!!message.text && <Text style={[T.body, { fontSize: 12.5, color: mine ? '#fff' : C.tx }]}>{message.text}</Text>}
-        {message.attachment && <MessageAttachmentView attachment={message.attachment} mine={mine} />}
-      </View>
-      <Row gap={4} style={{ marginTop: 3, alignSelf: mine ? 'flex-end' : 'flex-start' }}>
-        <Text style={{ fontFamily: F.body, fontSize: 8.5, color: C.dim }}>{time}</Text>
-        {mine && (
-          <Text
-                      accessibilityLabel={message.readAt ? 'Visualizada' : message.deliveredAt ? 'Entregue' : 'Enviada'}
-                      style={{ fontFamily: F.bodyS, fontSize: 10, lineHeight: 11, color: message.readAt ? C.blue : C.dim }}
-                    >
-            {message.deliveredAt || message.readAt ? '✓✓' : '✓'}
-          </Text>
-        )}
-      </Row>
-    </View>
-  );
-}
-
-function MessageAttachmentView({ attachment, mine }: { attachment: NonNullable<Message['attachment']>; mine: boolean }) {
-  const [downloading, setDownloading] = React.useState(false);
-  const open = () => {
-    void Linking.openURL(attachment.url).catch((error) => {
-      toast(error instanceof Error ? error.message : 'Não foi possível abrir o anexo.', 'err');
-    });
-  };
-
-  const downloadPdf = async () => {
-    if (downloading) return;
-    setDownloading(true);
-    let temporaryUri: string | null = null;
-    try {
-      if (!FileSystem.cacheDirectory) throw new Error('O armazenamento temporário não está disponível.');
-      const safeName = attachment.name.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_');
-      const target = `${FileSystem.cacheDirectory}${Date.now()}-${safeName}`;
-      const downloaded = await FileSystem.downloadAsync(attachment.url, target);
-      temporaryUri = downloaded.uri;
-      if (Platform.OS === 'android') {
-        const directory = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
-        if (directory.granted) {
-          const baseName = safeName.replace(/\.pdf$/i, '') || 'documento';
-          const destination = await FileSystem.StorageAccessFramework.createFileAsync(directory.directoryUri, baseName, 'application/pdf');
-          const base64 = await FileSystem.readAsStringAsync(downloaded.uri, { encoding: FileSystem.EncodingType.Base64 });
-          await FileSystem.StorageAccessFramework.writeAsStringAsync(destination, base64, { encoding: FileSystem.EncodingType.Base64 });
-          toast('PDF salvo na pasta escolhida.', 'ok');
-          return;
-        }
-      }
-      const available = await Sharing.isAvailableAsync();
-      if (!available) throw new Error('O compartilhamento de arquivos não está disponível neste dispositivo.');
-      await Sharing.shareAsync(downloaded.uri, {
-        mimeType: 'application/pdf',
-        dialogTitle: 'Salvar ou compartilhar PDF',
-        UTI: 'com.adobe.pdf',
-      });
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Não foi possível baixar o PDF.', 'err');
-    } finally {
-      if (temporaryUri) {
-        await FileSystem.deleteAsync(temporaryUri, { idempotent: true }).catch((error) => {
-          console.warn('Não foi possível remover o arquivo temporário do PDF:', error);
-        });
-      }
-      setDownloading(false);
-    }
-  };
-
-  if (attachment.kind === 'image') {
-    return (
-      <Pressable onPress={open} accessibilityLabel={`Abrir imagem ${attachment.name}`} style={{ marginTop: 4 }}>
-        <Image source={{ uri: attachment.url }} resizeMode="cover" style={{ width: 220, height: 170, borderRadius: 10, backgroundColor: C.s3 }} />
-      </Pressable>
-    );
-  }
-  if (attachment.kind === 'audio') {
-    return <AudioAttachmentPlayer attachment={attachment} mine={mine} />;
-  }
-  if (attachment.kind === 'document' && attachment.mimeType === 'application/pdf') {
-    return (
-      <View style={{ minWidth: 190, maxWidth: 245, marginTop: 4, padding: 9, borderRadius: 10, backgroundColor: mine ? 'rgba(0,0,0,0.12)' : C.s3 }}>
-        <Row gap={8}>
-          <Ionicons name="document-text-outline" size={23} color={mine ? '#fff' : C.orange} />
-          <View style={{ flex: 1 }}>
-            <Text numberOfLines={1} style={{ color: mine ? '#fff' : C.tx, fontFamily: F.bodyS, fontSize: 10.5 }}>{attachment.name}</Text>
-            <Text style={{ color: mine ? 'rgba(255,255,255,0.7)' : C.mut, fontFamily: F.body, fontSize: 9, marginTop: 2 }}>{fileSizeLabel(attachment.size)}</Text>
-          </View>
-        </Row>
-        <Row gap={7} style={{ marginTop: 9 }}>
-          <Pressable onPress={open} style={{ flex: 1, paddingVertical: 6, borderRadius: 7, alignItems: 'center', backgroundColor: mine ? 'rgba(0,0,0,0.15)' : C.s2 }}>
-            <Text style={{ color: mine ? '#fff' : C.tx, fontFamily: F.bodyS, fontSize: 9.5 }}>Abrir PDF</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => { void downloadPdf(); }}
-            disabled={downloading}
-            style={{ flex: 1, paddingVertical: 6, borderRadius: 7, alignItems: 'center', backgroundColor: mine ? 'rgba(0,0,0,0.15)' : C.s2, opacity: downloading ? 0.6 : 1 }}
-          >
-            <Text style={{ color: mine ? '#fff' : C.tx, fontFamily: F.bodyS, fontSize: 9.5 }}>{downloading ? 'Baixando...' : 'Baixar PDF'}</Text>
-          </Pressable>
-        </Row>
-      </View>
-    );
-  }
-  if (attachment.kind === 'video') {
-    return (
-      <Video
-        source={{ uri: attachment.url }}
-        useNativeControls
-        resizeMode={ResizeMode.CONTAIN}
-        style={{ width: 230, height: 145, marginTop: 5, borderRadius: 10, backgroundColor: '#000' }}
-      />
-    );
-  }
+function ConversationRow({
+  item, role, onPress,
+}: {
+  item: ConversationItem;
+  role: 'coach' | 'student';
+  onPress: () => void;
+}) {
+  const presenceConnected = usePresence((state) => state.connected);
+  const onlineStudentIds = usePresence((state) => state.onlineStudentIds);
+  const coachOnline = usePresence((state) => state.coachOnline);
+  const { coach, coachAvatarUri } = useApp();
+  const { student, latest, unread } = item;
+  const online = role === 'coach' ? onlineStudentIds.includes(student.id) : coachOnline;
+  const avatarUri = role === 'coach' ? student.avatarUrl : (coach.avatarUrl ?? coachAvatarUri);
+  const avatarName = role === 'coach' ? student.name : (coach.name || 'Personal');
 
   return (
     <Pressable
-      onPress={open}
-      accessibilityLabel={`Abrir documento ${attachment.name}`}
-      style={{ minWidth: 170, maxWidth: 230, marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 9, borderRadius: 10, backgroundColor: mine ? 'rgba(0,0,0,0.12)' : C.s3 }}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${avatarName}, ${presenceConnected ? online ? 'online' : 'offline' : 'status indisponível'}`}
+      style={({ pressed }) => [ms.row, pressed && ms.pressed]}
     >
-      <Ionicons name="document-text-outline" size={21} color={mine ? '#fff' : C.orange} />
-      <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ color: mine ? '#fff' : C.tx, fontFamily: F.bodyS, fontSize: 10.5 }}>{attachment.name}</Text>
-        <Text style={{ color: mine ? 'rgba(255,255,255,0.7)' : C.mut, fontFamily: F.body, fontSize: 9, marginTop: 2 }}>{fileSizeLabel(attachment.size)} · Toque para abrir</Text>
+      <View style={ms.avatarWrap}>
+        {avatarUri ? (
+          <Image source={{ uri: avatarUri }} style={ms.rowAvatarImage} />
+        ) : (
+          <Avatar name={avatarName} id={student.id} size={56} />
+        )}
+        <View style={[
+          ms.presenceDot,
+          !presenceConnected ? ms.dotUnknown : online ? ms.dotOnline : ms.dotOffline,
+        ]} />
       </View>
-      <Ionicons name="download-outline" size={16} color={mine ? '#fff' : C.mut} />
+      <View style={ms.rowInfo}>
+        <View style={ms.rowNameRow}>
+          <Text style={[ms.rowName, !!unread && ms.rowNameUnread]} numberOfLines={1}>{avatarName}</Text>
+          {!!unread && <View style={ms.unreadDot} />}
+        </View>
+        <Text style={[ms.rowPreview, !!unread && ms.rowPreviewUnread]} numberOfLines={1}>
+          {preview(latest)}
+        </Text>
+        <Text style={ms.rowTimeBelow}>{latest ? timeLabel(latest.ts) : ''}</Text>
+      </View>
+      {!!unread && (
+        <View style={ms.unreadBadge}>
+          <Text style={ms.unreadBadgeLabel}>{unread > 9 ? '9+' : unread}</Text>
+        </View>
+      )}
     </Pressable>
   );
 }
 
-function AudioAttachmentPlayer({ attachment, mine }: { attachment: NonNullable<Message['attachment']>; mine: boolean }) {
-    const sound = React.useRef<Audio.Sound | null>(null);
-    const [playing, setPlaying] = React.useState(false);
-    const [position, setPosition] = React.useState(0);
-    const [duration, setDuration] = React.useState(0);
-    const [loading, setLoading] = React.useState(false);
-
-    const onPlaybackStatusUpdate = (status: AVPlaybackStatus) => {
-      if (!status.isLoaded) return;
-      setPosition(status.positionMillis);
-      setDuration(status.durationMillis ?? 0);
-      setPlaying(status.isPlaying);
-    };
-
-    const toggle = async () => {
-      if (loading) return;
-      setLoading(true);
-      try {
-        if (!sound.current) {
-          const created = await Audio.Sound.createAsync(
-            { uri: attachment.url },
-            { shouldPlay: true },
-            onPlaybackStatusUpdate,
-          );
-          sound.current = created.sound;
-          onPlaybackStatusUpdate(created.status);
-        } else {
-          const status = await sound.current.getStatusAsync();
-          if (status.isLoaded && status.didJustFinish) {
-            await sound.current.setPositionAsync(0);
-            await sound.current.playAsync();
-          } else if (status.isLoaded && status.isPlaying) {
-            await sound.current.pauseAsync();
-          } else {
-            await sound.current.playAsync();
-          }
-        }
-      } catch (error) {
-        toast(error instanceof Error ? error.message : 'Não foi possível reproduzir o áudio.', 'err');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    React.useEffect(() => () => {
-      const current = sound.current;
-      sound.current = null;
-      if (current) {
-        void current.unloadAsync().catch((error) => console.warn('Não foi possível encerrar o áudio:', error));
-      }
-    }, []);
-
-    const totalSeconds = Math.floor(duration / 1000);
-    const currentSeconds = Math.floor(position / 1000);
-    const progress = duration > 0 ? Math.min(1, position / duration) : 0;
-    const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-    const color = mine ? '#fff' : C.tx;
-
-    return (
-      <View style={{ width: 220, marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 9, padding: 8, borderRadius: 10, backgroundColor: mine ? 'rgba(0,0,0,0.12)' : C.s3 }}>
-        <Pressable
-          onPress={() => { void toggle(); }}
-          disabled={loading}
-          accessibilityLabel={playing ? 'Pausar áudio' : 'Reproduzir áudio'}
-          style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: mine ? 'rgba(0,0,0,0.16)' : C.orange, alignItems: 'center', justifyContent: 'center' }}
-        >
-          <Ionicons name={playing ? 'pause' : 'play'} size={17} color="#fff" />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={{ color, fontFamily: F.bodyS, fontSize: 9.5 }}>{attachment.name}</Text>
-          <View style={{ height: 3, marginTop: 6, borderRadius: 2, backgroundColor: mine ? 'rgba(255,255,255,0.3)' : C.line2, overflow: 'hidden' }}>
-            <View style={{ width: `${progress * 100}%`, height: '100%', backgroundColor: mine ? '#fff' : C.orange }} />
-          </View>
-          <Text style={{ color: mine ? 'rgba(255,255,255,0.75)' : C.mut, fontFamily: F.body, fontSize: 8.5, marginTop: 3 }}>
-            {time(currentSeconds)} / {time(totalSeconds)}
-          </Text>
-        </View>
-      </View>
-    );
-  }
+const ms = StyleSheet.create({
+  root: { flex: 1, backgroundColor: P.bg, paddingHorizontal: 16 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 12 },
+  title: { color: P.white, fontFamily: F.disp, fontSize: 24, fontWeight: '700' },
+  headerBadge: {
+    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: P.red,
+  },
+  headerBadgeLabel: { color: P.white, fontFamily: F.bodyS, fontSize: 10, fontWeight: '700' },
+  searchWrap: {
+    height: 44, borderRadius: 12, backgroundColor: P.surface,
+    borderWidth: 1, borderColor: P.border, justifyContent: 'center',
+  },
+  searchIcon: { position: 'absolute', left: 14 },
+  searchInput: {
+    height: 44, paddingLeft: 40, paddingRight: 14,
+    color: P.white, fontFamily: F.body, fontSize: 14,
+  },
+  filters: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  chip: {
+    minHeight: 32, borderRadius: 16, paddingHorizontal: 14,
+    backgroundColor: P.surface, borderWidth: 1, borderColor: P.border,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  chipActive: { backgroundColor: P.red, borderColor: P.red },
+  chipLabel: { color: P.muted, fontFamily: F.bodyS, fontSize: 12, fontWeight: '700' },
+  chipLabelActive: { color: P.white },
+  list: { paddingTop: 12, paddingBottom: 32 },
+  separator: { height: 8 },
+  row: {
+    minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingVertical: 10, paddingHorizontal: 4, borderRadius: 12,
+  },
+  pressed: { opacity: 0.78 },
+  avatarWrap: { width: 56, height: 56 },
+  rowAvatarImage: { width: 56, height: 56, borderRadius: 28, backgroundColor: P.surface2 },
+  presenceDot: {
+    position: 'absolute', right: 0, bottom: 0,
+    width: 12, height: 12, borderRadius: 6,
+    borderWidth: 2, borderColor: P.bg,
+  },
+  presenceDotSmall: { width: 6, height: 6, borderRadius: 3 },
+  dotOnline: { backgroundColor: P.green },
+  dotOffline: { backgroundColor: P.dim },
+  dotUnknown: { backgroundColor: P.red },
+  rowInfo: { flex: 1, minWidth: 0 },
+  rowNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rowName: { flex: 1, color: P.white, fontFamily: F.bodyB, fontSize: 16, fontWeight: '700' },
+  rowNameUnread: { color: P.white },
+  rowPreview: { color: P.muted, fontFamily: F.body, fontSize: 14, marginTop: 3 },
+  rowPreviewUnread: { color: P.light },
+  rowTimeBelow: { color: P.dim, fontFamily: F.body, fontSize: 12, marginTop: 3 },
+  unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: P.red },
+  unreadBadge: {
+    minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6,
+    backgroundColor: P.red, alignItems: 'center', justifyContent: 'center',
+  },
+  unreadBadgeLabel: { color: P.white, fontFamily: F.bodyS, fontSize: 11, fontWeight: '700' },
+  emptyCard: {
+    alignItems: 'center', marginTop: 32, paddingHorizontal: 24, paddingVertical: 40,
+    backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 16,
+  },
+  emptyTitle: { color: P.white, fontFamily: F.bodyB, fontSize: 16, fontWeight: '700', marginTop: 16, textAlign: 'center' },
+  emptyBody: { color: P.muted, fontFamily: F.body, fontSize: 13, textAlign: 'center', marginTop: 8, lineHeight: 19 },
+  emptyButton: {
+    minHeight: 40, borderRadius: 20, marginTop: 20, paddingHorizontal: 20,
+    backgroundColor: P.red, alignItems: 'center', justifyContent: 'center',
+  },
+  emptyButtonLabel: { color: P.white, fontFamily: F.bodyS, fontSize: 13, fontWeight: '700' },
+});

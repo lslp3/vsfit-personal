@@ -1,12 +1,13 @@
 ﻿import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
-import { AppData, Coach, PendingMessageAttachment, ProgressMeasurement, ProgressPhoto, Session, Settings, Student, Workout, WORKOUT_DAYS } from '../domain/types';
+import { AppData, Coach, PendingMessageAttachment, Program, ProgressMeasurement, ProgressPhoto, Session, Settings, Student, Workout, WORKOUT_DAYS } from '../domain/types';
 import { hasSupabase } from '../data/client';
 import { localRepo } from '../data/local';
 import { remoteRepo } from '../data/remote';
 import { Repo } from '../data/repo';
 import { emptyData, newInviteCode } from '../data/seed';
 import { daysAgo, todayKey, uid } from '../domain/library';
+import { checkProgramExpiration } from '../domain/programs';
 import { setSoundEnabled } from '../engine/audio';
 import { setHapticsEnabled } from '../services/native';
 import { toast } from './uiStore';
@@ -24,19 +25,29 @@ export const repo: Repo = hasSupabase ? remoteRepo : localRepo;
 
 // Foto do coach e local ao dispositivo: nao entra em tabelas nem Storage do Supabase.
 const COACH_AVATAR_KEY = 'vsfit.coach.avatar';
+/** Marca ate quando os avisos de sessao finalizada ja foram vistos pelo personal. */
+const NOTIFICATIONS_SEEN_KEY = 'vsfit.notifications.seenAt';
 
 interface AppState extends AppData {
   ready: boolean;
   error: string | null;
   role: 'coach' | 'student';
   activeStudentId: string | null;
+  /** Programa atual no contexto do Builder. */
+  activeProgramId: string | null;
   mode: 'supabase' | 'demo';
   coachAvatarUri: string | null;
+  /** Sessoes com ts maior que isso sao consideradas avisos novos para o personal. */
+  notificationSeenAt: number;
   bootstrap: () => Promise<void>;
   setRole: (r: 'coach' | 'student') => void;
   setActiveStudent: (id: string) => void;
+  setActiveProgram: (id: string | null) => void;
   upsertStudent: (s: Partial<Student> & { name: string }) => Promise<Student>;
   deleteStudents: (ids: string[]) => Promise<void>;
+  upsertProgram: (p: Program) => Promise<void>;
+  deleteProgram: (id: string) => Promise<void>;
+  duplicateProgram: (id: string) => Promise<void>;
   toggleStudentStatus: (id: string) => Promise<void>;
   saveNotes: (id: string, notes: string) => Promise<void>;
   upsertWorkout: (w: Workout) => Promise<void>;
@@ -48,12 +59,16 @@ interface AppState extends AppData {
   setCoachAvatar: (uri: string | null) => Promise<void>;
   sendMessage: (text: string, studentId?: string, attachment?: PendingMessageAttachment) => Promise<void>;
   syncThread: (studentId: string) => Promise<void>;
+  /** Atualiza mensagens/sessoes do painel e marca os avisos de sessao como vistos. */
+  syncInbox: () => Promise<void>;
+  markSessionAlertsSeen: () => Promise<void>;
   markMessagesDelivered: (studentId: string) => Promise<void>;
   markMessagesRead: (studentId: string) => Promise<void>;
   markMyMessagesDelivered: () => Promise<void>;
   addProgressMeasurement: (measurement: Omit<ProgressMeasurement, 'id'>) => Promise<void>;
   addProgressPhoto: (studentId: string, localUri: string, mimeType: string) => Promise<void>;
   removeProgressPhoto: (photo: ProgressPhoto) => Promise<void>;
+  setStudentAvatar: (studentId: string, localUri: string) => Promise<void>;
   reseed: () => Promise<void>;
 }
 
@@ -66,19 +81,42 @@ export const useApp = create<AppState>((set, get) => ({
   error: null,
   role: 'coach',
   activeStudentId: null,
+  activeProgramId: null,
   mode: hasSupabase ? 'supabase' : 'demo',
   coachAvatarUri: null,
+  notificationSeenAt: Date.now(),
 
   async bootstrap() {
     const attempt = ++bootstrapAttempt;
     try {
       const d = await repo.load();
       if (attempt !== bootstrapAttempt) return;
+
+      // Programas vencidos com exclusao automatica: remove os treinos do programa.
+      const expiredIds = new Set(
+        checkProgramExpiration(d.programs ?? [])
+          .filter((view) => view.status === 'expirado' && view.program.settings.auto_delete_expired)
+          .map((view) => view.program.id),
+      );
+      const expiredWorkouts = (d.workouts ?? []).filter((w) => !!w.programId && expiredIds.has(w.programId));
+      if (expiredWorkouts.length) {
+        d.workouts = d.workouts.filter((w) => !expiredIds.has(w.programId ?? ''));
+        await Promise.all(expiredWorkouts.map((w) => repo.removeWorkout(w.id).catch(() => {})));
+      }
+
       setSoundEnabled(d.settings.sound);
       setHapticsEnabled(d.settings.haptics);
       const first = d.students.find((s) => d.workouts.some((w) => w.studentId === s.id)) ?? d.students[0];
       const coachAvatarUri = await AsyncStorage.getItem(COACH_AVATAR_KEY).catch(() => null);
-      set({ ...d, role: d.role ?? 'coach', ready: true, error: null, activeStudentId: first?.id ?? null, coachAvatarUri });
+      const storedSeenAt = await AsyncStorage.getItem(NOTIFICATIONS_SEEN_KEY).catch(() => null);
+      const notificationSeenAt = storedSeenAt ? Number(storedSeenAt) || Date.now() : Date.now();
+      if (!storedSeenAt) {
+        await AsyncStorage.setItem(NOTIFICATIONS_SEEN_KEY, String(notificationSeenAt)).catch(() => {});
+      }
+      set({
+        ...d, role: d.role ?? 'coach', ready: true, error: null,
+        activeStudentId: first?.id ?? null, coachAvatarUri, notificationSeenAt,
+      });
     } catch (e: any) {
       if (attempt !== bootstrapAttempt) return;
       set({ ready: true, error: e?.message ?? 'Falha ao carregar dados' });
@@ -87,6 +125,7 @@ export const useApp = create<AppState>((set, get) => ({
 
   setRole(r) { set({ role: r }); },
   setActiveStudent(id) { set({ activeStudentId: id }); },
+  setActiveProgram(id) { set({ activeProgramId: id }); },
 
   async upsertStudent(input) {
     const existing = input.id ? get().students.find((s) => s.id === input.id) : undefined;
@@ -135,6 +174,63 @@ export const useApp = create<AppState>((set, get) => ({
         toast('Exclusão desfeita.', 'ok');
       },
     });
+  },
+
+  async upsertProgram(p) {
+    const exists = get().programs.some((x) => x.id === p.id);
+    await repo.saveProgram(p);
+    set({ programs: exists ? get().programs.map((x) => (x.id === p.id ? p : x)) : [p, ...get().programs] });
+  },
+
+  async deleteProgram(id) {
+    const p = get().programs.find((x) => x.id === id);
+    if (!p) return;
+    const removed = get().workouts.filter((w) => w.programId === id);
+    set({
+      programs: get().programs.filter((x) => x.id !== id),
+      workouts: get().workouts.map((w) => (w.programId === id ? { ...w, programId: null } : w)),
+    });
+    await repo.removeProgram(id);
+    toast('Programa excluído.', 'warn', {
+      label: 'Desfazer',
+      fn: async () => {
+        set({
+          programs: [p, ...get().programs],
+          workouts: get().workouts.map((w) => {
+            const original = removed.find((x) => x.id === w.id);
+            return original ? { ...w, programId: id } : w;
+          }),
+        });
+        await repo.saveProgram(p);
+        for (const w of removed) await repo.saveWorkout(w);
+        toast('Programa restaurado.', 'ok');
+      },
+    });
+  },
+
+  async duplicateProgram(id) {
+    const p = get().programs.find((x) => x.id === id);
+    if (!p) return;
+    const copy: Program = {
+      ...p,
+      id: generateUUID(),
+      name: `${p.name} (cópia)`,
+      studentId: null,
+      createdAt: Date.now(),
+    };
+    const copies = get().workouts
+      .filter((w) => w.programId === id)
+      .map((w): Workout => ({
+        ...w,
+        id: generateUUID(),
+        programId: copy.id,
+        updatedAt: Date.now(),
+        items: w.items.map((item) => ({ ...item, eid: uid() })),
+      }));
+    set({ programs: [copy, ...get().programs], workouts: [...copies, ...get().workouts] });
+    await repo.saveProgram(copy);
+    for (const w of copies) await repo.saveWorkout(w);
+    toast(`Programa duplicado como modelo com ${copies.length} treino(s).`, 'ok');
   },
 
   async toggleStudentStatus(id) {
@@ -215,6 +311,15 @@ export const useApp = create<AppState>((set, get) => ({
     set({ progressPhotos: get().progressPhotos.filter((item) => item.id !== photo.id) });
   },
 
+  async setStudentAvatar(studentId, localUri) {
+    const student = get().students.find((s) => s.id === studentId);
+    if (!student) return;
+    const avatarUrl = await repo.saveAvatar(student.profileId ?? null, localUri, 'image/jpeg');
+    const next = { ...student, avatarUrl };
+    set({ students: get().students.map((s) => (s.id === studentId ? next : s)) });
+    await repo.saveStudent(next).catch(() => {});
+  },
+
   async updateSettings(p) {
     const next = { ...get().settings, ...p };
     set({ settings: next });
@@ -274,6 +379,48 @@ export const useApp = create<AppState>((set, get) => ({
         ...currentMessages.filter((message) => message.studentId !== studentId && !threadIds.has(message.id)),
       ],
     });
+  },
+
+  async syncInbox() {
+    const state = get();
+    try {
+      if (state.role === 'coach') {
+        const { messages: incoming, sessions: incomingSessions } = await repo.loadInbox(get().messages);
+        const current = get();
+        const knownMessages = new Map(current.messages.map((message) => [message.id, message]));
+        const incomingIds = new Set(incoming.map((message) => message.id));
+        const mergedMessages = [
+          ...incoming.map((message) => {
+            const known = knownMessages.get(message.id);
+            if (!known) return message;
+            return {
+              ...message,
+              deliveredAt: known.deliveredAt ?? message.deliveredAt,
+              readAt: known.readAt ?? message.readAt,
+              attachment: message.attachment ?? known.attachment,
+            };
+          }),
+          ...current.messages.filter((message) => !incomingIds.has(message.id)),
+        ];
+        const incomingSessionIds = new Set(incomingSessions.map((session) => session.id));
+        const mergedSessions = [
+          ...incomingSessions,
+          ...current.sessions.filter((session) => !incomingSessionIds.has(session.id)),
+        ].sort((a, b) => b.ts - a.ts);
+        set({ messages: mergedMessages, sessions: mergedSessions });
+        return;
+      }
+
+      if (state.activeStudentId) await get().syncThread(state.activeStudentId);
+    } catch (error) {
+      console.warn('Não foi possível sincronizar a caixa de entrada:', error);
+    }
+  },
+
+  async markSessionAlertsSeen() {
+    const now = Date.now();
+    set({ notificationSeenAt: now });
+    await AsyncStorage.setItem(NOTIFICATIONS_SEEN_KEY, String(now)).catch(() => {});
   },
 
   async markMessagesDelivered(studentId) {

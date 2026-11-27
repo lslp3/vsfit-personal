@@ -9,12 +9,15 @@ import { C, F } from '../theme';
 import { useApp } from '../state/appStore';
 import { useExec } from '../state/execStore';
 import { openModal } from '../state/uiStore';
+import { flushPendingPush } from '../services/native';
 import AppBar, { AppBarAction } from '../components/AppBar';
 import ChatPresence from '../components/ChatPresence';
 
 import Dashboard from '../screens/coach/Dashboard';
 import Students from '../screens/coach/Students';
 import Workouts from '../screens/coach/Workouts';
+import Programs from '../screens/coach/Programs';
+import ProgramDetail from '../screens/coach/ProgramDetail';
 import Builder from '../screens/coach/Builder';
 import Agenda from '../screens/coach/Agenda';
 import Settings from '../screens/coach/Settings';
@@ -23,9 +26,10 @@ import StudentDetailScreen from '../screens/student/StudentDetail';
 import WorkoutDetailScreen from '../screens/student/WorkoutDetail';
 import Plans from '../screens/student/Plans';
 import History from '../screens/student/History';
-import Subscription from '../screens/student/Subscription';
+import SessionDetailScreen from '../screens/student/SessionDetail';
 import StudentProfile from '../screens/student/Profile';
 import Messages from '../screens/Messages';
+import ChatRoom from '../screens/ChatRoom';
 import Progress from '../screens/Progress';
 import Execution from '../screens/Execution';
 
@@ -63,8 +67,9 @@ function AppBarHost() {
 
   // Builder, execucao e telas com cabecalho proprio evitam duplicacao.
   if (execActive || route === 'Builder' || route === 'Students' || route === 'Home' || route === 'Plans'
+    || route === 'History' || route === 'Profile' || route === 'Messages' || route === 'ChatRoom'
     || (!route && role === 'student')
-    || (role === 'coach' && (!route || route === 'Profile' || route === 'Dash' || route === 'Agenda' || route === 'Workouts'))) return null;
+    || (role === 'coach' && (!route || route === 'Profile' || route === 'Dash' || route === 'Agenda' || route === 'Workouts' || route === 'Programs'))) return null;
 
   let title = 'VSFIT Personal';
   let action: AppBarAction | undefined;
@@ -87,17 +92,11 @@ function AppBarHost() {
     case 'History':
       title = 'Histórico';
       break;
-    case 'Subscription':
-      title = 'Planos';
-      break;
     case 'Profile':
       title = role === 'coach' ? 'Ajustes' : 'Perfil';
       break;
     case 'Progress':
       title = 'Evolução';
-      break;
-    case 'Messages':
-      title = 'Mensagens';
       break;
     case 'StudentDetail':
       title = 'Detalhes do aluno';
@@ -105,11 +104,17 @@ function AppBarHost() {
     case 'WorkoutDetail':
       title = 'Seu treino';
       break;
+    case 'SessionDetail':
+      title = 'Detalhes da sessão';
+      break;
+    case 'ProgramDetail':
+      title = 'Detalhes do programa';
+      break;
     default:
       break;
   }
 
-  const isPush = route === 'Progress' || route === 'Messages' || route === 'StudentDetail' || route === 'WorkoutDetail';
+  const isPush = route === 'Progress' || route === 'StudentDetail' || route === 'WorkoutDetail' || route === 'ProgramDetail' || route === 'SessionDetail';
 
   return (
     <AppBar
@@ -167,6 +172,7 @@ const CoachTabs = () => (
   <Tabs routes={[
     { name: 'Dash', component: Dashboard, icon: 'home-outline', label: 'Início' },
     { name: 'Workouts', component: Workouts, icon: 'barbell-outline', label: 'Treinos' },
+    { name: 'Programs', component: Programs, icon: 'layers-outline', label: 'Programas' },
     { name: 'Students', component: Students, icon: 'people-outline', label: 'Alunos' },
     { name: 'Agenda', component: Agenda, icon: 'calendar-outline', label: 'Agenda' },
     { name: 'Profile', component: Settings, icon: 'person-circle-outline', label: 'Perfil' },
@@ -178,7 +184,6 @@ const StudentTabs = () => (
     { name: 'Home', component: StudentHome, icon: 'home-outline', label: 'Início' },
     { name: 'Plans', component: Plans, icon: 'barbell-outline', label: 'Treinos' },
     { name: 'History', component: History, icon: 'time-outline', label: 'Histórico' },
-    { name: 'Subscription', component: Subscription, icon: 'card-outline', label: 'Planos' },
     { name: 'Profile', component: StudentProfile, icon: 'person-circle-outline', label: 'Perfil' },
   ]} />
 );
@@ -190,15 +195,23 @@ export default function Navigation() {
   return (
     <>
       <ChatPresence />
-      <NavigationContainer ref={navigationRef} theme={navTheme} linking={{ prefixes: ['vsfit://'], config: { screens: {} } }}>
+      <NavigationContainer
+        ref={navigationRef}
+        theme={navTheme}
+        onReady={flushPendingPush}
+        linking={{ prefixes: ['vsfit://'], config: { screens: {} } }}
+      >
         <AppBarHost />
         <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: C.background } }}>
           <Stack.Screen name="Tabs" component={role === 'coach' ? CoachTabs : StudentTabs} key={role} />
           <Stack.Screen name="Builder" component={Builder} options={{ animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="ProgramDetail" component={ProgramDetail} />
           <Stack.Screen name="Progress" component={Progress} />
           <Stack.Screen name="Messages" component={Messages} />
+          <Stack.Screen name="ChatRoom" component={ChatRoom} />
           <Stack.Screen name="StudentDetail" component={StudentDetailScreen} />
           <Stack.Screen name="WorkoutDetail" component={WorkoutDetailScreen} />
+          <Stack.Screen name="SessionDetail" component={SessionDetailScreen} />
         </Stack.Navigator>
         {execActive && <Execution />}
       </NavigationContainer>

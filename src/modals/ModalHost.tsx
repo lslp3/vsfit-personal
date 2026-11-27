@@ -13,6 +13,7 @@ import { Student, StudentStatus, Technique, WORKOUT_DAYS } from '../domain/types
 import { Avatar, Btn, Card, Chip, Empty, Field, IconBtn, Input, Kicker, Row, Select, Spacer, TechBadge, TechSig } from '../components/ui';
 import { DemoPlayer } from '../components/DemoPlayer';
 import { TempoStrip } from '../components/TempoStrip';
+import CreateProgramModal from './CreateProgramModal';
 import { PhaseKey } from '../domain/rigs';
 import { useBuilder } from '../state/builderStore';
 import { haptic } from '../services/native';
@@ -23,7 +24,7 @@ import { goBack, navigate } from '../navigationRef';
 export default function ModalHost() {
   const modal = useUI((s) => s.modal);
   const insets = useSafeAreaInsets();
-  useWindowDimensions();
+  const { height: windowHeight } = useWindowDimensions();
   const [keyboardHeight, setKeyboardHeight] = React.useState(0);
 
   React.useEffect(() => {
@@ -41,13 +42,13 @@ export default function ModalHost() {
   const isExercisePicker = modal.type === 'picker' || modal.type === 'partnerPicker';
 
   // Usa a altura fisica da tela para nao somar duas vezes o teclado no Android.
-  const screenHeight = Dimensions.get('screen').height;
-  const sheetMaxHeight = Math.max(240, screenHeight - insets.top - insets.bottom - keyboardHeight - 16);
+  const screenHeight = Math.min(windowHeight, Dimensions.get('screen').height);
+  const sheetMaxHeight = Math.max(240, screenHeight - insets.top - insets.bottom - keyboardHeight - 48);
   const bottomPad = isExercisePicker ? 16 : Math.max(insets.bottom, 16) + 16;
   const contentMaxHeight = Math.max(160, sheetMaxHeight - 20 - bottomPad);
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={closeModal}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent={false} onRequestClose={closeModal}>
       <Pressable style={[ms.scrim, isExercisePicker && ms.centeredScrim]} onPress={closeModal}>
         <Pressable
           onPress={(e) => e.stopPropagation()}
@@ -60,14 +61,15 @@ export default function ModalHost() {
             isExercisePicker && { height: Math.min(sheetMaxHeight, 760), borderRadius: R.xl, backgroundColor: '#0A0B0E' },
           ]}
         >
-          <Animated.View entering={FadeInDown.duration(260)} style={isExercisePicker ? { flex: 1, minHeight: 0 } : undefined}>
+          <Animated.View entering={FadeInDown.duration(260)} style={isExercisePicker ? { flex: 1, minHeight: 0 } : { flexShrink: 1, minHeight: 0 }}>
             {modal.type === 'picker' ? (
               <Picker />
             ) : modal.type === 'partnerPicker' ? (
               <PartnerPicker itemIndex={modal.itemIndex} />
             ) : (
-              <ScrollView style={{ maxHeight: contentMaxHeight }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <ScrollView key={`${modal.type}-${JSON.stringify(modal)}`} style={{ maxHeight: contentMaxHeight }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 {modal.type === 'studentForm' && <StudentForm id={modal.id} />}
+                {modal.type === 'programForm' && <CreateProgramModal id={modal.id} />}
                 {modal.type === 'invite' && <Invite id={modal.id} />}
                 {modal.type === 'studentDetail' && <StudentDetail id={modal.id} />}
                 {modal.type === 'demo' && <Demo exId={modal.exId} itemIndex={modal.itemIndex} workoutId={modal.workoutId} />}
@@ -642,13 +644,22 @@ function Demo({ exId, itemIndex, workoutId }: { exId: string; itemIndex?: number
     ? useApp.getState().workouts.find((w) => w.id === workoutId)?.items[itemIndex ?? 0]
     : itemIndex != null ? useBuilder.getState().draft?.items[itemIndex] : null;
   const [phase, setPhase] = React.useState<PhaseKey | null>(null);
+  const [partnerPhase, setPartnerPhase] = React.useState<PhaseKey | null>(null);
   const tempo = item?.tempo ?? [3, 1, 2, 0];
+  const partnerExId = item && item.tech === 'bi' ? item.partnerId : null;
+  const partner = partnerExId ? exById(partnerExId) : null;
+  // O video e um por exId: nao repassamos o override do primeiro exercicio ao segundo.
+  const partnerItem = item && partnerExId ? { ...item, exId: partnerExId, video: '' } : null;
   const steps = ex.cue.split('. ').map((s) => s.replace(/\.$/, '').trim()).filter(Boolean);
+  const partnerSteps = partner ? partner.cue.split('. ').map((s) => s.replace(/\.$/, '').trim()).filter(Boolean) : [];
+
   return (
     <View>
-      <Head title="Demonstração" sub={ex.name} />
-      <Text style={[T.label, { color: C.dim, marginBottom: 8 }]}>VÍDEO DA BIBLIOTECA</Text>
-      <DemoPlayer exId={exId} item={item} onPhase={(p) => setPhase(p)} />
+      <Head title="Demonstração" sub={partner ? `${ex.name} + ${partner.name}` : ex.name} />
+      <Text style={[T.label, { color: C.dim, marginBottom: 8 }]}>
+        {partner ? 'VÍDEO 1 DE 2' : 'VÍDEO DA BIBLIOTECA'} · {ex.name.toUpperCase()}
+      </Text>
+      <DemoPlayer exId={exId} item={item} onPhase={setPhase} />
       <Text style={[T.label, { color: C.dim, marginTop: 14, marginBottom: 8 }]}>
         CADÊNCIA {tempo.join('-')}
       </Text>
@@ -664,6 +675,31 @@ function Demo({ exId, itemIndex, workoutId }: { exId: string; itemIndex?: number
           </Row>
         )) : <Text style={T.small}>{ex.cue || 'Sem instrução cadastrada para este exercício.'}</Text>}
       </Card>
+
+      {!!partner && !!partnerExId && !!partnerItem && (
+        <View style={ms.partnerBlock}>
+          <View style={ms.partnerDivider} />
+          <Text style={[T.label, { color: C.orange, marginBottom: 8 }]}>
+            VÍDEO 2 DE 2 · {partner.name.toUpperCase()}
+          </Text>
+          <DemoPlayer exId={partnerExId} item={partnerItem} onPhase={setPartnerPhase} />
+          <Text style={[T.label, { color: C.dim, marginTop: 14, marginBottom: 8 }]}>
+            CADÊNCIA {tempo.join('-')}
+          </Text>
+          <TempoStrip tempo={tempo as any} phase={partnerPhase} />
+          <Card style={{ marginTop: 12, padding: 14 }}>
+            <Row gap={7} style={{ marginBottom: 8 }}>
+              <Ionicons name="locate-outline" size={13} color={C.dim} /><Text style={T.label}>Execução guiada em vídeo</Text>
+            </Row>
+            {partnerSteps.length ? partnerSteps.map((step, i) => (
+              <Row key={i} gap={10} style={{ alignItems: 'flex-start', marginBottom: 7 }}>
+                <View style={ms.stepNum}><Text style={[T.monoB, { color: C.brand, fontSize: 11 }]}>{i + 1}</Text></View>
+                <Text style={[T.small, { flex: 1 }]}>{step}</Text>
+              </Row>
+            )) : <Text style={T.small}>{partner.cue || 'Sem instrução cadastrada para este exercício.'}</Text>}
+          </Card>
+        </View>
+      )}
     </View>
   );
 }
@@ -742,10 +778,11 @@ function SessionDetail({ id }: { id: string }) {
   );
 }
 
-/** Centro de notificacoes com eventos reais do app: mensagens nao lidas e treinos pendentes de hoje. */
+/** Centro de notificacoes com eventos reais: mensagens, treinos finalizados e pendencias do dia. */
 function NotificationCenter() {
-  const { role, students, workouts, sessions, messages } = useApp();
+  const { role, students, workouts, sessions, messages, notificationSeenAt } = useApp();
   const today = WORKOUT_DAYS[(new Date().getDay() + 6) % 7];
+  const studentName = (studentId?: string) => students.find((student) => student.id === studentId)?.name ?? 'Aluno';
 
   const workoutAlerts = students
     .filter((student) => student.status === 'ativo')
@@ -761,6 +798,9 @@ function NotificationCenter() {
         title: `${student.name} • ${workout.title}`,
         sub: 'Treino de hoje aguardando execução',
         ts: workout.updatedAt,
+        studentId: student.id,
+        screen: 'StudentDetail' as const,
+        unread: false,
       })));
 
   const messageAlerts = messages
@@ -772,24 +812,53 @@ function NotificationCenter() {
       id: `m-${message.id}`,
       icon: 'chatbubble-ellipses-outline' as const,
       color: C.info,
-      title: message.from,
-      sub: message.text,
+      title: studentName(message.studentId),
+      sub: message.text || (message.attachment ? `📎 ${message.attachment.name}` : 'Nova mensagem'),
       ts: message.ts,
+      studentId: message.studentId,
+      screen: 'ChatRoom' as const,
+      unread: true,
     }));
 
-  const alerts = [...messageAlerts, ...workoutAlerts]
+  const sessionAlerts = sessions
+    .slice()
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, 5)
+    .map((session) => ({
+      id: `s-${session.id}`,
+      icon: 'checkmark-circle-outline' as const,
+      color: C.success,
+      title: `${studentName(session.studentId)} finalizou o treino`,
+      sub: `${session.title} · ${fmtVol(session.volume)} · ${mmss(session.duration)}`,
+      ts: session.ts,
+      studentId: session.studentId,
+      screen: 'ChatRoom' as const,
+      unread: session.ts > notificationSeenAt,
+    }));
+
+  const alerts = [...messageAlerts, ...sessionAlerts, ...workoutAlerts]
     .sort((a, b) => b.ts - a.ts)
     .slice(0, 10);
 
+  const openAlert = (alert: typeof alerts[number]) => {
+    closeModal();
+    if (alert.screen === 'StudentDetail' && alert.studentId) {
+      navigate('StudentDetail', { studentId: alert.studentId, tab: 'overview' });
+      return;
+    }
+    if (alert.studentId) navigate('ChatRoom', { studentId: alert.studentId });
+    else navigate('Messages');
+  };
+
   return (
     <View>
-      <Head title="Notificações" sub="Avisos reais da sua conta e da equipe." />
+      <Head title="Notificações" sub="Mensagens, treinos finalizados e pendências do dia." />
       {alerts.length ? (
         <View style={nc.list}>
           {alerts.map((alert) => (
             <Pressable
               key={alert.id}
-              onPress={() => { closeModal(); navigate('Messages'); }}
+              onPress={() => openAlert(alert)}
               accessibilityRole="button"
               style={({ pressed }) => [nc.row, pressed && nc.pressed]}
             >
@@ -797,7 +866,10 @@ function NotificationCenter() {
                 <Ionicons name={alert.icon} size={16} color={alert.color} />
               </View>
               <View style={nc.body}>
-                <Text style={nc.title} numberOfLines={1}>{alert.title}</Text>
+                <View style={nc.titleRow}>
+                  <Text style={nc.title} numberOfLines={1}>{alert.title}</Text>
+                  {alert.unread && <View style={nc.unreadDot} />}
+                </View>
                 <Text style={nc.sub} numberOfLines={2}>{alert.sub}</Text>
               </View>
               <Text style={nc.time}>{timeAgo(alert.ts)}</Text>
@@ -808,7 +880,7 @@ function NotificationCenter() {
         <Empty
           icon="notifications-outline"
           title="Tudo em dia por aqui"
-          body="Novas mensagens e treinos pendentes aparecem neste painel."
+          body="Novas mensagens, treinos finalizados e pendências aparecem neste painel."
         />
       )}
       <Btn label="Fechar" variant="quiet" full style={{ marginTop: 14 }} onPress={closeModal} />
@@ -888,6 +960,8 @@ const ms = StyleSheet.create({
   stepNum: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: alpha(C.orange, 0.4), alignItems: 'center', justifyContent: 'center' },
   tg: { flexGrow: 1, minWidth: 90, backgroundColor: C.s1, borderWidth: 1, borderColor: C.line, borderRadius: R.md, padding: 11, alignItems: 'center' },
   planRow: { borderWidth: 1, borderColor: C.line, borderRadius: R.md, padding: 14, marginBottom: 10 },
+  partnerBlock: { marginTop: 14 },
+  partnerDivider: { height: 1, backgroundColor: C.line, marginBottom: 14 },
 });
 
 const nc = StyleSheet.create({
@@ -905,7 +979,9 @@ const nc = StyleSheet.create({
   pressed: { opacity: 0.82 },
   iconBox: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1, minWidth: 0 },
-  title: { color: C.tx, fontFamily: F.bodyB, fontSize: 13 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  unreadDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.brand },
+  title: { flex: 1, color: C.tx, fontFamily: F.bodyB, fontSize: 13 },
   sub: { color: C.mut, fontFamily: F.body, fontSize: 11, marginTop: 2 },
   time: { color: C.dim, fontFamily: F.body, fontSize: 10 },
 });

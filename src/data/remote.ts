@@ -1,5 +1,6 @@
 ﻿import { supabase } from './client';
-import { AppData, Message, ProgressMeasurement, ProgressPhoto, Session, SetLog, Settings, Student, Workout, WorkoutItem } from '../domain/types';
+import { AppData, Message, Program, ProgramSettings, ProgressMeasurement, ProgressPhoto, Session, SetLog, Settings, Student, Workout, WorkoutItem } from '../domain/types';
+import { DEFAULT_PROGRAM_SETTINGS } from '../domain/programs';
 import { emptyData, seedData, newInviteCode } from './seed';
 import { Repo } from './repo';
 import { uid } from '../domain/library';
@@ -24,18 +25,25 @@ const studentDisplayName = (name: unknown, profileName?: unknown) => {
   const linkedProfileName = typeof profileName === 'string' ? profileName.trim() : '';
   return linkedProfileName && !isEmailAddress(linkedProfileName) ? linkedProfileName : 'Aluno';
 };
-const rowToStudent = (r: any, profileName?: string): Student => ({
+const rowToStudent = (r: any, profileName?: string, avatarUrl?: string | null): Student => ({
   id: r.id, coachId: r.coach_id ?? undefined, profileId: r.profile_id ?? null,
   name: studentDisplayName(r.name, profileName), email: r.email ?? '', goal: r.goal ?? 'Hipertrofia',
   status: r.status, adherence: r.adherence, code: r.invite_code, notes: r.notes ?? '',
-  since: (r.created_at ?? '').slice(0, 10),
+  since: (r.created_at ?? '').slice(0, 10), avatarUrl: avatarUrl ?? null,
   guardianConsentAt: r.guardian_consent_at ?? null, guardianConsentBy: r.guardian_consent_by ?? null,
 });
 const rowToWorkout = (r: any): Workout => ({
-  id: r.id, title: r.title, focus: r.focus ?? '', studentId: r.student_id, desc: r.description ?? '',
-  dayOfWeek: r.day_of_week ?? null,
+  id: r.id, title: r.title, focus: r.focus ?? '', studentId: r.student_id, programId: r.program_id ?? null,
+  desc: r.description ?? '', dayOfWeek: r.day_of_week ?? null,
   updatedAt: new Date(r.updated_at ?? Date.now()).getTime(),
   items: (r.workout_items ?? []).sort((a: any, b: any) => a.position - b.position).map(rowToItem),
+});
+const rowToProgram = (r: any): Program => ({
+  id: r.id, coachId: r.coach_id, studentId: r.student_id ?? null,
+  name: r.name ?? 'Programa sem nome',
+  startDate: (r.start_date ?? '').slice(0, 10), endDate: (r.end_date ?? '').slice(0, 10),
+  settings: { ...DEFAULT_PROGRAM_SETTINGS, ...((r.settings as ProgramSettings | null) ?? {}) },
+  createdAt: new Date(r.created_at ?? Date.now()).getTime(),
 });
 const rowToSession = (r: any): Session => {
   const logs: SetLog[] = (r.set_logs ?? []).map((l: any) => ({
@@ -148,24 +156,58 @@ export const remoteRepo: Repo = {
       if (studentError) throw studentError;
       if (!studentRow) throw new Error('Esta conta de aluno ainda não foi vinculada a um personal. Aceite o convite enviado pelo personal.');
 
-      const [wks, sess, msgs, measurements, photos] = await Promise.all([
+      // O aluno precisa do nome e da foto do personal para o cabecalho da conversa.
+      // RPC security definer: funciona mesmo quando o RLS de profiles e restritivo.
+      let coachProfile: any = null;
+      const { data: coachRows, error: coachRpcError } = await sb().rpc('get_coach_profile_for_student');
+      if (!coachRpcError && Array.isArray(coachRows) && coachRows.length) {
+        coachProfile = coachRows[0];
+      } else if (studentRow.coach_id) {
+        const { data: fallback } = await sb()
+          .from('profiles').select('id, name, email, cref, avatar_url')
+          .eq('id', studentRow.coach_id).maybeSingle();
+        coachProfile = fallback ?? null;
+      }
+
+      const [wks, programs, sess, msgs, measurements, photos] = await Promise.all([
         sb().from('workouts').select('*, workout_items(*)').eq('student_id', studentRow.id).order('updated_at', { ascending: false }),
+        sb().from('programs').select('*').eq('student_id', cid).order('created_at', { ascending: false }),
         sb().from('sessions').select('*, set_logs(*)').eq('student_id', studentRow.id).order('started_at', { ascending: false }).limit(120),
         sb().from('messages').select('*').eq('student_id', studentRow.id).order('created_at', { ascending: false }).limit(200),
         sb().from('progress_measurements').select('*').eq('student_id', studentRow.id).order('measured_on', { ascending: false }).limit(120),
         sb().from('progress_photos').select('*').eq('student_id', studentRow.id).order('measured_on', { ascending: false }).limit(120),
       ]);
       if (wks.error) throw wks.error;
+      if (programs.error) throw programs.error;
       if (sess.error) throw sess.error;
       if (msgs.error) throw msgs.error;
       if (measurements.error) throw measurements.error;
       if (photos.error) throw photos.error;
 
+      // Treinos de um programa podem existir sem student_id preenchido; a
+      // vinculacao tambem e feita por program_id (equivalente ao join workouts(*)).
+      const programIds = (programs.data ?? []).map((row: any) => row.id).filter(Boolean);
+      let programWorkouts: any[] = [];
+      if (programIds.length) {
+        const linked = await sb()
+          .from('workouts').select('*, workout_items(*)').in('program_id', programIds);
+        if (linked.error) throw linked.error;
+        programWorkouts = linked.data ?? [];
+      }
+      const byId = new Map<string, any>();
+      [...(wks.data ?? []), ...programWorkouts].forEach((row: any) => byId.set(row.id, row));
+
       return {
         role: 'student',
-        coach: { name: 'Personal', email: '', cref: '' },
-        students: [rowToStudent(studentRow, prof?.name)],
-        workouts: (wks.data ?? []).map(rowToWorkout),
+        coach: {
+          name: coachProfile?.name ?? 'Personal',
+          email: coachProfile?.email ?? '',
+          cref: coachProfile?.cref ?? '',
+          avatarUrl: coachProfile?.avatar_url ?? null,
+        },
+        students: [rowToStudent(studentRow, prof?.name, prof?.avatar_url ?? null)],
+        programs: (programs.data ?? []).map(rowToProgram),
+        workouts: Array.from(byId.values()).map(rowToWorkout),
         sessions: (sess.data ?? []).map(rowToSession),
         progressMeasurements: (measurements.data ?? []).map(rowToProgressMeasurement),
         progressPhotos: await signProgressPhotos(photos.data ?? []),
@@ -174,8 +216,9 @@ export const remoteRepo: Repo = {
       };
     }
 
-    const [studs, wks, sess, msgs, measurements, photos] = await Promise.all([
-      sb().from('students').select('*, student_profile:profiles!students_profile_id_fkey(name)').eq('coach_id', cid).order('created_at', { ascending: false }),
+    const [studs, programs, wks, sess, msgs, measurements, photos] = await Promise.all([
+      sb().from('students').select('*, student_profile:profiles!students_profile_id_fkey(name, avatar_url)').eq('coach_id', cid).order('created_at', { ascending: false }),
+      sb().from('programs').select('*').eq('coach_id', cid).order('created_at', { ascending: false }),
       sb().from('workouts').select('*, workout_items(*)').eq('coach_id', cid).order('updated_at', { ascending: false }),
       sb().from('sessions').select('*, set_logs(*), students!inner(coach_id)').eq('students.coach_id', cid).order('started_at', { ascending: false }).limit(120),
       sb().from('messages').select('*, students!inner(name, coach_id)').eq('students.coach_id', cid).order('created_at', { ascending: false }).limit(400),
@@ -184,13 +227,18 @@ export const remoteRepo: Repo = {
     ]);
 
     if (studs.error) throw studs.error;
+    if (programs.error) throw programs.error;
     if (wks.error) throw wks.error;
     if (sess.error) throw sess.error;
     if (msgs.error) throw msgs.error;
     if (measurements.error) throw measurements.error;
     if (photos.error) throw photos.error;
 
-    const students = (studs.data ?? []).map((row: any) => rowToStudent(row, row.student_profile?.name));
+    const students = (studs.data ?? []).map((row: any) => rowToStudent(
+      row,
+      row.student_profile?.name,
+      row.student_profile?.avatar_url ?? null,
+    ));
     const workouts = (wks.data ?? []).map(rowToWorkout);
     const sessions = (sess.data ?? []).map(rowToSession);
 
@@ -202,8 +250,15 @@ export const remoteRepo: Repo = {
 
     return {
       role: 'coach',
-      coach: { name: prof?.name ?? 'Personal', email: prof?.email ?? '', cref: prof?.cref ?? '' },
-      students, workouts, sessions,
+      coach: {
+        name: prof?.name ?? 'Personal',
+        email: prof?.email ?? '',
+        cref: prof?.cref ?? '',
+        avatarUrl: prof?.avatar_url ?? null,
+      },
+      students,
+      programs: (programs.data ?? []).map(rowToProgram),
+      workouts, sessions,
       progressMeasurements: (measurements.data ?? []).map(rowToProgressMeasurement),
       progressPhotos: await signProgressPhotos(photos.data ?? []),
       messages: await loadMessages(msgs.data ?? []),
@@ -250,6 +305,26 @@ export const remoteRepo: Repo = {
     if (error) throw error;
   },
 
+  async saveProgram(p) {
+    const cid = await coachId();
+    const { error } = await sb().from('programs').upsert({
+      id: p.id,
+      coach_id: cid,
+      student_id: p.studentId,
+      name: p.name,
+      start_date: p.startDate,
+      end_date: p.endDate,
+      settings: p.settings,
+      created_at: new Date(p.createdAt).toISOString(),
+    }, { onConflict: 'id' });
+    if (error) throw error;
+  },
+
+  async removeProgram(id) {
+    const { error } = await sb().from('programs').delete().eq('id', id);
+    if (error) throw error;
+  },
+
   async saveWorkout(w) {
     // Validacao antes de QUALQUER escrita: workout_items.exercise_id tem FK
     // para exercises, nao para exercise_media. Ids de midia sem registro em
@@ -266,8 +341,9 @@ export const remoteRepo: Repo = {
 
     const cid = await coachId();
     const { error } = await sb().from('workouts').upsert({
-      id: w.id, coach_id: cid, student_id: w.studentId, title: w.title,
-      focus: w.focus, day_of_week: w.dayOfWeek, description: w.desc, updated_at: new Date(w.updatedAt).toISOString(),
+      id: w.id, coach_id: cid, student_id: w.studentId, program_id: w.programId ?? null,
+      title: w.title, focus: w.focus, day_of_week: w.dayOfWeek, description: w.desc,
+      updated_at: new Date(w.updatedAt).toISOString(),
     });
     if (error) throw error;
     await sb().from('workout_items').delete().eq('workout_id', w.id);
@@ -378,6 +454,35 @@ export const remoteRepo: Repo = {
     if (storageError) throw storageError;
   },
 
+  async saveAvatar(profileId, localUri, mimeType) {
+    const ownerId = profileId ?? await coachId();
+    const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+    const storagePath = `${ownerId}/profile.${extension}`;
+    const response = await fetch(localUri);
+    if (!response.ok) throw new Error('Não foi possível ler a foto selecionada.');
+    const file = await response.arrayBuffer();
+    if (file.byteLength > 10 * 1024 * 1024) throw new Error('A foto otimizada excede o limite de 10 MB.');
+
+    const { error: uploadError } = await sb().storage.from('avatars').upload(storagePath, file, {
+      contentType: mimeType,
+      upsert: true,
+    });
+    if (uploadError) {
+      if (uploadError.message.toLowerCase().includes('bucket not found')) {
+        throw new Error('O bucket avatars não existe. Execute a migration de fotos de perfil no Supabase.');
+      }
+      if (uploadError.message.toLowerCase().includes('row-level security')) {
+        throw new Error('O Supabase bloqueou o upload da foto pela policy do Storage.');
+      }
+      throw uploadError;
+    }
+
+    const { data: publicUrl } = sb().storage.from('avatars').getPublicUrl(storagePath);
+    const { error: profileError } = await sb().from('profiles').update({ avatar_url: publicUrl.publicUrl }).eq('id', ownerId);
+    if (profileError) throw profileError;
+    return publicUrl.publicUrl;
+  },
+
   async saveSettings(s) {
     const cid = await coachId();
     const { error } = await sb().from('profiles').update({ settings: s }).eq('id', cid);
@@ -460,6 +565,22 @@ export const remoteRepo: Repo = {
       .limit(200);
     if (error) throw error;
     return loadMessages(data ?? [], knownMessages);
+  },
+
+  async loadInbox(knownMessages) {
+    const cid = await coachId();
+    const [sess, msgs] = await Promise.all([
+      sb().from('sessions').select('*, set_logs(*), students!inner(coach_id)')
+        .eq('students.coach_id', cid).order('started_at', { ascending: false }).limit(120),
+      sb().from('messages').select('*, students!inner(name, coach_id)')
+        .eq('students.coach_id', cid).order('created_at', { ascending: false }).limit(400),
+    ]);
+    if (sess.error) throw sess.error;
+    if (msgs.error) throw msgs.error;
+    return {
+      sessions: (sess.data ?? []).map(rowToSession),
+      messages: await loadMessages(msgs.data ?? [], knownMessages),
+    };
   },
 
   async markMessagesDelivered(studentId) {

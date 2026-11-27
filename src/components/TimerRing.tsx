@@ -1,13 +1,14 @@
 ﻿import React from 'react';
 import { View, Text } from 'react-native';
+import type { StyleProp, TextStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { C, T, alpha } from '../theme';
 import { mmss } from '../domain/library';
 
-export function TimerRing({ left, total, color, size = 236, running, label, premium = false }: {
-  left: number; total: number; color: string; size?: number; running: boolean; label?: string; premium?: boolean;
+export function TimerRing({ left, total, color, size = 236, running, label, premium = false, strokeWidth, labelStyle, format = 'mmss' }: {
+  left: number; total: number; color: string; size?: number; running: boolean; label?: string; premium?: boolean; strokeWidth?: number; labelStyle?: StyleProp<TextStyle>; format?: 'mmss' | 'sec';
 }) {
-  const stroke = Math.max(6, size * (premium ? 0.035 : 0.045));
+  const stroke = strokeWidth ?? Math.max(6, size * (premium ? 0.035 : 0.045));
   const radius = size / 2 - stroke;
   const circ = 2 * Math.PI * radius;
   const frac = total > 0 ? Math.max(0, Math.min(1, left / total)) : 0;
@@ -36,7 +37,7 @@ export function TimerRing({ left, total, color, size = 236, running, label, prem
         letterSpacing: premium ? -1.5 : undefined,
         color: premium ? C.tx : T.timer.color,
         opacity: running || left <= 0 ? 1 : 0.45,
-      }]}>{mmss(Math.ceil(left))}</Text>
+      }]}>{format === 'sec' ? `${Math.ceil(left)}s` : mmss(Math.ceil(left))}</Text>
       <Text style={[T.mono, { color: premium ? alpha(C.tx, 0.52) : C.dim, fontSize: premium ? 10 : 11, marginTop: premium ? 7 : 2 }]}>
         {premium ? `TEMPO TOTAL  ${mmss(total)}` : `de ${mmss(total)}`}
       </Text>
@@ -45,7 +46,7 @@ export function TimerRing({ left, total, color, size = 236, running, label, prem
         marginTop: premium ? 12 : 6,
         fontSize: premium ? 9 : 10,
         letterSpacing: premium ? 2 : undefined,
-      }]}>{label ?? (running ? 'valendo' : left <= 0 ? 'pronto?' : 'pausado')}</Text>
+      }, labelStyle]}>{label ?? (running ? 'valendo' : left <= 0 ? 'pronto?' : 'pausado')}</Text>
     </View>
   );
 }

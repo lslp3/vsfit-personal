@@ -70,7 +70,9 @@ export const useExec = create<ExecState>((set, get) => {
       load: s.load ?? 0,
     };
     set(patch);
-    if (autoStarts(s.k)) {
+    if (s.k === 'switch') {
+      // Transição combinada: sem contagem automática. Só avança quando o aluno confirma.
+    } else if (autoStarts(s.k)) {
       startTimer(s.sec);
       playTone(s.k === 'swap' ? 'drop' : 'rest');
       haptic.medium();

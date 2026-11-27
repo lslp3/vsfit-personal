@@ -1,5 +1,6 @@
 ﻿import { supabase } from './client';
 import { LEGAL_VERSION } from '../legal/documents';
+import { unregisterPushNotifications } from '../services/native';
 
 export type AuthRole = 'coach' | 'student';
 
@@ -122,6 +123,9 @@ export async function restorePasswordRecovery(url: string) {
 }
 
 export async function signOut() {
+  try {
+    await unregisterPushNotifications();
+  } catch {}
   const { error } = await supabase!.auth.signOut();
   if (error) throw error;
 }

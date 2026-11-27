@@ -2,7 +2,7 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Video, ResizeMode } from 'expo-av';
-import { C, R, T, alpha } from '../theme';
+import { C, F, R, T, alpha } from '../theme';
 import { exById, DEFAULT_TEMPO } from '../domain/library';
 import { getRig, poseAt, PhaseKey } from '../domain/rigs';
 import { WorkoutItem } from '../domain/types';
@@ -12,11 +12,11 @@ import { getVideoUrl } from '../data/videoMap';
 
 interface Props {
   exId: string; item?: WorkoutItem | null; compact?: boolean; activeBadge?: boolean;
-  playing?: boolean; onPlayingChange?: (v: boolean) => void; hideControls?: boolean;
+  playing?: boolean; onPlayingChange?: (v: boolean) => void; hideControls?: boolean; hideBadge?: boolean;
   onPhase?: (phase: PhaseKey | null) => void;
 }
 
-export function DemoPlayer({ exId, item, compact, playing = true, onPlayingChange, hideControls, onPhase }: Props) {
+export function DemoPlayer({ exId, item, compact, playing = true, onPlayingChange, hideControls, hideBadge, onPhase }: Props) {
   const ex = exById(exId);
   const url = getVideoUrl(exId, item?.video);
   const [localPlay, setLocalPlay] = React.useState(playing);
@@ -108,9 +108,11 @@ export function DemoPlayer({ exId, item, compact, playing = true, onPlayingChang
       {localPlay && !hideControls && (
         <Pressable onPress={toggle} style={dp.overlay} />
       )}
-      <View style={dp.chip}>
-        <Text style={[T.label, { color: C.orange, fontSize: 9 }]}>VIDEO DA BIBLIOTECA</Text>
-      </View>
+      {!hideBadge && (
+        <View style={dp.chip}>
+          <Text style={dp.chipText}>VÍDEO DA BIBLIOTECA</Text>
+        </View>
+      )}
       {!hideControls && (
         <View style={dp.bar}>
           <Text style={[T.mono, { fontSize: 11, color: C.mut }]}>Execucao guiada em video</Text>
@@ -148,12 +150,15 @@ const dp = StyleSheet.create({
     position: 'absolute',
     top: 10,
     left: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 7,
-    backgroundColor: 'rgba(8,9,26,0.85)',
-    borderWidth: 1,
-    borderColor: alpha(C.orange, 0.5),
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+  },
+  chipText: {
+    color: '#FFFFFF',
+    fontFamily: F.bodyB,
+    fontSize: 10,
   },
   playBtn: {
     position: 'absolute',

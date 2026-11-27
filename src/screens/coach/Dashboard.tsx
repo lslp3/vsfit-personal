@@ -29,8 +29,10 @@ function plural(n: number, one: string, many: string) {
 
 export default function Dashboard() {
   const nav = useNavigation<any>();
-  const { coach, students, workouts, sessions } = useApp();
+  const { coach, students, workouts, sessions, messages, notificationSeenAt } = useApp();
   const coachAvatarUri = useApp((s) => s.coachAvatarUri);
+  const syncInbox = useApp((s) => s.syncInbox);
+  const markSessionAlertsSeen = useApp((s) => s.markSessionAlertsSeen);
 
   const active = students.filter((s) => s.status === 'ativo').length;
   const week = last7(sessions);
@@ -52,6 +54,48 @@ export default function Dashboard() {
   const pendingReviews = agenda.filter((item) => !item.done).length;
   const firstName = coach.name.split(' ')[0];
 
+  const unreadMessages = messages.filter((message) => message.senderRole === 'student' && !message.readAt).length;
+  const newSessions = sessions.filter((session) => session.ts > notificationSeenAt).length;
+  const notificationCount = unreadMessages + newSessions;
+
+  const openNotifications = () => {
+    void syncInbox().finally(() => { void markSessionAlertsSeen(); });
+    openModal({ type: 'notifications' });
+  };
+
+  React.useEffect(() => {
+    void syncInbox();
+    const timer = setInterval(() => { void syncInbox(); }, 30000);
+    return () => clearInterval(timer);
+  }, [syncInbox]);
+
+  const recentMessages = React.useMemo(() => {
+    const byStudent = new Map<string, { studentId: string; latest: number; preview: string; unread: number }>();
+    for (const message of messages) {
+      const current = byStudent.get(message.studentId);
+      const unread = message.senderRole === 'student' && !message.readAt ? 1 : 0;
+      if (!current) {
+        byStudent.set(message.studentId, {
+          studentId: message.studentId,
+          latest: message.ts,
+          preview: message.text || (message.attachment ? `📎 ${message.attachment.name}` : ''),
+          unread,
+        });
+        continue;
+      }
+      if (message.ts > current.latest) {
+        current.latest = message.ts;
+        current.preview = message.text || (message.attachment ? `📎 ${message.attachment.name}` : '');
+      }
+      current.unread += unread;
+    }
+    return Array.from(byStudent.values())
+      .sort((a, b) => b.latest - a.latest)
+      .slice(0, 3)
+      .map((item) => ({ ...item, student: students.find((s) => s.id === item.studentId) }))
+      .filter((item): item is { studentId: string; latest: number; preview: string; unread: number; student: typeof students[number] } => !!item.student);
+  }, [messages, students]);
+
   return (
     <View style={ss.root}>
       <Screen pad={false}>
@@ -64,12 +108,19 @@ export default function Dashboard() {
               </View>
               <View style={ss.headerRight}>
                 <Pressable
-                  onPress={() => openModal({ type: 'notifications' })}
+                  onPress={openNotifications}
                   accessibilityRole="button"
-                  accessibilityLabel="Notificações"
+                  accessibilityLabel={notificationCount ? `Notificações, ${notificationCount} novas` : 'Notificações'}
                   style={({ pressed }) => [ss.bell, pressed && ss.pressed]}
                 >
                   <Ionicons name="notifications-outline" size={22} color="#8E8E93" />
+                  {!!notificationCount && (
+                    <View style={ss.notificationBadge}>
+                      <Text style={ss.notificationBadgeLabel}>
+                        {notificationCount > 99 ? '99+' : notificationCount}
+                      </Text>
+                    </View>
+                  )}
                 </Pressable>
                 <View style={ss.avatar}>
                   {coachAvatarUri ? (
@@ -112,6 +163,56 @@ export default function Dashboard() {
                 <Text style={ss.metricLabel}>Adesão média</Text>
               </View>
             </View>
+
+            <View style={ss.sectionHeader}>
+              <Text style={ss.sectionTitle}>Mensagens Recentes</Text>
+              <Pressable
+                onPress={() => nav.navigate('Messages')}
+                accessibilityRole="button"
+                hitSlop={8}
+              >
+                <Text style={ss.sectionLink}>Ver mensagens</Text>
+              </Pressable>
+            </View>
+
+            {recentMessages.length ? (
+              <View style={ss.messageList}>
+                {recentMessages.map(({ student, preview, unread }) => (
+                  <View key={student.id} style={ss.messageCard}>
+                    <View style={ss.messageAvatar}>
+                      {student.avatarUrl ? (
+                        <Image source={{ uri: student.avatarUrl }} style={ss.messageAvatarImage} />
+                      ) : (
+                        <Text style={ss.messageAvatarText}>{initials(student.name)}</Text>
+                      )}
+                    </View>
+                    <View style={ss.messageBody}>
+                      <View style={ss.messageNameRow}>
+                        <Text style={ss.messageName} numberOfLines={1}>{student.name}</Text>
+                        {!!unread && <View style={ss.messageUnreadDot} />}
+                      </View>
+                      <Text style={ss.messagePreview} numberOfLines={1}>{preview}</Text>
+                    </View>
+                    <Pressable
+                      onPress={() => nav.navigate('ChatRoom', { studentId: student.id })}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Responder ${student.name}`}
+                      style={({ pressed }) => [ss.replyButton, pressed && ss.pressed]}
+                    >
+                      <Text style={ss.replyLabel}>Responder</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View style={ss.emptyCard}>
+                <Ionicons name="chatbubble-ellipses-outline" size={26} color="#8E8E93" />
+                <Text style={ss.emptyTitle}>Nenhuma conversa ainda.</Text>
+                <Text style={ss.emptyBody}>
+                  Seus alunos aparecerão aqui quando enviarem a primeira mensagem.
+                </Text>
+              </View>
+            )}
 
             <View style={ss.sectionHeader}>
               <Text style={ss.sectionTitle}>Próximos treinos</Text>
@@ -189,6 +290,15 @@ const ss = StyleSheet.create({
   },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   bell: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  notificationBadge: {
+    position: 'absolute', top: -4, right: -6,
+    minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4,
+    backgroundColor: '#E8112D', borderWidth: 2, borderColor: '#0A0B0E',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  notificationBadgeLabel: {
+    color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 9, fontWeight: '700',
+  },
   avatar: {
     width: 36,
     height: 36,
@@ -270,6 +380,32 @@ const ss = StyleSheet.create({
     fontSize: 12,
     marginTop: 6,
   },
+  messageList: { gap: 10 },
+  messageCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 12, padding: 14,
+  },
+  messageAvatar: {
+    width: 44, height: 44, borderRadius: 22, backgroundColor: '#2A2B30',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  messageAvatarImage: { width: 44, height: 44, borderRadius: 22 },
+  messageAvatarText: {
+    color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 14, fontWeight: '700',
+  },
+  messageBody: { flex: 1, minWidth: 0 },
+  messageNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  messageName: {
+    flex: 1, color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 15, fontWeight: '700',
+  },
+  messageUnreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#E8112D' },
+  messagePreview: { color: '#8E8E93', fontFamily: F.body, fontSize: 13, marginTop: 3 },
+  replyButton: {
+    minHeight: 34, paddingHorizontal: 12, borderRadius: 17,
+    backgroundColor: '#E8112D', alignItems: 'center', justifyContent: 'center',
+  },
+  replyLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 12, fontWeight: '700' },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',

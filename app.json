@@ -1,4 +1,4 @@
-﻿{
+{
   "expo": {
     "name": "VSFIT Personal",
     "slug": "vsfit-personal",
@@ -8,28 +8,67 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#08091A",
     "primaryColor": "#E50914",
-    "splash": { "backgroundColor": "#08091A", "resizeMode": "contain" },
-    "assetBundlePatterns": ["**/*"],
+    "splash": {
+      "backgroundColor": "#08091A",
+      "resizeMode": "contain"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.vsfit.personal",
       "infoPlist": {
-        "UIBackgroundModes": ["audio"],
-        "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": true }
+        "UIBackgroundModes": [
+          "audio"
+        ],
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        }
       }
     },
     "android": {
       "package": "app.vsfit.personal",
-      "adaptiveIcon": { "backgroundColor": "#08091A" },
-      "permissions": ["VIBRATE", "WAKE_LOCK", "POST_NOTIFICATIONS"],
+      "adaptiveIcon": {
+        "backgroundColor": "#08091A"
+      },
+      "permissions": [
+        "android.permission.VIBRATE",
+        "android.permission.WAKE_LOCK",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ],
       "softwareKeyboardLayoutMode": "resize"
     },
-    "web": { "bundler": "metro", "output": "single" },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
     "plugins": [
       "expo-font",
-      ["expo-image-picker", { "photosPermission": "Permita o acesso às fotos para adicionar imagens de evolução ao seu acompanhamento." }],
-      ["expo-av", { "microphonePermission": "Permita o acesso ao microfone para gravar áudios nas conversas." }],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permita o acesso às fotos para adicionar imagens de evolução ao seu acompanhamento."
+        }
+      ],
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Permita o acesso ao microfone para gravar áudios nas conversas."
+        }
+      ],
+      "expo-notifications"
     ],
-    "experiments": { "tsconfigPaths": true }
+    "experiments": {
+      "tsconfigPaths": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "ddcae954-7d27-4a8f-a730-fc9c3200f474"
+      }
+    },
+    "owner": "lslp3082"
   }
 }

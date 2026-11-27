@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, F, S, alpha } from '../../theme';
 import { useApp, workoutForToday, streakOf, workoutsOf, last7 } from '../../state/appStore';
 import { dKey, estMinutes, fmtDate, fmtVol, mmss, todayKey, weekday } from '../../domain/library';
+import { sortWorkoutsByDay } from '../../domain/programs';
 import { WORKOUT_DAYS, Workout } from '../../domain/types';
 import { VIDEO_MAP } from '../../data/videoMap';
 import { Avatar, Screen } from '../../components/ui';
@@ -80,7 +81,7 @@ function MuscleImage({ focus, title, style, iconSize = 20 }: {
 export default function StudentHome() {
   const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
-  const { students, workouts, sessions, coach, activeStudentId } = useApp();
+  const { students, workouts, sessions, messages, coach, coachAvatarUri, activeStudentId } = useApp();
   const st = students.find((item) => item.id === activeStudentId) ?? students[0];
 
   if (!st) {
@@ -98,7 +99,9 @@ export default function StudentHome() {
   const firstName = st.name.trim().split('@')[0].split(/\s+/)[0] || 'Aluno';
   const initials = st.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase() || 'AL';
   const mine = sessions.filter((item) => item.studentId === st.id);
-  const assigned = workoutsOf(st.id);
+  const unreadFromCoach = messages.filter((item) =>
+    item.studentId === st.id && item.senderRole === 'coach' && !item.readAt).length;
+  const assigned = sortWorkoutsByDay(workoutsOf(st.id));
   const w = workoutForToday(st.id, workouts);
   const doneToday = mine.some((item) => item.date === todayKey());
   const streak = streakOf(st.id, sessions);
@@ -292,19 +295,29 @@ export default function StudentHome() {
         </View>
         <View style={s.coachCard}>
           <View style={s.coachRow}>
-            <Avatar name={coach.name} id="coach" size={46} />
+            {coach.avatarUrl || coachAvatarUri ? (
+              <Image source={{ uri: coach.avatarUrl ?? coachAvatarUri ?? '' }} style={s.coachAvatarImage} />
+            ) : (
+              <Avatar name={coach.name} id="coach" size={46} />
+            )}
             <View style={s.coachInfo}>
               <Text style={s.coachName}>{coach.name}</Text>
               <Text style={s.coachMeta}>{coach.cref} · responde em ~2h</Text>
             </View>
+            {!!unreadFromCoach && (
+              <View style={s.unreadBadge}>
+                <Text style={s.unreadBadgeLabel}>Nova msg</Text>
+              </View>
+            )}
           </View>
           <Text style={s.coachBody}>Dúvida sobre uma técnica ou carga? Manda direto — ele acompanha cada série sua.</Text>
           {!w && !!assigned.length && <Text style={s.coachBody}>{recoveryText}</Text>}
           <Pressable
-            onPress={() => nav.navigate('Messages')}
+            onPress={() => nav.navigate('Messages', { targetUserId: st.coachId })}
             accessibilityRole="button"
             style={({ pressed }) => [s.messageButton, pressed && s.pressed]}
           >
+            <Ionicons name="chatbubble-outline" size={16} color="#FFFFFF" />
             <Text style={s.messageLabel}>Enviar mensagem</Text>
           </Pressable>
         </View>
@@ -412,13 +425,20 @@ const s = StyleSheet.create({
     borderRadius: 12, padding: 16,
   },
   coachRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  coachAvatarImage: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#2A2B30' },
   coachInfo: { flex: 1, minWidth: 0 },
   coachName: { color: '#FFFFFF', fontFamily: F.disp, fontSize: 15 },
   coachMeta: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, marginTop: 3 },
+  unreadBadge: {
+    paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999,
+    backgroundColor: '#E8112D',
+  },
+  unreadBadgeLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 10, fontWeight: '700' },
   coachBody: { color: '#8E8E93', fontFamily: F.body, fontSize: 13, marginTop: 14 },
   messageButton: {
     height: 44, borderRadius: 12, backgroundColor: '#1C1D22', borderWidth: 1,
-    borderColor: '#2A2B30', alignItems: 'center', justifyContent: 'center', marginTop: 14,
+    borderColor: '#2A2B30', flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'center', gap: 8, marginTop: 14,
   },
   messageLabel: { color: '#E0E0E0', fontFamily: F.bodyS, fontSize: 14 },
   pressed: { opacity: 0.82 },

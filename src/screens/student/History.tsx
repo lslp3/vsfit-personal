@@ -1,51 +1,269 @@
 import React from 'react';
-import { View, Text, Pressable } from 'react-native';
+import {
+  Pressable, ScrollView, SectionList, StyleSheet, Text, View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { C, S, T } from '../../theme';
+import { useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { F } from '../../theme';
 import { useApp } from '../../state/appStore';
-import { fmtVol, mmss, monthShort } from '../../domain/library';
-import { Card, Chip, Empty, Kicker, Row, Screen, Stat } from '../../components/ui';
-import { openModal } from '../../state/uiStore';
+import { fmtVol, monthShort } from '../../domain/library';
+import { Session, Workout } from '../../domain/types';
 
-export default function History() {
-  const { students, sessions, activeStudentId } = useApp();
-  const st = students.find((s) => s.id === activeStudentId) ?? students[0];
-  const mine = sessions.filter((s) => s.studentId === st?.id);
-  const totV = mine.reduce((a, s) => a + s.volume, 0);
-  const totT = mine.reduce((a, s) => a + s.duration, 0);
+type Filter = 'all' | '7d' | 'month' | 'strength' | 'hypertrophy';
 
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'Todos' },
+  { key: '7d', label: 'Últimos 7 dias' },
+  { key: 'month', label: 'Este Mês' },
+  { key: 'strength', label: 'Força' },
+  { key: 'hypertrophy', label: 'Hipertrofia' },
+];
+
+function dayStart(ts: number): number {
+  const d = new Date(ts);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+function dayTitle(ts: number): string {
+  const today = dayStart(Date.now());
+  if (dayStart(ts) === today) return 'Hoje';
+  if (dayStart(ts) === today - 86400000) return 'Ontem';
+  const d = new Date(ts);
+  return `${d.getDate()} ${monthShort(d).replace(/^./, (c) => c.toUpperCase())}`;
+}
+
+/** Sem campo de categoria na sessao: infere pelo texto do treino e pela faixa de reps. */
+function sessionKind(session: Session, workout?: Workout): 'strength' | 'hypertrophy' {
+  const text = `${session.title} ${workout?.title ?? ''} ${workout?.focus ?? ''} ${workout?.desc ?? ''}`.toLocaleLowerCase('pt-BR');
+  if (/força|forca|strength|1rm|5x5|pesado/.test(text)) return 'strength';
+  if (/hipertrofia|hypertrophy|volume/.test(text)) return 'hypertrophy';
+  const reps = session.logs.filter((l) => l.reps > 0 && l.tech !== 'iso').map((l) => l.reps);
+  const avg = reps.length ? reps.reduce((a, b) => a + b, 0) / reps.length : 10;
+  return avg <= 6 ? 'strength' : 'hypertrophy';
+}
+
+interface SessionSection {
+  title: string;
+  data: Session[];
+}
+
+function buildSections(list: Session[]): SessionSection[] {
+  const sections: SessionSection[] = [];
+  [...list].sort((a, b) => b.ts - a.ts).forEach((session) => {
+    const title = dayTitle(session.ts);
+    const last = sections[sections.length - 1];
+    if (last?.title === title) last.data.push(session);
+    else sections.push({ title, data: [session] });
+  });
+  return sections;
+}
+
+function EmptyHistory() {
   return (
-    <Screen>
-      <Kicker>linha do tempo</Kicker>
-      <Text style={[T.small, { marginTop: 6 }]}>Cada sessão registrada com séries, cargas e técnicas executadas.</Text>
-
-      <Row gap={12} style={{ marginTop: S.lg, flexWrap: 'wrap' }}>
-        <Stat label="Sessões" value={mine.length} icon="barbell-outline" color={C.orange} />
-        <Stat label="Volume total" value={`${fmtVol(totV)} kg`} icon="trending-up-outline" color={C.green} />
-        <Stat label="Tempo treinando" value={`${Math.round(totT / 60)} min`} icon="time-outline" color={C.blue} />
-      </Row>
-
-      <Card style={{ padding: 0, overflow: 'hidden', marginTop: S.lg }}>
-        {mine.length ? mine.map((s) => {
-          const d = new Date(s.ts);
-          return (
-            <Pressable key={s.id} onPress={() => openModal({ type: 'session', id: s.id })} style={({ pressed }) => [{ backgroundColor: pressed ? C.s2 : 'transparent' }]}>
-              <Row gap={14} style={{ padding: 14, borderBottomWidth: 1, borderBottomColor: C.line }}>
-                <View style={{ width: 46, alignItems: 'center' }}>
-                  <Text style={{ fontFamily: 'Sora_800ExtraBold', fontSize: 19, color: C.tx }}>{d.getDate()}</Text>
-                  <Text style={[T.label, { fontSize: 9 }]}>{monthShort(d)}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[T.h3, { fontSize: 14 }]} numberOfLines={1}>{s.title}</Text>
-                  <Text style={[T.tiny, { marginTop: 2 }]}>{mmss(s.duration)} · {s.sets} séries · {fmtVol(s.volume)} kg · RPE {s.rpeAvg ?? '—'}</Text>
-                </View>
-                <Chip label={s.partial ? 'Parcial' : 'Completo'} color={s.partial ? C.amber : C.green} filled />
-                <Ionicons name="chevron-forward" size={16} color={C.dim} />
-              </Row>
-            </Pressable>
-          );
-        }) : <Empty icon="time-outline" title="Nada por aqui ainda" body="Complete seu primeiro treino guiado." />}
-      </Card>
-    </Screen>
+    <View style={hs.empty}>
+      <View style={hs.emptyIcon}>
+        <Ionicons name="calendar-outline" size={30} color="#8E8E93" />
+      </View>
+      <Text style={hs.emptyTitle}>Nenhum treino registrado neste período.</Text>
+      <Text style={hs.emptyBody}>Complete seu próximo treino para ver o progresso aqui.</Text>
+    </View>
   );
 }
+
+function SessionCard({ session, programName, onPress }: {
+  session: Session;
+  programName?: string;
+  onPress: () => void;
+}) {
+  const d = new Date(session.ts);
+  const minutes = Math.max(1, Math.round(session.duration / 60));
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Abrir sessão ${session.title}`}
+      style={({ pressed }) => [hs.card, pressed && hs.pressed]}
+    >
+      <View style={hs.dateTile}>
+        <Text style={hs.dateDay}>{String(d.getDate()).padStart(2, '0')}</Text>
+        <Text style={hs.dateMonth}>{monthShort(d).toLocaleUpperCase('pt-BR')}</Text>
+      </View>
+
+      <View style={hs.center}>
+        <Text style={hs.sessionName} numberOfLines={1}>{session.title}</Text>
+        {!!programName && (
+          <View style={hs.programBadge}>
+            <Text style={hs.programLabel} numberOfLines={1}>{programName}</Text>
+          </View>
+        )}
+        <View style={hs.metrics}>
+          <Text style={hs.volume}>{fmtVol(session.volume)} kg</Text>
+          <Text style={hs.metric}>⏱️ {minutes} min</Text>
+          <Text style={hs.metric}>{session.sets} séries</Text>
+          {session.partial && <Text style={hs.partial}>Parcial</Text>}
+        </View>
+      </View>
+
+      <View style={hs.right}>
+        {session.rpeAvg != null ? (
+          <View style={hs.rpeCircle}>
+            <Text style={hs.rpeValue}>{String(session.rpeAvg).replace('.', ',')}</Text>
+          </View>
+        ) : null}
+        <Ionicons name="chevron-forward" size={17} color="#6B7280" />
+      </View>
+    </Pressable>
+  );
+}
+
+export default function History() {
+  const nav = useNavigation<any>();
+  const insets = useSafeAreaInsets();
+  const { students, sessions, workouts, programs, activeStudentId } = useApp();
+  const [filter, setFilter] = React.useState<Filter>('all');
+
+  const st = students.find((s) => s.id === activeStudentId) ?? students[0];
+  const mine = React.useMemo(
+    () => sessions.filter((s) => s.studentId === st?.id),
+    [sessions, st?.id],
+  );
+
+  const workoutById = React.useMemo(
+    () => new Map(workouts.map((w) => [w.id, w])),
+    [workouts],
+  );
+  const programNameById = React.useMemo(
+    () => new Map(programs.map((p) => [p.id, p.name])),
+    [programs],
+  );
+
+  const filtered = React.useMemo(() => {
+    const now = Date.now();
+    const current = new Date(now);
+    return mine.filter((s) => {
+      if (filter === '7d') return s.ts >= now - 7 * 86400000;
+      if (filter === 'month') {
+        const d = new Date(s.ts);
+        return d.getMonth() === current.getMonth() && d.getFullYear() === current.getFullYear();
+      }
+      if (filter === 'all') return true;
+      return sessionKind(s, workoutById.get(s.workoutId)) === filter;
+    });
+  }, [mine, filter, workoutById]);
+
+  const sections = React.useMemo(() => buildSections(filtered), [filtered]);
+
+  return (
+    <View style={hs.root}>
+      <View style={[hs.header, { paddingTop: insets.top + 12 }]}>
+        <Text style={hs.title}>Histórico</Text>
+        <Text style={hs.subtitle}>Sua jornada até aqui.</Text>
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={hs.filterRow}
+        style={hs.filterScroll}
+      >
+        {FILTERS.map((item) => {
+          const active = item.key === filter;
+          return (
+            <Pressable
+              key={item.key}
+              onPress={() => setFilter(item.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              style={({ pressed }) => [hs.chip, active && hs.chipActive, pressed && hs.pressed]}
+            >
+              <Text style={[hs.chipLabel, active && hs.chipLabelActive]}>{item.label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      <SectionList
+        sections={sections}
+        keyExtractor={(item) => item.id}
+        stickySectionHeadersEnabled
+        renderSectionHeader={({ section }) => (
+          <View style={hs.sectionHeader}>
+            <Text style={hs.sectionLabel}>{section.title}</Text>
+          </View>
+        )}
+        renderItem={({ item }) => {
+          const programId = workoutById.get(item.workoutId)?.programId;
+          const programName = programId ? programNameById.get(programId) : undefined;
+          return (
+            <SessionCard
+              session={item}
+              programName={programName}
+              onPress={() => nav.navigate('SessionDetail', { sessionId: item.id })}
+            />
+          );
+        }}
+        ListEmptyComponent={<EmptyHistory />}
+        contentContainerStyle={[hs.list, { paddingBottom: insets.bottom + 90 }]}
+      />
+    </View>
+  );
+}
+
+const hs = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#0A0B0E' },
+  header: { paddingHorizontal: 20, paddingBottom: 10 },
+  title: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 24, fontWeight: '700', lineHeight: 30 },
+  subtitle: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, marginTop: 4 },
+  filterScroll: { flexGrow: 0, marginBottom: 24 },
+  filterRow: { paddingHorizontal: 20, gap: 8, paddingTop: 14, paddingBottom: 2 },
+  chip: {
+    height: 34, paddingHorizontal: 15, borderRadius: 20,
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  chipActive: { backgroundColor: '#E8112D', borderColor: '#E8112D' },
+  chipLabel: { color: '#8E8E93', fontFamily: F.bodyS, fontSize: 12.5 },
+  chipLabelActive: { color: '#FFFFFF' },
+  pressed: { opacity: 0.8 },
+  list: { paddingHorizontal: 20 },
+  sectionHeader: { backgroundColor: '#0A0B0E', paddingTop: 10, paddingBottom: 8 },
+  sectionLabel: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 12, letterSpacing: 0.8, textTransform: 'uppercase' },
+  card: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 12,
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 16, padding: 16, marginBottom: 12,
+  },
+  dateTile: {
+    width: 48, height: 48, borderRadius: 12, backgroundColor: '#2A2B30',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  dateDay: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 18, lineHeight: 21 },
+  dateMonth: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 9, letterSpacing: 0.6 },
+  center: { flex: 1, minWidth: 0 },
+  sessionName: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 16, fontWeight: '700' },
+  programBadge: {
+    alignSelf: 'flex-start', marginTop: 6, maxWidth: '100%',
+    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999,
+    backgroundColor: 'rgba(232,17,45,0.16)', borderWidth: 1, borderColor: 'rgba(232,17,45,0.32)',
+  },
+  programLabel: { color: '#E8112D', fontFamily: F.bodyS, fontSize: 10 },
+  metrics: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 9 },
+  volume: { color: '#22C55E', fontFamily: F.bodyB, fontSize: 12, fontWeight: '700' },
+  metric: { color: '#8E8E93', fontFamily: F.body, fontSize: 12 },
+  partial: { color: '#F59E0B', fontFamily: F.bodyS, fontSize: 10 },
+  right: { alignItems: 'center', gap: 8, paddingTop: 4 },
+  rpeCircle: {
+    width: 34, height: 34, borderRadius: 17,
+    backgroundColor: '#1C1D22', borderWidth: 1, borderColor: '#2A2B30',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  rpeValue: { color: '#22C55E', fontFamily: F.bodyB, fontSize: 12 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingTop: 60 },
+  emptyIcon: {
+    width: 64, height: 64, borderRadius: 32, backgroundColor: '#141519',
+    borderWidth: 1, borderColor: '#2A2B30', alignItems: 'center', justifyContent: 'center',
+  },
+  emptyTitle: { color: '#D1D5DB', fontFamily: F.bodyS, fontSize: 14, textAlign: 'center', marginTop: 16 },
+  emptyBody: { color: '#8E8E93', fontFamily: F.body, fontSize: 12.5, textAlign: 'center', marginTop: 6, lineHeight: 18 },
+});

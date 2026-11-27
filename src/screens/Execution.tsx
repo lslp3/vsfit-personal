@@ -6,18 +6,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeepAwake, deactivateKeepAwake } from 'expo-keep-awake';
 import Animated, { FadeInDown, FadeIn, ZoomIn } from 'react-native-reanimated';
-import { C, F, R, S, T, TECH_COLOR, alpha, glow } from '../theme';
+import { C, F, R, T, TECH_COLOR, alpha, glow } from '../theme';
 import { useExec, execStats } from '../state/execStore';
 import { useApp } from '../state/appStore';
 import { currentStep } from '../state/execStore';
 import { Step, isEffort } from '../engine/compile';
-import { stepLabel } from '../engine/compile';
-import { ctaLabel, guideFor, isGreenCta } from '../engine/guidance';
-import { TECHS, exById, fmtKg, fmtVol, mmss, repsLabel } from '../domain/library';
+import { ctaLabel, guideFor } from '../engine/guidance';
+import { SetLog, Technique } from '../domain/types';
+import { exById, fmtKg, fmtVol, mmss, repsLabel } from '../domain/library';
 import { PhaseKey } from '../domain/rigs';
 import { DemoPlayer } from '../components/DemoPlayer';
 import { TimerRing } from '../components/TimerRing';
-import { Btn, Card, Chip, IconBtn, Kicker, Row, Spacer, Stepper, TechBadge, TechSig, Toggle } from '../components/ui';
+import { Btn, IconBtn, Row, Toggle } from '../components/ui';
 import { LinearGradient } from '../components/LinearGradient';
 import { haptic } from '../services/native';
 import { openModal } from '../state/uiStore';
@@ -56,147 +56,192 @@ export default function Execution() {
   const timed = ['rest', 'pause', 'swap', 'switch', 'hold', 'amrap'].includes(step.k);
   const timerStarted = ex.timerTotal > 0;
 
-  return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, zIndex: 100 }]}>
-      <LinearGradient colors={[alpha(color, 0.18), 'transparent']} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 320 }} />
+  // Tres layouts visuais, sem tocar na maquina de timers/series.
+  const layout: 'executing' | 'combined' | 'rest' =
+    step.k === 'switch' ? 'combined'
+      : step.k === 'rest' || step.k === 'pause' ? 'rest'
+        : 'executing';
 
-      {/* HEADER */}
-      <View style={{ paddingTop: insets.top + 10, paddingHorizontal: 14, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
-        <Row gap={10}>
-          <IconBtn name="close" onPress={ex.openMenu} />
-          <View style={{ flex: 1 }}>
-            <Row gap={7}>
-              <Text style={[T.label, { flex: 1 }]} numberOfLines={1}>{ex.workout.title}</Text>
-              {ex.preview && <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: alpha(C.violet, 0.5), backgroundColor: alpha(C.violet, 0.12) }}>
-                <Text style={[T.label, { color: C.violet, fontSize: 8.5 }]}>PRÉVIA</Text>
-              </View>}
-              <Text style={[T.label, { color }]}>{`EX ${Math.min(step.ei + 1, exCount)}/${exCount} · ${mmss(ex.elapsed)}`}</Text>
-            </Row>
-            <View style={{ height: 4, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.08)', marginTop: 7, overflow: 'hidden' }}>
-              <View style={{ width: `${progress}%`, height: '100%', backgroundColor: color, borderRadius: 99 }} />
-            </View>
+  // Mesma maquina de estados de antes — a transicao combinada so avanca no toque do aluno.
+  const onCta = () => {
+    if (layout === 'combined') ex.advance();
+    else if (ex.awaiting) ex.advance();
+    else if (timed && !timerStarted) ex.startTimed();
+    else if (step.k === 'work') ex.completeSet();
+    else if (step.k === 'prep') ex.advance();
+    else ex.skipTimer();
+  };
+  const restDone = layout === 'rest' && timerStarted && ex.timerLeft <= 0;
+  const dropStage = step.tech === 'drop' && (step.k === 'work' || step.k === 'swap');
+  const dropTransition = step.k === 'swap' && step.tech === 'drop';
+  const rpPause = step.tech === 'rp' && step.k === 'pause';
+  const isoMode = step.tech === 'iso';
+  const isoDone = isoMode && timerStarted && ex.timerLeft <= 0;
+  const dropTotal = step.drops ?? step.entry.drops ?? 1;
+  const dropActive = step.k === 'swap' ? (step.drop ?? 0) + 1 : (step.drop ?? 1);
+  const ctaText = layout === 'combined'
+    ? `Iniciar ${step.exB?.name ?? 'próximo exercício'}`
+    : rpPause
+      ? 'Iniciar Reps Extras'
+      : isoMode
+        ? isoDone ? 'Série Concluída ✓'
+          : timerStarted ? 'Concluir Isometria'
+          : step.k === 'hold' ? 'Iniciar Isometria' : 'Preparar Posição'
+        : layout === 'rest'
+          ? restDone ? 'Próximo exercício' : ctaLabel(step)
+          : dropStage
+            ? dropTransition ? 'Iniciar Próxima Queda' : dropActive < dropTotal ? 'Próxima Queda' : 'Finalizar Drop'
+            : ex.awaiting
+              ? 'Iniciar próxima etapa'
+              : timed && !timerStarted ? `${ctaLabel(step)} · ${step.sec}s` : ctaLabel(step);
+
+  return (
+    <View style={xs.root}>
+      {/* HEADER MINIMALISTA */}
+      <View style={[xs.header, { paddingTop: insets.top + 8 }]}>
+        <Pressable onPress={ex.openMenu} accessibilityRole="button" accessibilityLabel="Fechar" hitSlop={8} style={xs.iconBtn}>
+          <Ionicons name="close" size={24} color="#FFFFFF" />
+        </Pressable>
+
+        <View style={xs.headerCenter}>
+          <Text style={xs.headerMeta} numberOfLines={1}>
+            {`EX ${Math.min(step.ei + 1, exCount)}/${exCount} • ${mmss(ex.elapsed)}`}{ex.preview ? ' • PRÉVIA' : ''}
+          </Text>
+          <View style={xs.progressTrack}>
+            <View style={[xs.progressFill, { width: `${progress}%` }]} />
           </View>
-          <IconBtn name={settings.sound ? 'volume-high' : 'volume-mute'} badge={!settings.sound} onPress={() => updateSettings({ sound: !settings.sound })} />
-          <IconBtn name="pause" onPress={ex.openMenu} />
-        </Row>
+        </View>
+
+        <Pressable
+          onPress={() => updateSettings({ sound: !settings.sound })}
+          accessibilityRole="button"
+          accessibilityLabel={settings.sound ? 'Silenciar som' : 'Ativar som'}
+          hitSlop={8}
+          style={xs.iconBtn}
+        >
+          <Ionicons name={settings.sound ? 'volume-high' : 'volume-mute'} size={24} color="#FFFFFF" />
+        </Pressable>
+        <Pressable onPress={ex.openMenu} accessibilityRole="button" accessibilityLabel="Pausar" hitSlop={8} style={xs.iconBtn}>
+          <Ionicons name="pause" size={24} color="#FFFFFF" />
+        </Pressable>
       </View>
 
-      {/* BODY */}
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{
-          flexGrow: 1,
-          padding: S.lg,
-          paddingBottom: 24,
-          alignItems: 'center',
-          justifyContent: step.k === 'rest' ? 'center' : 'flex-start',
-          gap: 12,
-        }}
-        showsVerticalScrollIndicator={false}
-      >
+      {/* BODY · execucao / transicao combinada / descanso */}
+      <ScrollView style={xs.scroll} contentContainerStyle={xs.scrollContent} showsVerticalScrollIndicator={false}>
         <Animated.View
           key={step.id}
           entering={FadeInDown.duration(320)}
-          style={{
-            width: '100%',
-            maxWidth: 520,
-            gap: 12,
-            alignItems: 'center',
-            justifyContent: step.k === 'rest' ? 'center' : 'flex-start',
-            flex: step.k === 'rest' ? 1 : undefined,
-          }}
+          style={[
+            xs.stepWrap,
+            (layout === 'rest' || layout === 'combined') && xs.stepWrapCenter,
+          ]}
         >
-          {step.k === 'rest' ? (
-            <TimerRing
-              left={ex.timerLeft}
-              total={ex.timerTotal || step.sec}
-              color={color}
-              running={ex.timerRunning}
-              size={288}
-              label="descanso"
-              premium
-            />
+          {layout === 'rest' ? (
+            rpPause ? <RestPauseScreen step={step} /> : <RestScreen step={step} color={color} />
+          ) : layout === 'combined' ? (
+            <CombinedTransition step={step} />
           ) : (
             <>
-          <TechStrip step={step} color={color} />
+              {isoMode ? (
+                <IsoScreen
+                  step={step}
+                  playing={ex.demoPlaying}
+                  onPlayingChange={(v) => ex.setDemo(v)}
+                  onPhase={(p) => setPhase(p)}
+                />
+              ) : (
+                <>
+                  <VideoCard
+                    step={step}
+                    playing={ex.demoPlaying}
+                    onPlayingChange={(v) => ex.setDemo(v)}
+                    onPhase={(p) => setPhase(p)}
+                  />
 
-          <DemoPlayer
-            exId={step.k === 'switch' ? (step.exB?.id ?? step.ex.id) : step.k === 'pause' ? (step.next?.ex.id ?? step.ex.id) : step.ex.id}
-            item={step.k === 'pause' ? step.next?.entry ?? step.entry : step.entry}
-            compact={step.k === 'pause' || step.k === 'swap'}
-            activeBadge={step.tech === 'bi'}
-            playing={ex.demoPlaying}
-            onPlayingChange={(v) => ex.setDemo(v)}
-            onPhase={(p) => setPhase(p)}
-          />
+                  <InfoCard step={step} />
 
-          <InfoCard step={step} />
+                  {dropStage
+                    ? <DropLadder step={step} />
+                    : step.tech === 'rp'
+                      ? <RestPauseGuide step={step} />
+                      : <InstructionCard step={step} />}
 
-          {step.k === 'work' && step.tech === 'drop' && <DropCard step={step} />}
-          {step.k === 'work' && step.tech === 'bi' && step.side === 'A1' && <NextExerciseCard step={step} />}
-          {step.k === 'swap' && <SwapWeights step={step} />}
+                  {timed && (
+                    <View style={xs.timerBlock}>
+                      <TimerRing
+                        left={ex.timerLeft}
+                        total={ex.timerTotal || step.sec}
+                        color={dropTransition ? '#E8112D' : color}
+                        running={ex.timerRunning}
+                        size={step.k === 'swap' || step.k === 'amrap' ? 176 : 226}
+                        label={dropTransition ? 'TROCA DE CARGA' : undefined}
+                        labelStyle={dropTransition ? xs.dropTimerLabel : undefined}
+                      />
+                      {dropTransition && (
+                        <Text style={xs.dropTransitionHint}>Troque a carga e prepare-se. Sem descanso longo.</Text>
+                      )}
+                    </View>
+                  )}
 
-          {timed && (
-            <TimerRing
-              left={ex.timerLeft}
-              total={ex.timerTotal || step.sec}
-              color={color}
-              running={ex.timerRunning}
-              size={step.k === 'swap' || step.k === 'switch' || step.k === 'amrap' ? 176 : 226}
-            />
-          )}
+                  {step.k === 'work' && <WorkControls step={step} />}
+                  {step.k === 'amrap' && <AmrapCounter />}
+                </>
+              )}
 
-          <Coach text={guideFor(step)} color={color} />
+              <Pressable onPress={ex.skipExercise} style={xs.skip}>
+                <Ionicons name="play-skip-forward" size={13} color="#8E8E93" />
+                <Text style={xs.skipLabel}>pular exercício</Text>
+              </Pressable>
 
-          {step.k === 'work' && <WorkControls />}
-          {step.k === 'amrap' && <AmrapCounter />}
-          {step.k === 'prep' && <CueBox step={step} />}
-
-          {step.k !== 'pause' && (
-            <Pressable onPress={ex.skipExercise} style={xs.skip}>
-              <Ionicons name="play-skip-forward" size={13} color={C.dim} />
-              <Text style={[T.small, { fontSize: 11.5 }]}>pular exercício</Text>
-            </Pressable>
-          )}
-
-          <StepMap />
+              <StepMap />
             </>
           )}
         </Animated.View>
       </ScrollView>
 
       {/* FOOTER */}
-      <View style={{ padding: 14, paddingBottom: insets.bottom + 14, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: 'rgba(8,9,26,0.92)' }}>
-        <Row gap={10} style={{ maxWidth: 520, width: '100%', alignSelf: 'center', flexWrap: 'wrap' }}>
-          {(step.k === 'rest' || step.k === 'pause') && (
+      <View style={[xs.footer, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={xs.footerInner}>
+          {isoMode && timed && timerStarted ? (
             <>
-              <Btn label={step.k === 'pause' ? '+10s' : '−15s'} size="sm" onPress={() => ex.addTime(step.k === 'pause' ? 10 : -15)} />
-              {step.k === 'rest' && <Btn label="+30s" size="sm" onPress={() => ex.addTime(30)} />}
-              <Btn label={ex.timerRunning ? 'Pausar' : 'Retomar'} icon={ex.timerRunning ? 'pause' : 'play'} size="sm" onPress={ex.toggleTimer} />
+              <Pressable
+                onPress={onCta}
+                accessibilityRole="button"
+                accessibilityLabel={ctaText}
+                style={({ pressed }) => [xs.cta, pressed && xs.ctaPressed, isoDone && xs.ctaGreen]}
+              >
+                <Ionicons name={isoDone ? 'checkmark' : 'play'} size={18} color="#FFFFFF" />
+                <Text style={xs.ctaLabel}>{ctaText}</Text>
+              </Pressable>
+              <Row gap={10} style={[xs.secondaryRow, xs.isoSecondaryRow]}>
+                <Btn
+                  label={ex.timerRunning ? 'Pausar Timer' : 'Retomar Timer'}
+                  icon={ex.timerRunning ? 'pause' : 'play'}
+                  size="sm"
+                  onPress={ex.toggleTimer}
+                />
+              </Row>
+            </>
+          ) : (
+            <>
+              {timed && timerStarted && layout === 'executing' && (
+                <Row gap={10} style={xs.secondaryRow}>
+                  <Btn label={ex.timerRunning ? 'Pausar' : 'Retomar'} icon={ex.timerRunning ? 'pause' : 'play'} size="sm" onPress={ex.toggleTimer} />
+                </Row>
+              )}
+
+              <Pressable
+                onPress={onCta}
+                accessibilityRole="button"
+                accessibilityLabel={ctaText}
+                style={({ pressed }) => [xs.cta, pressed && xs.ctaPressed, rpPause && xs.ctaGreen]}
+              >
+                <Ionicons name="play" size={18} color="#FFFFFF" />
+                <Text style={xs.ctaLabel}>{ctaText}</Text>
+              </Pressable>
             </>
           )}
-          {timed && timerStarted && step.k !== 'rest' && step.k !== 'pause' && (
-            <Btn label={ex.timerRunning ? 'Pausar' : 'Retomar'} icon={ex.timerRunning ? 'pause' : 'play'} size="sm" onPress={ex.toggleTimer} />
-          )}
-
-          {ex.awaiting ? (
-            <Btn label="Iniciar próxima etapa" icon="play" variant="orange" size="lg" full style={{ flex: 1 }} onPress={ex.advance} />
-          ) : timed && !timerStarted ? (
-            <Btn label={`${ctaLabel(step)} · ${step.sec}s`} icon="play" variant="orange" size="lg" full style={{ flex: 1 }} onPress={ex.startTimed} />
-          ) : (
-            <Btn
-              label={ctaLabel(step)}
-              icon={step.k === 'work' ? 'checkmark' : step.k === 'rest' || step.k === 'pause' ? 'play-skip-forward' : 'play'}
-              variant={isGreenCta(step) ? 'green' : 'orange'}
-              size="lg" full style={{ flex: 1 }}
-              onPress={() => {
-                if (step.k === 'work') ex.completeSet();
-                else if (step.k === 'prep') ex.advance();
-                else ex.skipTimer();
-              }}
-            />
-          )}
-        </Row>
+        </View>
       </View>
 
       <MenuSheet />
@@ -206,200 +251,577 @@ export default function Execution() {
 
 /* ---------- peças ---------- */
 
-function TechStrip({ step, color }: { step: Step; color: string }) {
-  if (!['prep', 'work', 'hold', 'amrap'].includes(step.k)) {
-    return (
-      <View style={{ width: '100%', alignItems: 'center' }}>
-        <Text style={[T.kicker, { color, fontSize: 11 }]}>{stepLabel(step)}</Text>
-      </View>
-    );
-  }
-  const t = step.tech as keyof typeof TECHS;
-  const meta = TECHS[t];
-  const solid = t === 'drop';
-  const info =
-    t === 'drop' ? `QUEDA ${step.drop ?? 1}/${step.entry.drops}` :
-    t === 'bi' ? `${step.side ?? 'A1'} · R${step.set}/${step.sets}` :
-    t === 'rp' ? (step.main ? 'PRINCIPAL' : step.pause ? `MINI ${step.pause}` : 'PREP') :
-    t === 'amrap' ? `${step.sec || step.entry.dur}s` :
-    `SÉRIE ${step.set || 1}/${step.sets || step.entry.sets}`;
-  const title =
-    t === 'drop' ? 'DROP SET!' :
-    t === 'bi' ? 'BLOCO COMBINADO' :
-    t === 'rp' ? 'REST-PAUSE' :
-    t === 'iso' ? 'ISOMETRIA' :
-    t === 'amrap' ? 'EXECUÇÃO POR TEMPO' : 'EXECUÇÃO POR TEMPO';
-  const icon: any = t === 'bi' ? 'link' : t === 'drop' ? 'arrow-down' : t === 'rp' ? 'pause' : t === 'iso' ? 'time-outline' : 'pulse';
+const TECH_BADGE: Record<string, string> = {
+  bi: '🔗 Combinado',
+  drop: '🔥 Drop-set',
+  rp: '⏸ Rest-Pause',
+  iso: '⏱️ Isometria',
+  amrap: '⚡ AMRAP',
+};
 
+function rpMainReps(step: Step): string {
+  const it = step.entry;
+  return it.repsMin === it.repsMax ? `${it.repsMin}` : `${it.repsMin}-${it.repsMax}`;
+}
+
+function rpMiniReps(step: Step): string {
+  const it = step.entry;
+  return it.miniMin === it.miniMax ? `${it.miniMin}` : `${it.miniMin}-${it.miniMax}`;
+}
+
+function rpTotalReps(step: Step): string {
+  return [rpMainReps(step), ...Array.from({ length: step.entry.pauses }, () => rpMiniReps(step))].join(' + ') + ' reps';
+}
+
+/** Nome do exercicio sem repetir o parceiro na parte A2 (bug "Agachamento + Agachamento"). */
+function exerciseTitle(step: Step): string {
+  const current = step.k === 'switch' ? step.exB! : step.ex;
+  if (step.entry.tech !== 'bi' || step.side === 'A2' || step.k === 'switch') return current.name;
+
+  const partner = step.exB ?? exById(step.entry.partnerId);
+  if (!partner || partner.id === current.id) return current.name;
+
+  const sameName = partner.name.trim().toLocaleLowerCase('pt-BR') === current.name.trim().toLocaleLowerCase('pt-BR');
+  return sameName ? current.name : `${current.name} + ${partner.name}`;
+}
+
+function VideoCard({ step, playing, onPlayingChange, onPhase }: {
+  step: Step;
+  playing: boolean;
+  onPlayingChange: (v: boolean) => void;
+  onPhase: (p: PhaseKey | null) => void;
+}) {
   return (
-    <View style={[xs.strip, solid ? { borderWidth: 0, overflow: 'hidden' } : { borderColor: alpha(color, 0.45), backgroundColor: alpha(color, 0.08) }]}>
-      {solid && <LinearGradient colors={[C.orange, C.hot]} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} />}
-      <Ionicons name={icon} size={19} color={solid ? '#fff' : color} />
-      <Text style={[xs.stripTitle, { color: solid ? '#fff' : color }]} numberOfLines={1}>{title}</Text>
-      <Spacer />
-      <Text style={[T.label, { color: solid ? 'rgba(255,255,255,0.9)' : color, fontSize: 9.5 }]}>{info}</Text>
+    <View style={xs.videoCard}>
+      <DemoPlayer
+        exId={step.k === 'switch' ? (step.exB?.id ?? step.ex.id) : step.k === 'pause' ? (step.next?.ex.id ?? step.ex.id) : step.ex.id}
+        item={step.k === 'pause' ? step.next?.entry ?? step.entry : step.entry}
+        compact={step.k === 'pause' || step.k === 'swap'}
+        playing={playing}
+        onPlayingChange={onPlayingChange}
+        hideControls
+        onPhase={onPhase}
+      />
+      <Pressable
+        onPress={() => onPlayingChange(!playing)}
+        accessibilityRole="button"
+        accessibilityLabel={playing ? 'Pausar vídeo' : 'Reproduzir vídeo'}
+        style={xs.videoPlay}
+      >
+        <View style={xs.videoPlayCircle}>
+          <Ionicons name={playing ? 'pause' : 'play'} size={48} color="#FFFFFF" />
+        </View>
+      </Pressable>
     </View>
   );
 }
 
 function InfoCard({ step }: { step: Step }) {
-  const ex = step.k === 'switch' ? step.exB! : step.ex;
-  const load = step.k === 'switch' ? step.entry.loadB : step.load;
-  const reps =
-    step.k === 'prep'
+  const load = step.k === 'switch' ? step.entry.loadB : step.k === 'swap' ? step.to ?? step.load : step.load;
+  const dropWork = step.k === 'work' && step.tech === 'drop';
+  const rpWork = step.tech === 'rp';
+  const reps = rpWork
+    ? rpTotalReps(step)
+    : step.k === 'prep'
       ? step.tech === 'iso' ? `${step.entry.hold}s segurando`
         : step.tech === 'amrap' ? `${step.entry.dur}s máx. reps`
         : `${repsLabel(step.entry)} reps`
       : step.k === 'hold' ? `${step.sec}s segurando`
       : step.k === 'amrap' ? `${step.sec}s no relógio`
-      : step.k === 'switch' ? `${step.entry.repsB} reps`
-      : `${step.reps[0]}${step.reps[1] !== step.reps[0] ? '–' + step.reps[1] : ''} reps`;
-  const pct = step.sets > 1 ? ((step.set - 1) / step.sets) * 100 : 0;
+      : `${step.reps[0]}${step.reps[1] !== step.reps[0] ? '–' + step.reps[1] : ''} reps${dropWork ? ' até a falha' : ''}`;
+  const badge = TECH_BADGE[step.tech];
 
   return (
-    <View style={xs.info}>
-      <Text style={T.h1}>
-        {ex.name}
-        {step.k === 'prep' && step.tech === 'bi' && (
-          <Text style={{ color: C.magenta }}>{` + ${exById(step.entry.partnerId).name}`}</Text>
-        )}
-      </Text>
-      <Row gap={14} style={{ marginTop: 8, flexWrap: 'wrap' }}>
-        <Text style={{ fontFamily: F.dispX, fontSize: 24, color: C.green }}>{fmtKg(load)}kg</Text>
-        <Text style={{ fontFamily: F.bodyS, fontSize: 16, color: C.tx }}>{reps}</Text>
-      </Row>
-      {step.sets > 1 && (
-        <View style={{ height: 6, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.09)', marginTop: 12, overflow: 'hidden' }}>
-          <View style={{ width: `${pct}%`, height: '100%', backgroundColor: C.orange, borderRadius: 99 }} />
-        </View>
-      )}
+    <View style={xs.infoCard}>
+      {!!badge && <Text style={[xs.techBadge, rpWork && xs.badgeRp]}>{badge}</Text>}
+      <Text style={xs.exName}>{exerciseTitle(step)}</Text>
+      <View style={xs.metrics}>
+        <Text style={xs.load}>{fmtKg(load)}kg</Text>
+        <Text style={xs.reps}>{reps}</Text>
+      </View>
+      {rpWork && <Text style={xs.fixedLoad}>CARGA FIXA · NÃO TROCAR</Text>}
+      {step.sets > 1 && <Text style={xs.setMeta}>{`SÉRIE ${step.set || 1}/${step.sets}`}</Text>}
     </View>
   );
 }
 
-function DropCard({ step }: { step: Step }) {
-  const next = Math.round(step.load * (1 - step.entry.dropPct / 100) * 2) / 2;
-  const last = (step.drop ?? 1) >= (step.drops ?? 1);
+/** Cargas de cada queda, alinhadas ao compileWorkout (round2 a cada degrau). */
+function dropLoads(step: Step): number[] {
+  const total = step.drops ?? step.entry.drops ?? 1;
+  const pct = step.entry.dropPct || 0;
+  return Array.from({ length: total }, (_, i) => Math.round(step.entry.load * Math.pow(1 - pct / 100, i) * 2) / 2);
+}
+
+function dropReps(step: Step): string {
+  return step.entry.repsMin === step.entry.repsMax
+    ? `${step.entry.repsMin}`
+    : `${step.entry.repsMin}-${step.entry.repsMax}`;
+}
+
+/** DROP-SET: escada de quedas em cards, sem parágrafos. */
+function DropLadder({ step }: { step: Step }) {
+  const loads = dropLoads(step);
+  const total = loads.length;
+  const active = step.k === 'swap' ? (step.drop ?? 0) + 1 : (step.drop ?? 1);
+  const reps = dropReps(step);
+  const last = active >= total;
+
   return (
-    <>
-      <Row gap={14} style={xs.drop}>
-        <View style={xs.dropArr}><Ionicons name="arrow-down" size={20} color={C.orange} /></View>
-        <View style={{ flex: 1 }}>
-          <Text style={T.small}>{last ? 'Última queda — até a falha' : 'Ao falhar, reduzir para'}</Text>
-          <Text style={{ fontFamily: F.dispX, fontSize: 22, color: C.tx }}>{last ? 'MÁXIMO' : `${fmtKg(next)}kg`}</Text>
-        </View>
-      </Row>
-      <Row gap={9} style={{ justifyContent: 'center' }}>
-        {Array.from({ length: step.drops ?? 1 }).map((_, i) => {
-          const n = i + 1, cur = step.drop ?? 1;
+    <View style={xs.dropLadder}>
+      <Text style={xs.dropLadderLabel}>SEQUÊNCIA DE QUEDAS</Text>
+      <View style={xs.dropList}>
+        {loads.map((load, i) => {
+          const n = i + 1;
+          const isActive = n === active;
+          const isDone = n < active;
+          const isLast = n === total;
           return (
-            <View key={i} style={{
-              width: 15, height: 15, borderRadius: 8,
-              backgroundColor: n < cur ? C.orange : 'transparent',
-              borderWidth: n === cur ? 2 : 1,
-              borderColor: n <= cur ? C.orange : C.line2,
-            }} />
+            <View key={n} style={[xs.dropRow, isActive && xs.dropRowActive, isDone && xs.dropRowDone]}>
+              <View style={[xs.dropNumber, isActive && xs.dropNumberActive, isDone && xs.dropNumberDone]}>
+                {isDone ? (
+                  <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                ) : (
+                  <Text style={[xs.dropNumberText, isActive && xs.dropNumberTextActive]}>{n}</Text>
+                )}
+              </View>
+              <Text style={[xs.dropRowText, isActive && xs.dropRowTextActive]} numberOfLines={1}>
+                {`DROP ${n}: ${fmtKg(load)}kg • ${isLast ? 'Falha' : `${reps} reps`}`}
+              </Text>
+              {isActive && <Text style={xs.dropStatus}>EM PROGRESSO</Text>}
+            </View>
           );
         })}
-      </Row>
-    </>
-  );
-}
-
-function NextExerciseCard({ step }: { step: Step }) {
-  if (!step.exB) return null;
-  return (
-    <Row gap={13} style={xs.next}>
-      <View style={{ width: 104, aspectRatio: 16 / 9, borderRadius: R.sm, overflow: 'hidden', borderWidth: 1, borderColor: C.line2 }}>
-        <DemoPlayer exId={step.exB.id} item={step.entry} hideControls playing={false} />
       </View>
-      <View style={{ flex: 1 }}>
-        <Text style={[T.label, { color: C.magenta, fontSize: 9 }]}>A SEGUIR · SEM DESCANSO</Text>
-        <Text style={[T.h3, { marginTop: 3 }]} numberOfLines={2}>{step.exB.name}</Text>
-        <Text style={[T.mono, { color: C.mut, marginTop: 4 }]}>
-          {step.entry.repsB} reps{step.entry.loadB ? ` · ${fmtKg(step.entry.loadB)}kg` : ''}
+      <View style={xs.dropAlert}>
+        <Ionicons name="flash" size={16} color="#FBBF24" />
+        <Text style={xs.dropAlertText}>
+          {last
+            ? 'Última queda: vá até a falha técnica.'
+            : `Reduza a carga em ${step.entry.dropPct}% imediatamente. Sem descanso.`}
         </Text>
       </View>
-    </Row>
+    </View>
   );
 }
 
-function SwapWeights({ step }: { step: Step }) {
+/* ------------------------------------------------------------------ */
+/* ISOMETRIA: tempo sob tensao + postura, sem reps/carga/rpe na contagem */
+/* ------------------------------------------------------------------ */
+
+function isoTimerColor(left: number, done: boolean): string {
+  if (done) return '#22C55E';
+  if (left <= 3) return '#FFFFFF';
+  if (left < 10) return '#F59E0B';
+  return '#E8112D';
+}
+
+function IsoRpe({ value, onChange }: { value: number | null; onChange: (v: number) => void }) {
   return (
-    <Row gap={16} style={{ justifyContent: 'center' }}>
-      <Text style={{ fontFamily: F.dispX, fontSize: 36, color: C.dim, textDecorationLine: 'line-through' }}>
-        {fmtKg(step.from ?? 0)}<Text style={{ fontSize: 15 }}> kg</Text>
+    <View style={xs.isoRpe}>
+      <Text style={xs.rpeLabel}>REGISTRE O ESFORÇO · RPE</Text>
+      <View style={xs.rpeRow}>
+        {[6, 7, 8, 9, 10].map((v) => (
+          <Pressable
+            key={v}
+            onPress={() => onChange(v)}
+            accessibilityRole="button"
+            accessibilityLabel={`RPE ${v}`}
+            style={[xs.rpeBtn, value === v && xs.rpeBtnActive]}
+          >
+            <Text style={[xs.rpeBtnText, value === v && xs.rpeBtnTextActive]}>{v}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function IsoScreen({ step, playing, onPlayingChange, onPhase }: {
+  step: Step;
+  playing: boolean;
+  onPlayingChange: (v: boolean) => void;
+  onPhase: (p: PhaseKey | null) => void;
+}) {
+  const timerLeft = useExec((s) => s.timerLeft);
+  const timerTotal = useExec((s) => s.timerTotal);
+  const timerRunning = useExec((s) => s.timerRunning);
+  const rpe = useExec((s) => s.rpe);
+  const setRpe = useExec((s) => s.setRpe);
+
+  const target = step.entry.hold || step.sec;
+  const started = timerTotal > 0;
+  const done = started && timerLeft <= 0;
+  const left = started ? timerLeft : target;
+  const finalSeconds = started && !done && left <= 3;
+  const color = isoTimerColor(left, done);
+
+  return (
+    <View style={xs.isoScreen}>
+      <VideoCard
+        step={step}
+        playing={playing}
+        onPlayingChange={onPlayingChange}
+        onPhase={onPhase}
+      />
+
+      <View style={xs.isoHeader}>
+        <Text style={[xs.techBadge, xs.badgeIso]}>{TECH_BADGE[step.tech]}</Text>
+        <Text style={xs.exName}>{exerciseTitle(step)}</Text>
+        <Row gap={12} style={xs.isoMetricsRow}>
+          <Text style={xs.isoLoad}>{step.load > 0 ? `${fmtKg(step.load)}kg` : 'Peso Corporal'}</Text>
+          <Text style={xs.isoTarget}>{`${target}s`}</Text>
+        </Row>
+        <Text style={xs.isoTargetSub}>Segure a posição</Text>
+        {step.sets > 1 && <Text style={xs.setMeta}>{`SÉRIE ${step.set || 1}/${step.sets}`}</Text>}
+      </View>
+
+      <View style={[xs.isoRingWrap, finalSeconds && xs.isoRingFinal]}>
+        <TimerRing
+          left={left}
+          total={started ? timerTotal : target}
+          color={color}
+          strokeWidth={8}
+          size={220}
+          running={timerRunning}
+          label={done ? 'CONCLUÍDO' : started ? 'TEMPO SOB TENSÃO' : 'PRONTO PARA SEGURAR'}
+          labelStyle={xs.isoTimerLabel}
+          format="sec"
+        />
+      </View>
+
+      <View style={xs.isoPosture}>
+        <Row gap={10} style={xs.tipRow}>
+          <Ionicons name="warning-outline" size={18} color="#F59E0B" style={xs.tipIcon} />
+          <View style={xs.isoPostureBody}>
+            <Text style={xs.isoPostureTitle}>POSTURA</Text>
+            <Text style={xs.isoPostureText}>Coluna neutra. Abdômen contraído. Não prenda a respiração.</Text>
+          </View>
+        </Row>
+      </View>
+
+      {done && <IsoRpe value={rpe} onChange={setRpe} />}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* REST-PAUSE: serie principal -> micro-pausa -> reps extras           */
+/* ------------------------------------------------------------------ */
+
+function rpPhaseIndex(step: Step): number {
+  if (step.k === 'pause') return (step.pause ?? 1) * 2 - 1;
+  if (step.k === 'work' && step.pause) return step.pause * 2;
+  return 0;
+}
+
+function rpRoundsDone(step: Step): number {
+  if (step.k === 'pause') return (step.pause ?? 1) - 1;
+  if (step.k === 'work' && step.pause) return step.pause;
+  return 0;
+}
+
+function RpPhaseHeader({ step }: { step: Step }) {
+  const done = rpRoundsDone(step);
+  const total = Math.max(1, step.entry.pauses);
+  const isPause = step.k === 'pause';
+  const isExtra = step.k === 'work' && !!step.pause;
+  const title = isPause
+    ? `MICRO-PAUSA: ${step.sec}s`
+    : isExtra
+      ? `FASE ${(step.pause ?? 1) + 1}: +${rpMiniReps(step)} reps extras`
+      : 'FASE 1: Até a falha';
+
+  return (
+    <View style={xs.rpPhase}>
+      <Text style={[
+        xs.rpPhaseTitle,
+        isPause ? xs.rpPhasePause : isExtra ? xs.rpPhaseExtra : xs.rpPhaseMain,
+      ]}>{title}</Text>
+      <Text style={xs.rpRoundMeta}>{`ROUNDS DE PAUSA · ${done}/${total}`}</Text>
+      <View style={xs.rpProgressTrack}>
+        {Array.from({ length: total }, (_, i) => (
+          <View key={i} style={[xs.rpProgressSeg, i < done && xs.rpProgressSegDone]} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function RpRoundList({ step }: { step: Step }) {
+  const current = rpPhaseIndex(step);
+  const load = fmtKg(step.entry.load);
+  const phases: Array<{
+    idx: number; title: string; detail: string;
+    icon: 'checkmark' | 'pause' | 'add'; tone: 'main' | 'pause' | 'extra';
+  }> = [{
+    idx: 0,
+    title: 'ROUND 1 · PRINCIPAL',
+    detail: `${rpMainReps(step)} reps · ${load}kg`,
+    icon: 'checkmark',
+    tone: 'main',
+  }];
+
+  for (let p = 1; p <= step.entry.pauses; p++) {
+    phases.push({
+      idx: 2 * p - 1,
+      title: `MICRO-PAUSA ${p}`,
+      detail: `${step.entry.pauseSec}s descanso`,
+      icon: 'pause',
+      tone: 'pause',
+    });
+    phases.push({
+      idx: 2 * p,
+      title: `ROUND ${p + 1} · EXTRA`,
+      detail: `+${rpMiniReps(step)} reps · ${load}kg`,
+      icon: 'add',
+      tone: 'extra',
+    });
+  }
+
+  return (
+    <View style={xs.rpList}>
+      {phases.map((item) => {
+        const state = item.idx < current ? 'done' : item.idx === current ? 'active' : 'pending';
+        const activeStyle = item.tone === 'pause'
+          ? xs.rpRoundActivePause
+          : item.tone === 'extra' ? xs.rpRoundActiveExtra : xs.rpRoundActive;
+        const iconColor = state === 'done'
+          ? '#22C55E'
+          : state === 'active'
+            ? item.tone === 'pause' ? '#F59E0B' : item.tone === 'extra' ? '#22C55E' : '#FFFFFF'
+            : '#6B7280';
+
+        return (
+          <View key={item.idx} style={[
+            xs.rpRoundRow,
+            state === 'active' && activeStyle,
+            state === 'done' && xs.rpRoundDone,
+          ]}>
+            <View style={[xs.rpRoundIcon, state === 'active' && activeStyle, state === 'done' && xs.rpRoundIconDone]}>
+              <Ionicons
+                name={state === 'done' ? 'checkmark' : item.icon}
+                size={13}
+                color={iconColor}
+              />
+            </View>
+            <Text style={[xs.rpRoundTitle, state === 'pending' && xs.rpRoundPending]}>{item.title}</Text>
+            <Text style={[xs.rpRoundDetail, state === 'pending' && xs.rpRoundPending]}>{item.detail}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function RpSafetyAlert() {
+  return (
+    <View style={xs.rpSafety}>
+      <Ionicons name="warning-outline" size={16} color="#F59E0B" />
+      <Text style={xs.rpSafetyText}>Não troque a carga. Use o mesmo peso da série principal.</Text>
+    </View>
+  );
+}
+
+function RestPauseGuide({ step }: { step: Step }) {
+  return (
+    <View style={xs.rpGuide}>
+      <RpPhaseHeader step={step} />
+      <RpRoundList step={step} />
+      <RpSafetyAlert />
+    </View>
+  );
+}
+
+/** MICRO-PAUSA: timer de troca curta, sem controles de descanso comum. */
+function RestPauseScreen({ step }: { step: Step }) {
+  const timerLeft = useExec((s) => s.timerLeft);
+  const timerTotal = useExec((s) => s.timerTotal);
+  const timerRunning = useExec((s) => s.timerRunning);
+
+  return (
+    <View style={xs.rpPauseScreen}>
+      <RpPhaseHeader step={step} />
+      <TimerRing
+        left={timerLeft}
+        total={timerTotal || step.sec}
+        color="#E8112D"
+        strokeWidth={8}
+        size={240}
+        running={timerRunning}
+        label="MICRO-PAUSA"
+        labelStyle={xs.rpTimerLabel}
+        format="sec"
+      />
+      <Text style={xs.rpPauseHint}>
+        {`Respire. Mantenha a pegada. Prepare-se para +${rpMiniReps(step)} reps.`}
       </Text>
-      <Ionicons name="arrow-forward" size={26} color={C.orange} />
-      <Text style={{ fontFamily: F.dispX, fontSize: 40, color: C.orange }}>
-        {fmtKg(step.to ?? 0)}<Text style={{ fontSize: 16, color: C.dim }}> kg</Text>
-      </Text>
-    </Row>
+      <RpRoundList step={step} />
+      <RpSafetyAlert />
+    </View>
   );
 }
 
-function Coach({ text, color }: { text: string; color: string }) {
-  return (
-    <Row gap={12} style={[xs.coach, { borderColor: alpha(color, 0.32), backgroundColor: alpha(color, 0.07) }]}>
-      <Ionicons name="flash" size={17} color={color} style={{ marginTop: 2 }} />
-      <Text style={[T.body, { flex: 1, fontSize: 13.5 }]}>{text}</Text>
-    </Row>
-  );
-}
+/** TRANSIÇÃO COMBINADA: apenas preview do exercício B, sem timer gigante. */
+function CombinedTransition({ step }: { step: Step }) {
+  const next = step.exB;
+  if (!next) return null;
 
-function CueBox({ step }: { step: Step }) {
   return (
-    <View style={xs.info}>
-      <Row gap={7} style={{ marginBottom: 6 }}>
-        <Ionicons name="locate-outline" size={13} color={C.dim} />
-        <Text style={T.label}>execução</Text>
-      </Row>
-      <Text style={T.small}>{step.ex.cue}</Text>
-      {step.tech === 'bi' && (
-        <>
-          <View style={{ height: 1, backgroundColor: C.line, marginVertical: 9 }} />
-          <Text style={T.small}>
-            <Text style={{ color: C.magenta, fontFamily: F.bodyS }}>A2 · {exById(step.entry.partnerId).name}: </Text>
-            {exById(step.entry.partnerId).cue}
+    <View style={xs.transition}>
+      <Text style={xs.transitionEyebrow}>A SEGUIR • SEM DESCANSO</Text>
+      <View style={xs.transitionCard}>
+        <View style={xs.transitionThumb}>
+          <DemoPlayer exId={next.id} item={step.entry} hideControls hideBadge playing={false} />
+        </View>
+        <View style={xs.transitionBody}>
+          <Text style={xs.transitionName} numberOfLines={2}>{next.name}</Text>
+          <Text style={xs.transitionMeta}>
+            {step.entry.repsB} reps{step.entry.loadB ? ` · ${fmtKg(step.entry.loadB)}kg` : ''}
           </Text>
+        </View>
+      </View>
+      <Text style={xs.transitionHint}>{guideFor(step)}</Text>
+    </View>
+  );
+}
+
+/** DESCANSO: timer central + controles rápidos, sem video/instruções. */
+function RestScreen({ step, color }: { step: Step; color: string }) {
+  const timerLeft = useExec((s) => s.timerLeft);
+  const timerTotal = useExec((s) => s.timerTotal);
+  const timerRunning = useExec((s) => s.timerRunning);
+  const addTime = useExec((s) => s.addTime);
+  const toggleTimer = useExec((s) => s.toggleTimer);
+
+  const done = timerTotal > 0 && timerLeft <= 0;
+  const label = done ? 'DESCANSO CONCLUÍDO' : timerRunning ? 'DESCANSO' : 'PAUSADO';
+
+  return (
+    <View style={xs.restScreen}>
+      <Text style={xs.restEyebrow}>RECUPERE O RITMO</Text>
+      <TimerRing
+        left={timerLeft}
+        total={timerTotal || step.sec}
+        color={color}
+        strokeWidth={8}
+        running={timerRunning}
+        size={312}
+        label={label}
+        premium
+      />
+      <View style={xs.restPills}>
+        <Pressable onPress={() => addTime(-15)} accessibilityRole="button" accessibilityLabel="Reduzir 15 segundos" style={xs.restPill}>
+          <Text style={xs.restPillText}>−15s</Text>
+        </Pressable>
+        <Pressable onPress={() => addTime(30)} accessibilityRole="button" accessibilityLabel="Adicionar 30 segundos" style={xs.restPill}>
+          <Text style={xs.restPillText}>+30s</Text>
+        </Pressable>
+        <Pressable
+          onPress={toggleTimer}
+          accessibilityRole="button"
+          accessibilityLabel={timerRunning ? 'Pausar descanso' : 'Retomar descanso'}
+          style={xs.restPill}
+        >
+          <Ionicons name={timerRunning ? 'pause' : 'play'} size={15} color="#FFFFFF" />
+          <Text style={xs.restPillText}>{timerRunning ? 'Pausar' : 'Retomar'}</Text>
+        </Pressable>
+      </View>
+      <Text style={xs.restBottomLabel}>{step.between ? 'PRÓXIMO EXERCÍCIO' : 'PRÓXIMA SÉRIE'}</Text>
+    </View>
+  );
+}
+
+/** Instrução técnica em um unico card limpo: dica + execução com separador sutil. */
+function InstructionCard({ step }: { step: Step }) {
+  const ex = step.k === 'switch' ? step.exB! : step.ex;
+  const partner = step.tech === 'bi' ? exById(step.entry.partnerId) : null;
+
+  return (
+    <View style={xs.instruction}>
+      <Row gap={10} style={xs.tipRow}>
+        <Ionicons name="flash" size={18} color="#FBBF24" style={xs.tipIcon} />
+        <Text style={xs.tipText}>{guideFor(step)}</Text>
+      </Row>
+      <View style={xs.divider} />
+      <Text style={xs.sectionLabel}>EXECUÇÃO</Text>
+      <Text style={xs.bodyText}>{ex.cue}</Text>
+      {!!partner && (
+        <>
+          <Text style={xs.sectionLabelPartner}>{`A2 · ${partner.name}`}</Text>
+          <Text style={xs.bodyText}>{partner.cue}</Text>
         </>
       )}
     </View>
   );
 }
 
-function WorkControls() {
+function WorkControls({ step }: { step: Step }) {
   const reps = useExec((s) => s.reps);
   const load = useExec((s) => s.load);
   const rpe = useExec((s) => s.rpe);
-  const step = useExec((s) => s.step);
+  const setStepValue = useExec((s) => s.step);
   const setRpe = useExec((s) => s.setRpe);
 
+  const loads = step.tech === 'drop' ? dropLoads(step) : [];
+  const currentDrop = step.drop ?? 1;
+  const nextDropLoad = step.tech === 'drop' ? loads[currentDrop] : undefined;
+
+  const changeReps = (delta: number) => {
+    const next = Math.max(0, Math.min(99, reps + delta));
+    setStepValue('reps', next - reps);
+  };
+  const changeLoad = (delta: number) => {
+    const next = Math.max(0, Math.min(600, Math.round((load + delta) * 2) / 2));
+    setStepValue('load', next - load);
+  };
+
   return (
-    <>
-      <Row gap={12} style={{ width: '100%', flexWrap: 'wrap' }}>
-        <View style={xs.ctl}>
-          <Text style={T.label}>Reps feitas</Text>
-          <Stepper value={reps} onChange={(v) => step('reps', v - reps)} min={0} max={99} />
+    <View style={xs.controls}>
+      <Text style={xs.controlsLabel}>REGISTRO DA SÉRIE</Text>
+      <View style={xs.inputRow}>
+        <View style={xs.inputCard}>
+          <Text style={xs.inputLabel}>REPS FEITAS</Text>
+          <View style={xs.inputValueRow}>
+            <Pressable onPress={() => changeReps(-1)} accessibilityRole="button" accessibilityLabel="Menos uma repetição" style={xs.stepBtn}>
+              <Text style={xs.stepBtnText}>−</Text>
+            </Pressable>
+            <Text style={xs.inputValue}>{reps}</Text>
+            <Pressable onPress={() => changeReps(1)} accessibilityRole="button" accessibilityLabel="Mais uma repetição" style={xs.stepBtn}>
+              <Text style={xs.stepBtnText}>+</Text>
+            </Pressable>
+          </View>
         </View>
-        <View style={xs.ctl}>
-          <Text style={T.label}>Carga usada</Text>
-          <Stepper value={load} onChange={(v) => step('load', v - load)} step={2.5} min={0} max={600} suffix="kg" decimals={load % 1 ? 1 : 0} />
+
+        <View style={xs.inputCard}>
+          <Text style={xs.inputLabel}>CARGA USADA</Text>
+          <View style={xs.inputValueRow}>
+            <Pressable onPress={() => changeLoad(-2.5)} accessibilityRole="button" accessibilityLabel="Reduzir carga" style={xs.stepBtn}>
+              <Text style={xs.stepBtnText}>−</Text>
+            </Pressable>
+            <Text style={xs.inputValue}>{fmtKg(load)}</Text>
+            <Pressable onPress={() => changeLoad(2.5)} accessibilityRole="button" accessibilityLabel="Aumentar carga" style={xs.stepBtn}>
+              <Text style={xs.stepBtnText}>+</Text>
+            </Pressable>
+          </View>
+          {!!nextDropLoad && <Text style={xs.inputHint}>{`PRÓXIMA QUEDA: ${fmtKg(nextDropLoad)}kg`}</Text>}
         </View>
-      </Row>
-      <Row gap={7} style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
-        <Text style={[T.label, { marginRight: 3 }]}>Esforço (RPE)</Text>
+      </View>
+
+      <Text style={xs.rpeLabel}>ESFORÇO PERCEBIDO · RPE</Text>
+      <View style={xs.rpeRow}>
         {[6, 7, 8, 9, 10].map((v) => (
           <Pressable
             key={v}
             onPress={() => setRpe(v)}
-            style={[xs.rpe, rpe === v && { backgroundColor: C.orange, borderColor: C.orange }]}
+            accessibilityRole="button"
+            accessibilityLabel={`RPE ${v}`}
+            style={[xs.rpeBtn, rpe === v && xs.rpeBtnActive]}
           >
-            <Text style={{ fontFamily: F.monoB, fontSize: 14, color: rpe === v ? C.bg : C.mut }}>{v}</Text>
+            <Text style={[xs.rpeBtnText, rpe === v && xs.rpeBtnTextActive]}>{v}</Text>
           </Pressable>
         ))}
-      </Row>
-    </>
+      </View>
+    </View>
   );
 }
 
@@ -480,104 +902,555 @@ function MenuSheet() {
   );
 }
 
+/* ---------- Resumo: agrupamento visual das séries (sem tocar no banco) ---------- */
+
+interface SummaryGroup {
+  ei: number;
+  exId: string;
+  name: string;
+  group: string;
+  tech: Technique;
+  logs: SetLog[];
+}
+
+const SUMMARY_BADGE: Partial<Record<Technique, { label: string; color: string }>> = {
+  bi: { label: 'Combinado', color: '#D946EF' },
+  drop: { label: 'Drop-set', color: '#E8112D' },
+  rp: { label: 'Rest-pause', color: '#06B6D4' },
+  iso: { label: 'Isometria', color: '#8B5CF6' },
+  amrap: { label: 'AMRAP', color: '#F59E0B' },
+};
+
+function muscleIcon(group?: string): keyof typeof Ionicons.glyphMap {
+  const text = (group ?? '').toLocaleLowerCase('pt-BR');
+  if (/(peito|tr[íi]ceps|supino)/.test(text)) return 'barbell-outline';
+  if (/(pernas|inferiores|quadr[íi]ceps|posterior|gl[úu]teo)/.test(text)) return 'walk-outline';
+  if (/(costas|dorsal|b[íi]ceps|remada)/.test(text)) return 'body-outline';
+  if (/(ombros|deltoide)/.test(text)) return 'fitness-outline';
+  if (/(abd[ôo]men|core)/.test(text)) return 'accessibility-outline';
+  return 'barbell-outline';
+}
+
+/** "12" quando igual; "10–12" quando houve variacao. */
+function summaryRange(values: number[], kg = false): string {
+  const nums = values.filter((v) => Number.isFinite(v) && v > 0);
+  if (!nums.length) return '0';
+  const min = Math.min(...nums);
+  const max = Math.max(...nums);
+  const fmt = (v: number) => (kg ? fmtKg(v) : String(Math.round(v)));
+  return min === max ? fmt(min) : `${fmt(min)}–${fmt(max)}`;
+}
+
+function loadSuffix(logs: SetLog[]): string {
+  const loads = logs.map((l) => l.load).filter((v) => v > 0);
+  return loads.length ? ` @ ${summaryRange(loads, true)}kg` : '';
+}
+
+/** Normal / combinado: uma linha consolidada em vez de uma linha por serie. */
+function standardLines(logs: SetLog[]): string[] {
+  return [`${logs.length} x ${summaryRange(logs.map((l) => l.reps))} reps${loadSuffix(logs)}`];
+}
+
+function timedLines(logs: SetLog[], tech: Technique): string[] {
+  const secs = summaryRange(logs.map((l) => l.secs ?? 0));
+  if (tech === 'iso') return [`${logs.length} x ${secs}s segurado${loadSuffix(logs)}`];
+  return [`${logs.length} x ${summaryRange(logs.map((l) => l.reps))} reps em ${secs}s${loadSuffix(logs)}`];
+}
+
+/** Drop-set: agrupa quedas consecutivas em series e deduplica series identicas. */
+function dropLines(logs: SetLog[]): string[] {
+  const series: SetLog[][] = [];
+  let current: SetLog[] = [];
+  logs.forEach((l) => {
+    const drop = Number(/Drop\s+(\d+)/i.exec(l.label)?.[1] ?? 0);
+    if (drop <= 1 && current.length) { series.push(current); current = []; }
+    current.push(l);
+  });
+  if (current.length) series.push(current);
+
+  const seen = new Map<string, { first: number; count: number }>();
+  series.forEach((set, idx) => {
+    const body = `${summaryRange(set.map((l) => l.reps))} reps @ ${set.map((l) => `${fmtKg(l.load)}kg`).join(' → ')}`;
+    const found = seen.get(body);
+    if (found) found.count += 1;
+    else seen.set(body, { first: idx + 1, count: 1 });
+  });
+
+  return Array.from(seen.entries()).map(([body, { first, count }]) =>
+    count > 1 ? `${count} séries: ${body}` : `Série ${first}: ${body}`);
+}
+
+/** Rest-pause: principal em destaque e mini-pausas resumidas; blocos iguais viram um so. */
+function restPauseLines(logs: SetLog[]): string[] {
+  type Block = { main?: SetLog; minis: SetLog[] };
+  const blocks: Block[] = [];
+  logs.forEach((l) => {
+    const isMain = /Principal/i.test(l.label);
+    if (isMain || !blocks.length) blocks.push(isMain ? { main: l, minis: [] } : { minis: [] });
+    if (!isMain) blocks[blocks.length - 1].minis.push(l);
+  });
+
+  const seen = new Map<string, number>();
+  blocks.forEach((block) => {
+    const main = block.main
+      ? `Principal: ${block.main.reps} reps${loadSuffix([block.main])}`
+      : '';
+    const mini = block.minis.length
+      ? `+ ${block.minis.length} mini-pausas de ${summaryRange(block.minis.map((l) => l.reps))} reps${loadSuffix(block.minis)}`
+        + ` · ${summaryRange(block.minis.map((l) => Number(/Pausa\s+(\d+)/i.exec(l.label)?.[1] ?? 0)))}s cada`
+      : '';
+    const key = `${main}||${mini}`;
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+  });
+
+  return Array.from(seen.entries()).flatMap(([key, count]) => {
+    const [main, mini] = key.split('||');
+    const lines: string[] = [];
+    if (main) lines.push(count > 1 ? `${count}× ${main}` : main);
+    if (mini) lines.push(count > 1 ? `${count}× ${mini}` : mini);
+    return lines;
+  });
+}
+
+function summaryLines(group: SummaryGroup): string[] {
+  if (group.tech === 'drop') return dropLines(group.logs);
+  if (group.tech === 'rp') return restPauseLines(group.logs);
+  if (group.tech === 'iso' || group.tech === 'amrap') return timedLines(group.logs, group.tech);
+  return standardLines(group.logs);
+}
+
+function SummaryExerciseCard({ group }: { group: SummaryGroup }) {
+  const badge = SUMMARY_BADGE[group.tech];
+  const lines = summaryLines(group);
+  return (
+    <View style={xs.logCard}>
+      <View style={xs.logHead}>
+        <View style={[xs.muscleIcon, badge && { backgroundColor: alpha(badge.color, 0.14) }]}>
+          <Ionicons name={muscleIcon(group.group)} size={16} color={badge?.color ?? C.mut} />
+        </View>
+        <Text style={xs.logName} numberOfLines={1}>{group.name}</Text>
+        {!!badge && (
+          <View style={[xs.techPill, {
+            backgroundColor: alpha(badge.color, 0.16),
+            borderColor: alpha(badge.color, 0.36),
+          }]}>
+            <Text style={[xs.techPillLabel, { color: badge.color }]}>{badge.label}</Text>
+          </View>
+        )}
+      </View>
+      <View style={xs.logBody}>
+        {lines.map((line, i) => (
+          <Text key={i} style={[xs.logLine, i > 0 && xs.logLineSub]}>{line}</Text>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 function Complete() {
   const insets = useSafeAreaInsets();
   const ex = useExec();
   const stats = execStats(ex);
-  const groups = React.useMemo(() => {
-    const g: { ei: number; exId: string; name: string; tech: any; logs: typeof ex.logs }[] = [];
+  const groups = React.useMemo<SummaryGroup[]>(() => {
+    const g: SummaryGroup[] = [];
     ex.logs.forEach((l) => {
       const found = g.find((x) => x.ei === l.ei && x.exId === l.exId);
       if (found) found.logs.push(l);
-      else g.push({ ei: l.ei, exId: l.exId, name: l.exName, tech: l.tech, logs: [l] });
+      else g.push({
+        ei: l.ei, exId: l.exId, name: l.exName, group: exById(l.exId).group,
+        tech: l.tech, logs: [l],
+      });
     });
     return g;
   }, [ex.logs]);
 
+  const minutes = Math.max(1, Math.round(stats.duration / 60));
+  const finishLabel = ex.preview ? 'Encerrar prévia' : ex.partial ? 'Salvar sessão parcial' : 'Salvar e Concluir';
+
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, zIndex: 100 }]}>
-      <LinearGradient colors={[alpha(C.green, 0.16), 'transparent']} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 300 }} />
-      <View style={{ paddingTop: insets.top + 10, paddingHorizontal: 14, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
+    <View style={xs.root}>
+      <LinearGradient colors={[alpha('#064E3B', 0.62), C.bg]} style={xs.summaryGlow} />
+      <View style={[xs.summaryHeader, { paddingTop: insets.top + 10 }]}>
         <Row gap={10}>
           <IconBtn name="close" onPress={ex.discard} />
-          <View style={{ flex: 1 }}>
-            <Text style={[T.label, { flex: 1 }]} numberOfLines={1}>{ex.workout?.title}</Text>
-            <View style={{ height: 4, borderRadius: 99, backgroundColor: C.green, marginTop: 7 }} />
+          <View style={xs.summaryHeadCenter}>
+            <Text style={T.label} numberOfLines={1}>{ex.workout?.title}</Text>
+            <View style={xs.summaryHeadTrack}>
+              <View style={xs.summaryHeadFill} />
+            </View>
           </View>
-          <Text style={[T.label, { color: C.green }]}>{ex.partial ? 'PARCIAL' : 'CONCLUÍDO'}</Text>
+          <Text style={xs.summaryHeadStatus}>{ex.partial ? 'PARCIAL' : 'CONCLUÍDO'}</Text>
         </Row>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: S.lg, alignItems: 'center', gap: 14, paddingBottom: 30 }}>
-        <Animated.View entering={ZoomIn.duration(450)} style={{ width: 86, height: 86, borderRadius: 43, backgroundColor: alpha(C.green, 0.12), borderWidth: 2, borderColor: C.green, alignItems: 'center', justifyContent: 'center', marginTop: 10 }}>
-          <Ionicons name="checkmark" size={40} color={C.green} />
+      <ScrollView contentContainerStyle={xs.summaryScroll}>
+        <Animated.View entering={ZoomIn.duration(450)} style={[xs.successCircle, glow(C.green, 24)]}>
+          <Ionicons name="checkmark" size={44} color={C.green} />
         </Animated.View>
-        <Text style={T.hero}>{ex.partial ? 'Treino encerrado' : 'Treino concluído!'} 💪</Text>
-        <Text style={[T.small, { textAlign: 'center', maxWidth: 380 }]}>
-          {ex.partial ? 'As séries executadas foram registradas.' : 'Cada técnica, cada queda, cada pausa — tudo no ritmo certo.'}
+        <Text style={xs.successTitle}>{ex.partial ? 'Treino encerrado' : 'Treino concluído!'} 💪</Text>
+        <Text style={xs.successSubtitle}>
+          {ex.partial
+            ? 'As séries executadas foram registradas.'
+            : 'Cada técnica, cada queda, cada pausa — tudo no ritmo certo.'}
         </Text>
 
-        <Row gap={9} style={{ width: '100%', maxWidth: 520, flexWrap: 'wrap' }}>
-          {[[mmss(stats.duration), 'tempo'], [fmtVol(stats.volume), 'volume kg'], [String(stats.sets), 'séries'], [stats.rpeAvg ?? '—', 'rpe médio']].map(([v, l]) => (
-            <View key={l as string} style={xs.tg}>
-              <Text style={{ fontFamily: F.disp, fontSize: 19, color: C.tx }}>{v}</Text>
-              <Text style={[T.label, { marginTop: 2 }]}>{l}</Text>
+        <View style={xs.metricRow}>
+          {[
+            [`${minutes}m`, 'tempo'],
+            [`${fmtVol(stats.volume)}kg`, 'volume'],
+            [String(stats.sets), 'séries'],
+          ].map(([value, label]) => (
+            <View key={label} style={xs.metricCard}>
+              <Text style={xs.metricValue} numberOfLines={1}>{value}</Text>
+              <Text style={xs.metricLabel}>{label}</Text>
             </View>
           ))}
-        </Row>
+        </View>
+        {stats.rpeAvg != null && (
+          <View style={xs.rpeBadge}>
+            <Text style={xs.summaryRpeLabel}>RPE Médio: {String(stats.rpeAvg).replace('.', ',')}</Text>
+          </View>
+        )}
 
-        <View style={{ width: '100%', maxWidth: 520, gap: 10 }}>
-          {groups.map((g, i) => (
-            <View key={`${g.ei}-${g.exId}-${i}`} style={xs.logTable}>
-              <Row gap={9} style={xs.logHead}>
-                <TechSig tech={g.tech} w={30} />
-                <Text style={[T.h3, { flex: 1, fontSize: 13 }]} numberOfLines={1}>{g.name}</Text>
-                <Text style={[T.label, { color: TECHS[g.tech as keyof typeof TECHS]?.color }]}>{TECHS[g.tech as keyof typeof TECHS]?.short}</Text>
-              </Row>
-              {g.logs.map((l, j) => (
-                <Row key={j} gap={10} style={xs.logRow}>
-                  <Text style={[T.mono, { color: TECHS[l.tech]?.color ?? C.orange, minWidth: 92, fontSize: 11.5 }]}>{l.label}</Text>
-                  <Text style={[T.mono, { color: C.tx }]}>
-                    {l.tech === 'iso' ? `${l.secs}s segurado` : `${l.reps} reps`}
-                  </Text>
-                  {!!l.load && <Text style={[T.mono, { color: C.mut }]}>· {fmtKg(l.load)} kg</Text>}
-                  {l.tech === 'amrap' && !!l.secs && <Text style={[T.mono, { color: C.mut }]}>· em {l.secs}s</Text>}
-                  {!!l.rpe && <Text style={[T.mono, { color: C.mut }]}>· RPE {l.rpe}</Text>}
-                </Row>
-              ))}
-            </View>
+        <View style={xs.summarySection}>
+          <Text style={xs.summarySectionTitle}>LOG TÉCNICO</Text>
+          {groups.map((g) => (
+            <SummaryExerciseCard key={`${g.ei}-${g.exId}`} group={g} />
           ))}
-          {!groups.length && <Text style={T.small}>Nenhuma série registrada.</Text>}
+          {!groups.length && <Text style={xs.emptyLog}>Nenhuma série registrada.</Text>}
         </View>
       </ScrollView>
 
-      <View style={{ padding: 14, paddingBottom: insets.bottom + 14, borderTopWidth: 1, borderTopColor: C.line }}>
-        <Btn
-          label={ex.preview ? 'Encerrar prévia' : ex.partial ? 'Salvar sessão parcial' : 'Salvar e concluir'}
-          icon="checkmark" variant="green" size="lg" full onPress={ex.save}
-          style={{ maxWidth: 520, alignSelf: 'center', width: '100%' }}
-        />
+      <View style={[xs.summaryFooter, { paddingBottom: insets.bottom + 14 }]}>
+        <Pressable
+          onPress={() => { haptic.tap(); ex.save(); }}
+          accessibilityRole="button"
+          style={({ pressed }) => [xs.finishButton, pressed && xs.finishPressed]}
+        >
+          <Ionicons name="checkmark" size={20} color="#FFFFFF" />
+          <Text style={xs.finishLabel}>{finishLabel}</Text>
+        </Pressable>
       </View>
     </View>
   );
 }
 
 const xs = StyleSheet.create({
-  strip: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 14, borderRadius: R.md, borderWidth: 1 },
-  stripTitle: { fontFamily: F.dispX, fontSize: 17, letterSpacing: 0.3, textTransform: 'uppercase' },
-  info: { width: '100%', backgroundColor: C.s1, borderWidth: 1, borderColor: C.line, borderRadius: R.lg, padding: 16 },
-  drop: { width: '100%', backgroundColor: C.s2, borderWidth: 1, borderColor: alpha(C.orange, 0.35), borderRadius: R.lg, padding: 14 },
-  dropArr: { width: 44, height: 44, borderRadius: 22, backgroundColor: alpha(C.orange, 0.15), borderWidth: 1, borderColor: alpha(C.orange, 0.4), alignItems: 'center', justifyContent: 'center' },
-  next: { width: '100%', backgroundColor: C.s2, borderWidth: 1, borderColor: alpha(C.magenta, 0.35), borderRadius: R.lg, padding: 12 },
-  coach: { width: '100%', borderWidth: 1, borderRadius: R.md, padding: 14, alignItems: 'flex-start' },
-  ctl: { flex: 1, minWidth: 158, backgroundColor: C.s1, borderWidth: 1, borderColor: C.line2, borderRadius: R.lg, padding: 13, gap: 9, alignItems: 'center' },
-  rpe: { width: 42, height: 38, borderRadius: R.sm, borderWidth: 1, borderColor: C.line2, backgroundColor: C.s1, alignItems: 'center', justifyContent: 'center' },
+  root: { ...StyleSheet.absoluteFillObject, backgroundColor: '#0A0B0E', zIndex: 100 },
+
+  /* Header minimalista: X · progresso fino · som/pausa */
+  header: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 10,
+    backgroundColor: '#0A0B0E', borderBottomWidth: 1, borderBottomColor: '#2A2B30',
+  },
+  iconBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  headerCenter: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center' },
+  headerMeta: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 12, marginBottom: 6 },
+  progressTrack: { width: '100%', height: 4, borderRadius: 99, backgroundColor: '#2A2B30', overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 99, backgroundColor: '#E8112D' },
+  scroll: { flex: 1, backgroundColor: '#0A0B0E' },
+  scrollContent: { flexGrow: 1, paddingTop: 16, paddingHorizontal: 20, paddingBottom: 112 },
+  stepWrap: { width: '100%', maxWidth: 520, alignSelf: 'center', gap: 16 },
+  stepWrapCenter: { flex: 1, justifyContent: 'center' },
+
+  /* Video: o controle fica sobre o player, sem barra separada. */
+  videoCard: { width: '100%', borderRadius: 20, overflow: 'hidden', backgroundColor: '#141519' },
+  videoPlay: {
+    position: 'absolute', top: '50%', left: '50%', marginTop: -32, marginLeft: -32,
+    width: 64, height: 64, alignItems: 'center', justifyContent: 'center',
+  },
+  videoPlayCircle: {
+    width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(0,0,0,0.6)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+
+  /* Informacoes principais */
+  infoCard: {
+    width: '100%', backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 16, padding: 16, marginTop: 8,
+  },
+  techBadge: { color: '#E8112D', fontFamily: F.bodyB, fontSize: 12, fontWeight: '700', marginBottom: 6 },
+  exName: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 24, lineHeight: 32, fontWeight: '700' },
+  metrics: { marginTop: 8, flexWrap: 'wrap', alignItems: 'baseline' },
+  load: { fontFamily: F.dispX, fontSize: 32, fontWeight: '800', color: '#22C55E' },
+  reps: { fontFamily: F.bodyS, fontSize: 18, color: '#D1D5DB' },
+  setMeta: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, marginTop: 8 },
+
+  /* Instrucao: dica + execucao no mesmo card, separados por linha sutil. */
+  instruction: {
+    width: '100%', backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 16, padding: 16,
+  },
+  tipRow: { alignItems: 'flex-start' },
+  tipIcon: { marginTop: 2 },
+  tipText: { flex: 1, color: '#D1D5DB', fontFamily: F.body, fontSize: 14, lineHeight: 20 },
+  divider: { height: 1, backgroundColor: '#2A2B30', marginVertical: 12 },
+  sectionLabel: {
+    color: '#8E8E93', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 1,
+    textTransform: 'uppercase', marginBottom: 6,
+  },
+  sectionLabelPartner: {
+    color: '#E8112D', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 1,
+    textTransform: 'uppercase', marginTop: 12, marginBottom: 6,
+  },
+  bodyText: { color: '#D1D5DB', fontFamily: F.body, fontSize: 14, lineHeight: 20 },
+
+  /* Registro: dois cards compactos + RPE */
+  controls: { width: '100%', gap: 12 },
+  controlsLabel: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' },
+  inputRow: { width: '100%', flexDirection: 'row', gap: 12 },
+  inputCard: {
+    flex: 1, minWidth: 0, backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 16, padding: 14, gap: 8,
+  },
+  inputLabel: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' },
+  inputValueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  inputValue: { flex: 1, textAlign: 'center', color: '#FFFFFF', fontFamily: F.dispX, fontSize: 28, fontWeight: '700' },
+  inputHint: { color: '#22C55E', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 0.8, textAlign: 'center' },
+  stepBtn: {
+    width: 34, height: 34, borderRadius: 17, backgroundColor: '#1C1D22', borderWidth: 1, borderColor: '#2A2B30',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  stepBtnText: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 20, lineHeight: 22 },
+  rpeLabel: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' },
+  rpeRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  rpeBtn: {
+    width: 46, height: 44, borderRadius: 12, backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  rpeBtnActive: { backgroundColor: '#E8112D', borderColor: '#E8112D' },
+  rpeBtnText: { color: '#D1D5DB', fontFamily: F.bodyB, fontSize: 15 },
+  rpeBtnTextActive: { color: '#FFFFFF' },
+
+  /* Transição combinada: preview compacto, sem timer gigante. */
+  transition: { width: '100%', alignItems: 'center', gap: 16, paddingVertical: 24 },
+  transitionEyebrow: {
+    color: '#E8112D', fontFamily: F.bodyB, fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase',
+  },
+  transitionCard: {
+    width: '100%', flexDirection: 'row', alignItems: 'center', gap: 14,
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30', borderRadius: 16, padding: 14,
+  },
+  transitionThumb: {
+    width: 116, height: 72, borderRadius: 10, overflow: 'hidden',
+    backgroundColor: '#0A0B0E', borderWidth: 1, borderColor: '#2A2B30',
+  },
+  transitionBody: { flex: 1, minWidth: 0 },
+  transitionName: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 19, lineHeight: 24 },
+  transitionMeta: { color: '#D1D5DB', fontFamily: F.body, fontSize: 14, marginTop: 6 },
+  transitionHint: { color: '#8E8E93', fontFamily: F.body, fontSize: 13, lineHeight: 19, textAlign: 'center' },
+
+  /* Descanso premium: tudo centralizado, sem elementos de execução. */
+  restScreen: { width: '100%', alignItems: 'center', justifyContent: 'center', gap: 26, paddingVertical: 24 },
+  restEyebrow: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 11, letterSpacing: 2, textTransform: 'uppercase' },
+  restPills: { flexDirection: 'row', gap: 10, flexWrap: 'wrap', justifyContent: 'center' },
+  restPill: {
+    minWidth: 96, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 99,
+    backgroundColor: '#1C1D22', borderWidth: 1, borderColor: '#2A2B30',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+  },
+  restPillText: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 14 },
+  restBottomLabel: { color: '#6B7280', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase' },
+
+  /* CTA sticky */
+  footer: {
+    backgroundColor: '#0A0B0E', borderTopWidth: 1, borderTopColor: '#2A2B30',
+    paddingHorizontal: 20, paddingTop: 12,
+  },
+  footerInner: { width: '100%', maxWidth: 520, alignSelf: 'center' },
+  secondaryRow: { marginBottom: 10 },
+  cta: {
+    height: 56, borderRadius: 16, backgroundColor: '#E8112D',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    shadowColor: '#E8112D', shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8,
+  },
+  ctaPressed: { opacity: 0.82 },
+  ctaGreen: {
+    backgroundColor: '#22C55E', shadowColor: '#22C55E',
+  },
+  ctaLabel: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 18, fontWeight: '700' },
+
+  /* Drop-set: escada de quedas em cards + alerta compacto. */
+  dropLadder: { width: '100%', marginTop: 16, gap: 8 },
+  dropLadderLabel: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' },
+  dropList: { width: '100%', gap: 8 },
+  dropRow: {
+    minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8,
+  },
+  dropRowActive: { backgroundColor: '#1C1D22', borderColor: '#E8112D' },
+  dropRowDone: { opacity: 0.62 },
+  dropNumber: {
+    width: 26, height: 26, borderRadius: 13, backgroundColor: '#2A2B30',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  dropNumberActive: { backgroundColor: '#E8112D' },
+  dropNumberDone: { backgroundColor: '#22C55E' },
+  dropNumberText: { color: '#D1D5DB', fontFamily: F.bodyB, fontSize: 12 },
+  dropNumberTextActive: { color: '#FFFFFF' },
+  dropRowText: { flex: 1, minWidth: 0, color: '#D1D5DB', fontFamily: F.bodyB, fontSize: 14 },
+  dropRowTextActive: { color: '#FFFFFF', fontWeight: '700' },
+  dropStatus: { color: '#E8112D', fontFamily: F.bodyB, fontSize: 9, letterSpacing: 0.6, textTransform: 'uppercase' },
+  dropAlert: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 8,
+    backgroundColor: 'rgba(234,179,8,0.1)', borderRadius: 12, padding: 12,
+  },
+  dropAlertText: { flex: 1, color: '#D1D5DB', fontFamily: F.body, fontSize: 14, lineHeight: 20 },
+
+  /* Transição de drop-set: o cronômetro é de troca de carga, não de descanso. */
+  timerBlock: { width: '100%', alignItems: 'center' },
+  dropTimerLabel: {
+    color: '#E8112D', fontFamily: F.bodyB, fontSize: 12, fontWeight: '700',
+    letterSpacing: 1, textTransform: 'uppercase',
+  },
+  dropTransitionHint: {
+    color: '#D1D5DB', fontFamily: F.body, fontSize: 14, lineHeight: 20,
+    textAlign: 'center', marginTop: 8,
+  },
+
+  /* Rest-pause: fase atual + rounds + alerta de carga fixa. */
+  badgeRp: { color: '#8B5CF6' },
+  fixedLoad: { color: '#22C55E', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 1, marginTop: 8 },
+  rpGuide: { width: '100%', gap: 12, marginTop: 16 },
+  rpPhase: { width: '100%', gap: 8 },
+  rpPhaseTitle: { fontFamily: F.dispX, fontSize: 22, lineHeight: 28, fontWeight: '700' },
+  rpPhaseMain: { color: '#FFFFFF' },
+  rpPhasePause: { color: '#F59E0B' },
+  rpPhaseExtra: { color: '#22C55E' },
+  rpRoundMeta: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' },
+  rpProgressTrack: { width: '100%', flexDirection: 'row', gap: 6 },
+  rpProgressSeg: { flex: 1, height: 4, borderRadius: 2, backgroundColor: '#2A2B30' },
+  rpProgressSegDone: { backgroundColor: '#22C55E' },
+  rpList: { width: '100%', gap: 8 },
+  rpRoundRow: {
+    minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8,
+  },
+  rpRoundActive: { borderColor: '#E8112D' },
+  rpRoundActivePause: { borderColor: '#F59E0B' },
+  rpRoundActiveExtra: { borderColor: '#22C55E' },
+  rpRoundDone: { opacity: 0.62 },
+  rpRoundIcon: {
+    width: 22, height: 22, borderRadius: 11, backgroundColor: '#2A2B30',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  rpRoundIconDone: { backgroundColor: 'rgba(34,197,94,0.18)' },
+  rpRoundTitle: { flex: 1, minWidth: 0, color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 12 },
+  rpRoundDetail: { color: '#D1D5DB', fontFamily: F.body, fontSize: 11 },
+  rpRoundPending: { color: '#8E8E93' },
+  rpSafety: {
+    width: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 8,
+    backgroundColor: 'rgba(245,158,11,0.1)', borderRadius: 12, padding: 12,
+  },
+  rpSafetyText: { flex: 1, color: '#D1D5DB', fontFamily: F.body, fontSize: 13, lineHeight: 19 },
+  rpPauseScreen: { width: '100%', alignItems: 'center', gap: 20, paddingVertical: 8 },
+  rpTimerLabel: { color: '#E8112D', fontFamily: F.bodyB, fontSize: 12, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' },
+  rpPauseHint: { color: '#D1D5DB', fontFamily: F.body, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+
+  /* Isometria: cronômetro de precisão, postura acima de tudo. */
+  isoScreen: { width: '100%', alignItems: 'center', gap: 20, paddingVertical: 8 },
+  isoHeader: { width: '100%', alignItems: 'center', gap: 4 },
+  badgeIso: { color: '#06B6D4' },
+  isoMetricsRow: { alignItems: 'baseline', justifyContent: 'center', marginTop: 8 },
+  isoLoad: { color: '#22C55E', fontFamily: F.dispX, fontSize: 32, fontWeight: '800' },
+  isoTarget: { color: '#E8112D', fontFamily: F.dispX, fontSize: 48, lineHeight: 52, fontWeight: '800' },
+  isoTargetSub: { color: '#D1D5DB', fontFamily: F.body, fontSize: 14 },
+  isoRingWrap: { alignItems: 'center', justifyContent: 'center' },
+  isoRingFinal: { shadowColor: '#FFFFFF', shadowOpacity: 0.35, shadowRadius: 20, elevation: 12 },
+  isoTimerLabel: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase' },
+  isoPosture: {
+    width: '100%', backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 16, padding: 16,
+  },
+  isoPostureBody: { flex: 1, minWidth: 0 },
+  isoPostureTitle: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 6 },
+  isoPostureText: { color: '#FFFFFF', fontFamily: F.body, fontSize: 14, lineHeight: 20 },
+  isoRpe: { width: '100%', alignItems: 'center', gap: 10, marginTop: 4 },
+  isoSecondaryRow: { marginBottom: 0, marginTop: 10, justifyContent: 'center' },
+
   bigBtn: { width: 74, height: 64, borderRadius: R.lg, borderWidth: 1, borderColor: C.line2, backgroundColor: C.s1, alignItems: 'center', justifyContent: 'center' },
-  skip: { position: 'absolute', top: -4, right: 0, flexDirection: 'row', alignItems: 'center', gap: 5, padding: 6 },
+  skip: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 5, padding: 6 },
+  skipLabel: { color: '#8E8E93', fontFamily: F.body, fontSize: 11.5 },
   scrim: { flex: 1, backgroundColor: C.scrim, justifyContent: 'flex-end' },
   sheet: { backgroundColor: C.s1, borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl, borderWidth: 1, borderColor: C.line2, padding: 20 },
-  tg: { flexGrow: 1, minWidth: 100, backgroundColor: C.s1, borderWidth: 1, borderColor: C.line, borderRadius: R.md, padding: 11, alignItems: 'center' },
-  logTable: { backgroundColor: C.s1, borderWidth: 1, borderColor: C.line, borderRadius: R.md, overflow: 'hidden' },
-  logHead: { backgroundColor: C.s2, paddingVertical: 11, paddingHorizontal: 14 },
-  logRow: { paddingVertical: 9, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: C.line, flexWrap: 'wrap' },
+  /* Resumo de treino: trofeu digital, metricas em destaque e log compacto. */
+  summaryGlow: { position: 'absolute', top: 0, left: 0, right: 0, height: 320 },
+  summaryHeader: {
+    paddingHorizontal: 14, paddingBottom: 10,
+    borderBottomWidth: 1, borderBottomColor: '#2A2B30',
+  },
+  summaryHeadCenter: { flex: 1, minWidth: 0 },
+  summaryHeadTrack: { height: 4, borderRadius: 99, backgroundColor: '#2A2B30', marginTop: 7 },
+  summaryHeadFill: { height: 4, borderRadius: 99, backgroundColor: '#22C55E' },
+  summaryHeadStatus: { color: '#22C55E', fontFamily: F.bodyB, fontSize: 11, letterSpacing: 0.6 },
+  summaryScroll: {
+    paddingHorizontal: 20, paddingTop: 18, paddingBottom: 28,
+    alignItems: 'center', gap: 16,
+  },
+  successCircle: {
+    width: 92, height: 92, borderRadius: 46, marginTop: 6,
+    backgroundColor: 'rgba(34,197,94,0.12)', borderWidth: 2, borderColor: '#22C55E',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  successTitle: {
+    color: '#FFFFFF', fontFamily: F.dispX, fontSize: 28, lineHeight: 34,
+    fontWeight: '800', textAlign: 'center',
+  },
+  successSubtitle: {
+    color: '#D1D5DB', fontFamily: F.body, fontSize: 14, lineHeight: 21,
+    textAlign: 'center', maxWidth: 380,
+  },
+  metricRow: { width: '100%', maxWidth: 520, flexDirection: 'row', gap: 9 },
+  metricCard: {
+    flex: 1, minWidth: 0, backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 12, padding: 12, alignItems: 'center',
+  },
+  metricValue: {
+    color: '#FFFFFF', fontFamily: F.dispX, fontSize: 22, fontWeight: '700', textAlign: 'center',
+  },
+  metricLabel: {
+    color: '#8E8E93', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 0.9,
+    textTransform: 'uppercase', marginTop: 5, textAlign: 'center',
+  },
+  rpeBadge: {
+    alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 7,
+    borderRadius: 999, backgroundColor: 'rgba(232,17,45,0.2)',
+  },
+  summaryRpeLabel: { color: '#E8112D', fontFamily: F.bodyB, fontSize: 12, textAlign: 'center' },
+  summarySection: { width: '100%', maxWidth: 520, gap: 10 },
+  summarySectionTitle: {
+    color: '#8E8E93', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 1.2,
+    textTransform: 'uppercase', marginBottom: 2,
+  },
+  logCard: {
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 16, padding: 16,
+  },
+  logHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  muscleIcon: {
+    width: 30, height: 30, borderRadius: 9, backgroundColor: '#2A2B30',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  logName: { flex: 1, color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 16, fontWeight: '700' },
+  techPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, borderWidth: 1 },
+  techPillLabel: { fontFamily: F.bodyB, fontSize: 11 },
+  logBody: { marginTop: 10, gap: 6 },
+  logLine: { color: '#D1D5DB', fontFamily: F.body, fontSize: 14, lineHeight: 20 },
+  logLineSub: { color: '#8E8E93', fontSize: 13, paddingLeft: 12 },
+  emptyLog: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, textAlign: 'center' },
+  summaryFooter: {
+    paddingHorizontal: 14, paddingTop: 12,
+    borderTopWidth: 1, borderTopColor: '#2A2B30',
+  },
+  finishButton: {
+    height: 56, width: '100%', maxWidth: 520, alignSelf: 'center',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+    borderRadius: 16, backgroundColor: '#22C55E',
+    shadowColor: '#22C55E', shadowOpacity: 0.3, shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 }, elevation: 8,
+  },
+  finishPressed: { opacity: 0.85 },
+  finishLabel: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 16, fontWeight: '700' },
 });

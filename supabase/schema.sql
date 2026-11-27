@@ -11,6 +11,7 @@ create table if not exists profiles (
   name text not null default 'Personal',
   email text,
   cref text,
+  avatar_url text,
   settings jsonb not null default '{"sound":true,"haptics":true,"autoflow":true,"keepAwake":true}',
   created_at timestamptz default now()
 );
@@ -401,6 +402,24 @@ alter table progress_photos enable row level security;
 
 drop policy if exists "perfil proprio" on profiles;
 create policy "perfil proprio" on profiles for all using (id = auth.uid()) with check (id = auth.uid());
+drop policy if exists "aluno ve perfil do personal" on profiles;
+create policy "aluno ve perfil do personal" on profiles for select to authenticated
+  using (exists (select 1 from public.students s where s.coach_id = profiles.id and s.profile_id = auth.uid()));
+drop policy if exists "personal ve perfil dos alunos" on profiles;
+create policy "personal ve perfil dos alunos" on profiles for select to authenticated
+  using (exists (select 1 from public.students s where s.profile_id = profiles.id and s.coach_id = auth.uid()));
+
+create or replace function public.get_coach_profile_for_student()
+returns table (id uuid, name text, email text, cref text, avatar_url text)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.name, p.email, p.cref, p.avatar_url
+  from public.profiles p
+  join public.students s on s.coach_id = p.id
+  where s.profile_id = auth.uid()
+  limit 1;
+$$;
+grant execute on function public.get_coach_profile_for_student() to authenticated;
+notify pgrst, 'reload schema';
 
 drop policy if exists "biblioteca publica" on exercises;
 create policy "biblioteca publica" on exercises for select using (true);
@@ -625,3 +644,154 @@ insert into exercises (id,name,muscle_group,equipment,rig,cue) values
 ('prancha','Prancha abdominal','Core','Solo','plank','Glúteos contraídos, corpo em linha, respire contínuo.'),
 ('abd-supra','Abdominal supra','Core','Solo','crunch','Enrole a coluna tirando as escápulas do chão.')
 on conflict (id) do nothing;
+
+-- ============================================================
+-- PUSH NOTIFICATIONS · Expo + Edge Function send-push
+-- ============================================================
+create extension if not exists pg_net with schema extensions;
+
+create table if not exists public.push_tokens (
+  id uuid primary key default gen_random_uuid(),
+  profile_id uuid not null references public.profiles(id) on delete cascade,
+  token text not null unique,
+  platform text not null check (platform in ('ios', 'android', 'web')),
+  created_at timestamptz not null default now()
+);
+create index if not exists push_tokens_profile_idx on public.push_tokens(profile_id);
+alter table public.push_tokens enable row level security;
+
+drop policy if exists "usuario gerencia seus tokens" on public.push_tokens;
+create policy "usuario gerencia seus tokens" on public.push_tokens
+  for all to authenticated
+  using (profile_id = auth.uid())
+  with check (profile_id = auth.uid());
+
+create or replace function public.save_push_token(p_token text, p_platform text)
+returns void
+language plpgsql
+security definer
+set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Entre na sua conta para ativar as notificações.';
+  end if;
+  if p_token is null or length(trim(p_token)) < 10 then
+    return;
+  end if;
+
+  delete from public.push_tokens where token = p_token and profile_id <> auth.uid();
+
+  insert into public.push_tokens (profile_id, token, platform)
+  values (auth.uid(), trim(p_token), p_platform)
+  on conflict (token) do update set
+    profile_id = auth.uid(),
+    platform = excluded.platform,
+    created_at = now();
+end $$;
+revoke all on function public.save_push_token(text, text) from public;
+grant execute on function public.save_push_token(text, text) to authenticated;
+
+create or replace function public.remove_push_token(p_token text)
+returns void
+language plpgsql
+security definer
+set search_path = public as $$
+begin
+  delete from public.push_tokens where token = p_token and profile_id = auth.uid();
+end $$;
+revoke all on function public.remove_push_token(text) from public;
+grant execute on function public.remove_push_token(text) to authenticated;
+
+-- Preenchido depois do deploy da Edge Function (veja supabase/functions/send-push/README.md).
+create table if not exists public.push_webhook_config (
+  id smallint primary key default 1 check (id = 1),
+  function_url text not null default '',
+  webhook_secret text not null default '',
+  updated_at timestamptz not null default now()
+);
+alter table public.push_webhook_config enable row level security;
+
+insert into public.push_webhook_config (id, function_url, webhook_secret)
+values (1, '', '')
+on conflict (id) do nothing;
+
+create or replace function public.push_after_message()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, extensions as $$
+declare
+  cfg public.push_webhook_config%rowtype;
+begin
+  select * into cfg from public.push_webhook_config where id = 1;
+  if not found or coalesce(cfg.function_url, '') = '' or coalesce(cfg.webhook_secret, '') = '' then
+    return null;
+  end if;
+
+  perform extensions.http_post(
+    url := cfg.function_url,
+    headers := jsonb_build_object(
+      'content-type', 'application/json',
+      'x-webhook-secret', cfg.webhook_secret
+    ),
+    body := jsonb_build_object(
+      'type', 'message',
+      'record', jsonb_build_object(
+        'id', new.id,
+        'student_id', new.student_id,
+        'sender_role', new.sender_role,
+        'body', new.body,
+        'attachment_name', new.attachment_name
+      )
+    ),
+    timeout_milliseconds := 5000
+  );
+  return null;
+end $$;
+
+create or replace function public.push_after_session()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, extensions as $$
+declare
+  cfg public.push_webhook_config%rowtype;
+begin
+  select * into cfg from public.push_webhook_config where id = 1;
+  if not found or coalesce(cfg.function_url, '') = '' or coalesce(cfg.webhook_secret, '') = '' then
+    return null;
+  end if;
+
+  perform extensions.http_post(
+    url := cfg.function_url,
+    headers := jsonb_build_object(
+      'content-type', 'application/json',
+      'x-webhook-secret', cfg.webhook_secret
+    ),
+    body := jsonb_build_object(
+      'type', 'session',
+      'record', jsonb_build_object(
+        'id', new.id,
+        'student_id', new.student_id,
+        'title', new.title,
+        'volume_kg', new.volume_kg,
+        'duration_s', new.duration_s,
+        'partial', new.partial
+      )
+    ),
+    timeout_milliseconds := 5000
+  );
+  return null;
+end $$;
+
+drop trigger if exists push_on_message on public.messages;
+create trigger push_on_message
+after insert on public.messages
+for each row execute function public.push_after_message();
+
+drop trigger if exists push_on_session on public.sessions;
+create trigger push_on_session
+after insert on public.sessions
+for each row execute function public.push_after_session();
+
+notify pgrst, 'reload schema';

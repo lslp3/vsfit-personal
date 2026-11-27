@@ -120,7 +120,7 @@ export function seedData(): AppData {
 
   return {
     coach: { name: 'Rafael Duarte', email: 'rafa@forja.fit', cref: 'CREF 043211-G/SP' },
-    students, workouts, sessions, progressMeasurements: [], progressPhotos: [],
+    students, programs: [], workouts, sessions, progressMeasurements: [], progressPhotos: [],
     messages: [
       { id: uid(), studentId: 'st-marina', senderRole: 'student', from: 'Marina Costa', text: 'Coach, o rest-pause de tríceps me destruiu ontem 😅 subimos a carga semana que vem?', ts: Date.now() - 3 * 36e5 },
       { id: uid(), studentId: 'st-bruno', senderRole: 'student', from: 'Bruno Tavares', text: 'Fechei o 5×5 de supino com 85kg limpo. Bora tentar 87,5?', ts: Date.now() - 26 * 36e5 },
@@ -131,7 +131,7 @@ export function seedData(): AppData {
 
 export const emptyData = (): AppData => ({
   coach: { name: 'Meu estúdio', email: '', cref: '' },
-  students: [], workouts: [], sessions: [], progressMeasurements: [], progressPhotos: [], messages: [],
+  students: [], programs: [], workouts: [], sessions: [], progressMeasurements: [], progressPhotos: [], messages: [],
   settings: { sound: true, haptics: true, autoflow: true, keepAwake: true },
 });
 

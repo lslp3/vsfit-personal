@@ -10,7 +10,7 @@ import { JetBrainsMono_500Medium, JetBrainsMono_700Bold } from '@expo-google-fon
 import { C, F, T } from './src/theme';
 import { useApp } from './src/state/appStore';
 import { initAudio } from './src/engine/audio';
-import { initNotifications } from './src/services/native';
+import { initNotifications, initPushNotifications } from './src/services/native';
 import Navigation from './src/navigation';
 import ModalHost from './src/modals/ModalHost';
 import Toasts from './src/components/Toasts';
@@ -49,7 +49,7 @@ export default function App() {
 
     const init = async () => {
       try {
-        await Promise.allSettled([initAudio(), initNotifications()]);
+        await Promise.allSettled([initAudio(), initNotifications(), initPushNotifications()]);
 
         if (hasSupabase) {
           const handleRecoveryUrl = async (url: string | null) => {
@@ -80,6 +80,7 @@ export default function App() {
               activeUserId = u.id;
               await bootstrap();
               if (isMounted) setUser(u);
+              void initPushNotifications(u.id);
             }
           } catch (authError) {
             console.warn('⚠️ Erro ao buscar sessão (normal se não estiver logado):', authError);
@@ -94,6 +95,8 @@ export default function App() {
               return;
             }
             if (activeUserId === u.id) return;
+            activeUserId = u.id;
+            void initPushNotifications(u.id);
           });
         } else {
           console.log('⚠️ Modo DEMO: Supabase não configurado no .env');
@@ -128,12 +131,6 @@ export default function App() {
             <Navigation />
             <ModalHost />
             <Toasts />
-            <View style={styles.demoBanner}>
-              <Text style={styles.demoText}>MODO DEMO (Configure o .env para Auth real)</Text>
-              <Btn label="Testar Tela de Login" size="sm" variant="danger" onPress={async () => {
-                await signOut();
-                setUser(null);
-              }} />
             </View>
           </View>
         </SafeAreaProvider>

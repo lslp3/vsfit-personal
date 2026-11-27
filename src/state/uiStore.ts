@@ -5,6 +5,7 @@ export interface Toast { id: string; msg: string; kind: ToastKind; actionLabel?:
 
 export type ModalSpec =
   | { type: 'studentForm'; id?: string }
+  | { type: 'programForm'; id?: string }
   | { type: 'invite'; id: string }
   | { type: 'studentDetail'; id: string }
   | { type: 'picker' }

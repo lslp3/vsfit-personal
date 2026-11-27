@@ -19,10 +19,13 @@ const RANGE: Record<string, [number, number, number]> = {
   miniMin: [1, 20, 1], miniMax: [1, 20, 1], repsB: [1, 50, 1], loadB: [0, 600, 2.5], hold: [10, 120, 5], dur: [20, 180, 5],
 };
 
-export function makeDraft(id?: string, studentId?: string): Workout {
+export function makeDraft(id?: string, studentId?: string, programId?: string | null): Workout {
   const existing = id ? useApp.getState().workouts.find((w) => w.id === id) : null;
   if (existing) return JSON.parse(JSON.stringify(existing));
-  return { id: generateUUID(), title: '', focus: 'Hipertrofia', studentId: studentId ?? null, dayOfWeek: null, desc: '', updatedAt: Date.now(), items: [] };
+  return {
+    id: generateUUID(), title: '', focus: 'Hipertrofia', studentId: studentId ?? null,
+    programId: programId ?? null, dayOfWeek: null, desc: '', updatedAt: Date.now(), items: [],
+  };
 }
 
 export default function Builder() {
@@ -41,14 +44,14 @@ export default function Builder() {
   const previousItemCount = React.useRef(d?.items.length ?? 0);
 
   React.useLayoutEffect(() => {
-    setDraft(makeDraft(route.params?.id, route.params?.studentId));
+    setDraft(makeDraft(route.params?.id, route.params?.studentId, route.params?.programId));
     setExpandedItemId(null);
     previousItemCount.current = 0;
     // Novo treino: atualiza a biblioteca antes de qualquer selecao, sem cache.
     if (!route.params?.id) {
       loadExerciseCatalog().then(setExerciseCatalog).catch(() => {});
     }
-  }, [route.params?.id, route.params?.studentId]);
+  }, [route.params?.id, route.params?.studentId, route.params?.programId]);
 
   React.useEffect(() => {
     if (d && d.items.length > previousItemCount.current) {
@@ -79,7 +82,11 @@ export default function Builder() {
         toast('Exercício inválido detectado', 'err');
         return;
       }
-      await upsert({ ...d, updatedAt: Date.now() });
+      await upsert({
+        ...d,
+        programId: d.programId ?? route.params?.programId ?? null,
+        updatedAt: Date.now(),
+      });
       setDirty(false);
       toast('Treino salvo.', 'ok');
       nav.goBack();

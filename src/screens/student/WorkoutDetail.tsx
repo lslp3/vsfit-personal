@@ -1,103 +1,219 @@
 import React from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import type { ImageSourcePropType } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRoute } from '@react-navigation/native';
-import { C, F, S, T } from '../../theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { F, alpha } from '../../theme';
 import { useApp } from '../../state/appStore';
 import { useExec } from '../../state/execStore';
-import { estMinutes, exById } from '../../domain/library';
+import { TECHS, estMinutes, exById, flowText } from '../../domain/library';
 import { getVideoUrl } from '../../data/videoMap';
-import { Btn, Card, Empty, IconBtn, Row, Screen } from '../../components/ui';
+import { Empty, Screen } from '../../components/ui';
+import { LinearGradient } from '../../components/LinearGradient';
 import { openModal } from '../../state/uiStore';
 
-/** Figma p25 · Detalhe do treino do Aluno. O titulo "Seu treino" vem da AppBar. */
+/** Mesmo mapeamento da Home: foco/titulo do treino -> imagem local do grupo muscular. */
+function getMuscleImage(...values: Array<string | null | undefined>): ImageSourcePropType {
+  const text = values.filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
+
+  if (/(peito|tr[íi]ceps|supino)/.test(text)) return require('../../../assets/peito.jpg');
+  if (/(pernas|inferiores|quadr[íi]ceps|posterior|gl[úu]teo|agachamento)/.test(text)) return require('../../../assets/pernas.jpg');
+  if (/(costas|dorsal|b[íi]ceps|remada|puxada)/.test(text)) return require('../../../assets/costas.jpg');
+  if (/(ombros|deltoide|eleva[çc][ãa]o)/.test(text)) return require('../../../assets/ombros.jpg');
+  if (/(abd[ôo]men|core|abdominal)/.test(text)) return require('../../../assets/abdomen.jpg');
+
+  return require('../../../assets/peito.jpg');
+}
+
+/** Fundo unico e independente: a imagem cobre o topo e desaparece em #0A0B0E atras dos cards. */
+function HeroBackdrop({ focus, title, imageHeight, backdropHeight }: {
+  focus?: string | null; title?: string | null; imageHeight: number; backdropHeight: number;
+}) {
+  const [failed, setFailed] = React.useState(false);
+  const source = getMuscleImage(focus, title);
+
+  React.useEffect(() => setFailed(false), [source]);
+
+  return (
+    <View style={[wd.backdrop, { height: backdropHeight }]} pointerEvents="none">
+      {failed ? (
+        <LinearGradient colors={['#E8112D', '#0A0B0E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      ) : (
+        <Image source={source} style={[wd.backdropImage, { height: imageHeight }]} resizeMode="cover" onError={() => setFailed(true)} />
+      )}
+      <LinearGradient
+        colors={['rgba(10,11,14,0.20)', 'rgba(10,11,14,0.78)', 'rgba(10,11,14,0.98)', '#0A0B0E']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+    </View>
+  );
+}
+
+/** Figma p25 · Detalhe do treino do Aluno: fundo imersivo, informacoes sobrepostas e cards numerados. */
 export default function WorkoutDetail() {
   const route = useRoute<any>();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const { workouts } = useApp();
   const start = useExec((s) => s.start);
-  const { width } = useWindowDimensions();
   const w = workouts.find((item) => item.id === route.params?.workoutId);
 
   if (!w) {
     return (
       <Screen>
-        <Card>
-          <Empty icon="barbell-outline" title="Treino não encontrado" body="Volte para Meus treinos e selecione um treino disponível." />
-        </Card>
+        <Empty icon="barbell-outline" title="Treino não encontrado" body="Volte para Meus treinos e selecione um treino disponível." />
       </Screen>
     );
   }
 
-  const withVideo = w.items.filter((it) => !!getVideoUrl(it.exId, it.video)).length;
+  const imageHeight = Math.max(220, width);
+  const backdropHeight = imageHeight + 108;
+  const withVideo = w.items.filter((item) => (
+    !!getVideoUrl(item.exId, item.video) && (item.tech !== 'bi' || !!getVideoUrl(item.partnerId))
+  )).length;
   const allVideo = w.items.length > 0 && withVideo === w.items.length;
 
   return (
-    <Screen padTop={S.md}>
-      <Card style={{ padding: 16 }}>
-        <Text style={[T.h2, { fontSize: 22 }]} numberOfLines={2}>{w.title}</Text>
-        <Text style={[T.small, { marginTop: 6, color: C.mut }]}>{w.focus || 'Treino'}</Text>
-        <Row gap={6} style={{ marginTop: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Text style={[T.tiny, { color: C.mut }]}>{w.items.length} exercícios</Text>
-          <Text style={[T.tiny, { color: C.dim }]}>·</Text>
-          <Text style={[T.tiny, { color: C.mut }]}>~{estMinutes(w.items)} min</Text>
-          <Text style={[T.tiny, { color: C.dim }]}>·</Text>
-          <Text style={[T.tiny, { color: allVideo ? C.green : C.mut }]}>
-            {allVideo ? 'Todos com vídeo' : `${withVideo}/${w.items.length} com vídeo`}
+    <View style={wd.root}>
+      <StatusBar barStyle="light-content" backgroundColor="#0A0B0E" translucent={false} />
+
+      <HeroBackdrop focus={w.focus} title={w.title} imageHeight={imageHeight} backdropHeight={backdropHeight} />
+
+      <ScrollView
+        style={wd.scroll}
+        contentContainerStyle={[wd.scrollContent, { paddingBottom: insets.bottom + 110 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={wd.heroInfo}>
+          <Text style={wd.title} numberOfLines={2}>{w.title}</Text>
+
+          {!!w.focus && (
+            <View style={wd.focusPill}>
+              <Text style={wd.focusLabel}>{w.focus}</Text>
+            </View>
+          )}
+
+          <Text style={wd.meta}>
+            {w.items.length} exercícios • ~{estMinutes(w.items)} min • {allVideo ? 'Todos com vídeo' : `${withVideo}/${w.items.length} com vídeo`}
           </Text>
-        </Row>
-        <Text style={[T.small, { marginTop: 14, color: C.mut }]}>Controle o movimento. Sinta cada fase.</Text>
-      </Card>
 
-      <View style={{ marginTop: S.lg, gap: 0 }}>
-        {w.items.length ? w.items.map((it, ix) => {
-          const ex = exById(it.exId);
-          return (
-            <Row key={it.eid} gap={10} style={[ss.item, { flexWrap: width < 380 ? 'wrap' : 'nowrap' }]}>
-              <Text style={ss.index}>{String(ix + 1).padStart(2, '0')}</Text>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={[T.h3, { fontSize: 14 }]} numberOfLines={2}>
-                  {ex.name}
-                  {it.tech === 'bi' ? <Text style={{ color: C.magenta }}> + {exById(it.partnerId).name}</Text> : null}
-                </Text>
-                <Text style={[T.tiny, { marginTop: 4, color: C.mut }]} numberOfLines={2}>{it.tech === 'normal' ? 'Normal' : it.tech}</Text>
-                <Text style={[T.tiny, { marginTop: 2, color: C.mut }]} numberOfLines={2}>
-                  {it.sets} x {it.repsMin === it.repsMax ? it.repsMin : `${it.repsMin}-${it.repsMax}`}
-                  {it.load > 0 ? ` · ${it.load} kg` : ''}
-                  {it.rest > 0 ? ` · ${it.rest}s` : ''}
-                </Text>
+          <Text style={wd.desc}>{w.desc || 'Controle o movimento. Sinta cada fase.'}</Text>
+        </View>
+
+        <View style={wd.list}>
+          {w.items.length ? w.items.map((item, index) => {
+            const ex = exById(item.exId);
+            const techColor = TECHS[item.tech].color;
+            const combined = item.tech === 'bi';
+            const hasVideo = !!getVideoUrl(item.exId, item.video) && (!combined || !!getVideoUrl(item.partnerId));
+            return (
+              <View key={item.eid} style={wd.card}>
+                <Text style={wd.index}>{String(index + 1).padStart(2, '0')}</Text>
+                <View style={wd.cardBody}>
+                  <Text style={wd.exName} numberOfLines={2}>
+                    {ex.name}
+                    {combined ? ` + ${exById(item.partnerId).name}` : ''}
+                  </Text>
+                  <View style={[wd.techPill, { backgroundColor: alpha(techColor, 0.14) }]}>
+                    <Text style={[wd.tech, { color: techColor }]}>{TECHS[item.tech].short}</Text>
+                  </View>
+                  <Text style={wd.prescription} numberOfLines={2}>{flowText(item)}</Text>
+                </View>
+                <View style={wd.videoSlot}>
+                  <Pressable
+                    onPress={() => openModal({ type: 'demo', exId: item.exId, workoutId: w.id, itemIndex: index })}
+                    accessibilityRole="button"
+                    accessibilityLabel={combined ? 'Ver os dois vídeos do exercício combinado' : 'Ver vídeo do exercício'}
+                    hitSlop={8}
+                    style={({ pressed }) => [wd.videoButton, pressed && wd.pressed]}
+                  >
+                    <Ionicons name="videocam-outline" size={20} color={hasVideo ? '#22C55E' : '#6B7280'} />
+                  </Pressable>
+                  {combined && <Text style={wd.videoCount}>2 vídeos</Text>}
+                </View>
               </View>
-              <IconBtn
-                name="videocam-outline"
-                size={30}
-                color={C.brand}
-                onPress={() => openModal({ type: 'demo', exId: it.exId, workoutId: w.id, itemIndex: ix })}
-              />
-            </Row>
-          );
-        }) : (
-          <Card>
-            <Empty icon="barbell-outline" title="Treino sem exercícios" body="Este treino ainda não possui exercícios publicados." />
-          </Card>
-        )}
-      </View>
+            );
+          }) : (
+            <View style={wd.emptyCard}>
+              <Text style={wd.emptyText}>Este treino ainda não possui exercícios publicados.</Text>
+            </View>
+          )}
+        </View>
+      </ScrollView>
 
-      <View style={{ marginTop: S.xl, paddingBottom: S.xl }}>
-        <Btn label="Começar treino" icon="play" full variant="orange" onPress={() => start(w, false)} />
+      <View style={[wd.footer, { paddingBottom: insets.bottom + 12 }]}>
+        <Pressable
+          onPress={() => start(w, false)}
+          accessibilityRole="button"
+          accessibilityLabel="Começar treino"
+          style={({ pressed }) => [wd.startButton, pressed && wd.pressed]}
+        >
+          <Ionicons name="play" size={18} color="#FFFFFF" />
+          <Text style={wd.startLabel}>Começar treino</Text>
+        </Pressable>
       </View>
-    </Screen>
+    </View>
   );
 }
 
-const ss = StyleSheet.create({
-  item: {
-    alignItems: 'flex-start',
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: C.line,
+const wd = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#0A0B0E' },
+  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
+  backdropImage: { position: 'absolute', top: -21, left: 0, width: '100%' },
+  scroll: { flex: 1, backgroundColor: 'transparent' },
+  scrollContent: { width: '100%', maxWidth: 1100, alignSelf: 'center' },
+  heroInfo: { paddingTop: 76, paddingHorizontal: 20 },
+  title: {
+    color: '#FFFFFF', fontFamily: F.dispX, fontSize: 28, lineHeight: 34,
+    fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4,
   },
-  index: {
-    fontFamily: F.disp,
-    fontSize: 26,
-    color: C.brand,
-    minWidth: 38,
+  focusPill: {
+    alignSelf: 'flex-start', marginTop: 8,
+    borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5,
+    backgroundColor: 'rgba(232,17,45,0.15)',
   },
+  focusLabel: { color: '#E8112D', fontFamily: F.bodyS, fontSize: 12 },
+  meta: {
+    color: '#8E8E93', fontFamily: F.body, fontSize: 14, marginTop: 8,
+    textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
+  },
+  desc: {
+    color: '#D1D5DB', fontFamily: F.body, fontSize: 14,
+    fontStyle: 'italic', marginTop: 8,
+    textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
+  },
+  list: { paddingHorizontal: 20, marginTop: 30 },
+  card: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6, marginBottom: 10,
+  },
+  index: { width: 30, color: '#E8112D', fontFamily: F.disp, fontSize: 18, fontWeight: '700' },
+  cardBody: { flex: 1, minWidth: 0 },
+  exName: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 15 },
+  techPill: { alignSelf: 'flex-start', borderRadius: 20, paddingHorizontal: 8, paddingVertical: 2, marginTop: 4 },
+  tech: { fontFamily: F.bodyB, fontSize: 11 },
+  prescription: { color: '#8E8E93', fontFamily: F.body, fontSize: 13, marginTop: 4 },
+  videoSlot: { alignSelf: 'center', alignItems: 'center', gap: 2 },
+  videoButton: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  videoCount: { color: '#6B7280', fontFamily: F.body, fontSize: 9 },
+  emptyCard: {
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 16, padding: 16,
+  },
+  emptyText: { color: '#8E8E93', fontFamily: F.body, fontSize: 13 },
+  footer: {
+    position: 'absolute', left: 0, right: 0, bottom: 0,
+    backgroundColor: '#0A0B0E', borderTopWidth: 1, borderTopColor: '#2A2B30',
+    paddingHorizontal: 20, paddingTop: 12,
+  },
+  startButton: {
+    height: 56, borderRadius: 16, backgroundColor: '#E8112D',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  startLabel: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 16 },
+  pressed: { opacity: 0.82 },
 });

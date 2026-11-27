@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system';
-import { AppData, Session, Settings, Student, Workout } from '../domain/types';
+import { AppData, Message, Program, Session, Settings, Student, Workout } from '../domain/types';
 import { emptyData, seedData } from './seed';
 import { Repo } from './repo';
 
@@ -24,6 +24,7 @@ export const localRepo: Repo = {
             studentId: message.studentId ?? d.students.find((student) => student.name === message.from)?.id ?? d.students[0]?.id ?? '',
             senderRole: message.senderRole ?? 'student',
           }));
+          d.programs = d.programs ?? [];
           d.progressMeasurements = d.progressMeasurements ?? [];
           d.progressPhotos = d.progressPhotos ?? [];
           d.workouts.forEach((w) => w.items.forEach((it) => {
@@ -47,6 +48,16 @@ export const localRepo: Repo = {
   async removeStudents(ids) {
     mem.students = mem.students.filter((s) => !ids.includes(s.id));
     mem.workouts = mem.workouts.map((w) => (w.studentId && ids.includes(w.studentId) ? { ...w, studentId: null } : w));
+    await persist();
+  },
+  async saveProgram(p: Program) {
+    const i = mem.programs.findIndex((x) => x.id === p.id);
+    if (i >= 0) mem.programs[i] = p; else mem.programs.unshift(p);
+    await persist();
+  },
+  async removeProgram(id) {
+    mem.programs = mem.programs.filter((p) => p.id !== id);
+    mem.workouts = mem.workouts.map((w) => (w.programId === id ? { ...w, programId: null } : w));
     await persist();
   },
   async saveWorkout(w) {
@@ -75,6 +86,14 @@ export const localRepo: Repo = {
     mem.progressPhotos = mem.progressPhotos.filter((item) => item.id !== photo.id);
     await persist();
   },
+  async saveAvatar(_profileId, localUri, mimeType) {
+    if (!FileSystem.documentDirectory) throw new Error('O armazenamento local de fotos não está disponível.');
+    const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+    const destination = `${FileSystem.documentDirectory}student-avatar.${extension}`;
+    await FileSystem.deleteAsync(destination, { idempotent: true });
+    await FileSystem.copyAsync({ from: localUri, to: destination });
+    return destination;
+  },
   async saveSettings(s) { mem.settings = s; await persist(); },
   async saveCoach(c) { mem.coach = c; await persist(); },
   async addMessage(message, localUri) {
@@ -97,6 +116,9 @@ export const localRepo: Repo = {
   },
   async loadThread(studentId) {
     return mem.messages.filter((message) => message.studentId === studentId);
+  },
+  async loadInbox(_knownMessages: Message[]): Promise<{ messages: Message[]; sessions: Session[] }> {
+    return { messages: mem.messages, sessions: mem.sessions };
   },
   async markMessagesDelivered(studentId) {
     const now = Date.now();

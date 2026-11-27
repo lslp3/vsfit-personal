@@ -52,10 +52,29 @@ export interface Workout {
   title: string;
   focus: string;
   studentId: string | null;
+  /** Programa ao qual o treino pertence. Opcional para treinos avulsos. */
+  programId?: string | null;
   dayOfWeek: WorkoutDay | null;
   desc: string;
   updatedAt: number;
   items: WorkoutItem[];
+}
+
+export interface ProgramSettings {
+  allow_pdf_download: boolean;
+  auto_delete_expired: boolean;
+}
+
+export interface Program {
+  id: string;
+  coachId: string;
+  /** profile.id do aluno; null quando o programa e um modelo. */
+  studentId: string | null;
+  name: string;
+  startDate: string;
+  endDate: string;
+  settings: ProgramSettings;
+  createdAt: number;
 }
 
 export interface Student {
@@ -70,6 +89,8 @@ export interface Student {
   code: string;
   notes: string;
   since: string;
+  /** URL publica da foto de perfil (profiles.avatar_url). */
+  avatarUrl?: string | null;
   guardianConsentAt?: string | null;
   guardianConsentBy?: string | null;
 }
@@ -148,7 +169,13 @@ export interface PendingMessageAttachment {
   uri: string;
 }
 
-export interface Coach { name: string; email: string; cref: string }
+export interface Coach {
+  name: string;
+  email: string;
+  cref: string;
+  /** URL publica da foto do personal (profiles.avatar_url). */
+  avatarUrl?: string | null;
+}
 
 export interface Settings { sound: boolean; haptics: boolean; autoflow: boolean; keepAwake: boolean }
 
@@ -156,6 +183,7 @@ export interface AppData {
   role?: Role;
   coach: Coach;
   students: Student[];
+  programs: Program[];
   workouts: Workout[];
   sessions: Session[];
   progressMeasurements: ProgressMeasurement[];
