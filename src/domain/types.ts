@@ -1,4 +1,14 @@
 export type Role = 'coach' | 'student';
+export type SubscriptionTier = 'free' | 'pro' | 'premium';
+export type BillingCycle = 'monthly' | 'yearly';
+
+/** Estado preparado para integração futura com Stripe/MercadoPago. */
+export interface SubscriptionCheckout {
+  provider: 'simulated' | 'stripe' | 'mercadopago';
+  status: 'pending' | 'approved' | 'simulated';
+  transactionId?: string;
+  raw?: Record<string, unknown>;
+}
 export const WORKOUT_DAYS = [
   { value: 'monday', label: 'Segunda-feira' },
   { value: 'tuesday', label: 'Terça-feira' },
@@ -175,6 +185,8 @@ export interface Coach {
   cref: string;
   /** URL publica da foto do personal (profiles.avatar_url). */
   avatarUrl?: string | null;
+  subscriptionTier?: SubscriptionTier | null;
+  subscriptionExpiresAt?: string | null;
 }
 
 export interface Settings { sound: boolean; haptics: boolean; autoflow: boolean; keepAwake: boolean }

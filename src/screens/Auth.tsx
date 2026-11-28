@@ -53,8 +53,16 @@ export default function Auth({ onAuthed }: { onAuthed: (user: any) => void }) {
     try {
       if (mode === 'signup') {
         await signUp(email, password, name, 'coach', new Date().toISOString());
-        setNotice({ text: 'Conta do personal criada! Entre com suas credenciais.' });
-        setMode('login');
+        try {
+          const user = await signIn(email, password);
+          await useApp.getState().bootstrap();
+          const appError = useApp.getState().error;
+          if (appError) throw new Error(appError);
+          onAuthed(user);
+        } catch {
+          setNotice({ text: 'Conta criada! Confirme seu e-mail e entre para escolher seu plano.' });
+          setMode('login');
+        }
       } else if (mode === 'invite') {
         const result = await acceptStudentInvite(email, password, name, inviteCode, new Date().toISOString());
         if (result.needsEmailConfirmation) {

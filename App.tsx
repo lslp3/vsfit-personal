@@ -15,10 +15,11 @@ import Navigation from './src/navigation';
 import ModalHost from './src/modals/ModalHost';
 import Toasts from './src/components/Toasts';
 import Auth from './src/screens/Auth';
-import { onAuthChange, getCurrentUser, signOut, restorePasswordRecovery } from './src/data/auth';
+import { onAuthChange, getCurrentUser, signOut, restorePasswordRecovery, getSubscriptionProfile } from './src/data/auth';
 import { hasSupabase } from './src/data/client';
 import { Btn } from './src/components/ui';
 import PasswordRecovery from './src/screens/PasswordRecovery';
+import Subscription from './src/screens/auth/Subscription';
 import SplashScreen from './src/screens/SplashScreen';
 
 export default function App() {
@@ -35,6 +36,22 @@ export default function App() {
   const [recoveryError, setRecoveryError] = React.useState<string | null>(null);
   const bootstrap = useApp((s) => s.bootstrap);
   const appError = useApp((s) => s.error);
+  const role = useApp((s) => s.role);
+  const subscriptionTier = useApp((s) => s.coach.subscriptionTier ?? null);
+
+  const applySubscriptionProfile = async (userId: string) => {
+    try {
+      const profile = await getSubscriptionProfile(userId);
+      const state = useApp.getState();
+      useApp.setState({
+        coach: {
+          ...state.coach,
+          subscriptionTier: profile.tier,
+          subscriptionExpiresAt: profile.expiresAt,
+        },
+      });
+    } catch {}
+  };
 
   React.useEffect(() => {
     const timer = setTimeout(() => setMinSplashElapsed(true), 1600);
@@ -79,6 +96,7 @@ export default function App() {
             if (u) {
               activeUserId = u.id;
               await bootstrap();
+              await applySubscriptionProfile(u.id);
               if (isMounted) setUser(u);
               void initPushNotifications(u.id);
             }
@@ -96,6 +114,7 @@ export default function App() {
             }
             if (activeUserId === u.id) return;
             activeUserId = u.id;
+            void applySubscriptionProfile(u.id);
             void initPushNotifications(u.id);
           });
         } else {
@@ -131,7 +150,6 @@ export default function App() {
             <Navigation />
             <ModalHost />
             <Toasts />
-            </View>
           </View>
         </SafeAreaProvider>
       </GestureHandlerRootView>
@@ -164,6 +182,8 @@ export default function App() {
                 void signOut();
               }} />
             </View>
+          ) : hasSupabase && role === 'coach' && !subscriptionTier ? (
+            <Subscription onDone={() => { void bootstrap(); }} />
           ) : (
             <>
               <Navigation />

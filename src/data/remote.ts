@@ -1,6 +1,7 @@
 ﻿import { supabase } from './client';
-import { AppData, Message, Program, ProgramSettings, ProgressMeasurement, ProgressPhoto, Session, SetLog, Settings, Student, Workout, WorkoutItem } from '../domain/types';
+import { AppData, BillingCycle, Message, Program, ProgramSettings, ProgressMeasurement, ProgressPhoto, Session, SetLog, Settings, Student, SubscriptionTier, Workout, WorkoutItem } from '../domain/types';
 import { DEFAULT_PROGRAM_SETTINGS } from '../domain/programs';
+import { subscriptionExpiry } from '../domain/subscriptions';
 import { emptyData, seedData, newInviteCode } from './seed';
 import { Repo } from './repo';
 import { uid } from '../domain/library';
@@ -204,6 +205,8 @@ export const remoteRepo: Repo = {
           email: coachProfile?.email ?? '',
           cref: coachProfile?.cref ?? '',
           avatarUrl: coachProfile?.avatar_url ?? null,
+          subscriptionTier: coachProfile?.subscription_tier ?? null,
+          subscriptionExpiresAt: coachProfile?.subscription_expires_at ?? null,
         },
         students: [rowToStudent(studentRow, prof?.name, prof?.avatar_url ?? null)],
         programs: (programs.data ?? []).map(rowToProgram),
@@ -255,6 +258,8 @@ export const remoteRepo: Repo = {
         email: prof?.email ?? '',
         cref: prof?.cref ?? '',
         avatarUrl: prof?.avatar_url ?? null,
+        subscriptionTier: prof?.subscription_tier ?? null,
+        subscriptionExpiresAt: prof?.subscription_expires_at ?? null,
       },
       students,
       programs: (programs.data ?? []).map(rowToProgram),
@@ -487,6 +492,17 @@ export const remoteRepo: Repo = {
     const cid = await coachId();
     const { error } = await sb().from('profiles').update({ settings: s }).eq('id', cid);
     if (error) throw error;
+  },
+
+  async saveSubscription(tier: SubscriptionTier, cycle: BillingCycle) {
+    const cid = await coachId();
+    const expiresAt = subscriptionExpiry(cycle, tier);
+    const { error } = await sb()
+      .from('profiles')
+      .update({ subscription_tier: tier, subscription_expires_at: expiresAt })
+      .eq('id', cid);
+    if (error) throw new Error(error.message || 'Não foi possível salvar o plano.');
+    return { tier, expiresAt };
   },
 
   async saveCoach(c) {

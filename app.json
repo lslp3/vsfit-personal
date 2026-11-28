@@ -2,7 +2,7 @@
   "expo": {
     "name": "VSFIT Personal",
     "slug": "vsfit-personal",
-    "scheme": "vsfit-personal",
+    "scheme": "vsfit",
     "version": "2.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
@@ -17,7 +17,7 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.vsfit.personal",
+      "bundleIdentifier": "com.vsfit.personal",
       "infoPlist": {
         "UIBackgroundModes": [
           "audio"
@@ -28,7 +28,7 @@
       }
     },
     "android": {
-      "package": "app.vsfit.personal",
+      "package": "com.vsfit.personal",
       "adaptiveIcon": {
         "backgroundColor": "#08091A"
       },

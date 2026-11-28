@@ -1,6 +1,6 @@
 ﻿import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
-import { AppData, Coach, PendingMessageAttachment, Program, ProgressMeasurement, ProgressPhoto, Session, Settings, Student, Workout, WORKOUT_DAYS } from '../domain/types';
+import { AppData, BillingCycle, Coach, PendingMessageAttachment, Program, ProgressMeasurement, ProgressPhoto, Session, Settings, Student, SubscriptionCheckout, SubscriptionTier, Workout, WORKOUT_DAYS } from '../domain/types';
 import { hasSupabase } from '../data/client';
 import { localRepo } from '../data/local';
 import { remoteRepo } from '../data/remote';
@@ -8,6 +8,7 @@ import { Repo } from '../data/repo';
 import { emptyData, newInviteCode } from '../data/seed';
 import { daysAgo, todayKey, uid } from '../domain/library';
 import { checkProgramExpiration } from '../domain/programs';
+import { SUBSCRIPTION_LIMITS } from '../domain/subscriptions';
 import { setSoundEnabled } from '../engine/audio';
 import { setHapticsEnabled } from '../services/native';
 import { toast } from './uiStore';
@@ -39,6 +40,8 @@ interface AppState extends AppData {
   coachAvatarUri: string | null;
   /** Sessoes com ts maior que isso sao consideradas avisos novos para o personal. */
   notificationSeenAt: number;
+  /** Ultima resposta do gateway (hoje simulada) para futura integração de pagamento. */
+  subscriptionCheckout: SubscriptionCheckout | null;
   bootstrap: () => Promise<void>;
   setRole: (r: 'coach' | 'student') => void;
   setActiveStudent: (id: string) => void;
@@ -55,6 +58,9 @@ interface AppState extends AppData {
   duplicateWorkout: (id: string) => Promise<void>;
   recordSession: (s: Session) => Promise<void>;
   updateSettings: (p: Partial<Settings>) => Promise<void>;
+  chooseSubscriptionPlan: (tier: SubscriptionTier, cycle: BillingCycle, checkout?: SubscriptionCheckout) => Promise<void>;
+  /** Registra o checkout iniciado sem liberar o plano antes do webhook. */
+  beginSubscriptionCheckout: (checkout: SubscriptionCheckout) => void;
   updateCoach: (c: Partial<Coach>) => Promise<void>;
   setCoachAvatar: (uri: string | null) => Promise<void>;
   sendMessage: (text: string, studentId?: string, attachment?: PendingMessageAttachment) => Promise<void>;
@@ -85,6 +91,7 @@ export const useApp = create<AppState>((set, get) => ({
   mode: hasSupabase ? 'supabase' : 'demo',
   coachAvatarUri: null,
   notificationSeenAt: Date.now(),
+  subscriptionCheckout: null,
 
   async bootstrap() {
     const attempt = ++bootstrapAttempt;
@@ -129,6 +136,13 @@ export const useApp = create<AppState>((set, get) => ({
 
   async upsertStudent(input) {
     const existing = input.id ? get().students.find((s) => s.id === input.id) : undefined;
+    if (!existing && get().mode === 'supabase' && get().role === 'coach') {
+      const tier = get().coach.subscriptionTier ?? 'free';
+      const limit = SUBSCRIPTION_LIMITS[tier];
+      if (get().students.length >= limit) {
+        throw new Error(`Seu plano ${tier.toUpperCase()} permite até ${limit} aluno(s). Faça upgrade para adicionar mais.`);
+      }
+    }
     const s: Student = existing
       ? { ...existing, ...input } as Student
       : {
@@ -326,6 +340,22 @@ export const useApp = create<AppState>((set, get) => ({
     setSoundEnabled(next.sound);
     setHapticsEnabled(next.haptics);
     await repo.saveSettings(next).catch(() => {});
+  },
+
+  async chooseSubscriptionPlan(tier, cycle, checkout) {
+    const saved = await repo.saveSubscription(tier, cycle);
+    set({
+      coach: {
+        ...get().coach,
+        subscriptionTier: saved.tier,
+        subscriptionExpiresAt: saved.expiresAt,
+      },
+      subscriptionCheckout: checkout ?? { provider: 'simulated', status: 'simulated' },
+    });
+  },
+
+  beginSubscriptionCheckout(checkout) {
+    set({ subscriptionCheckout: checkout });
   },
 
   async updateCoach(c) {

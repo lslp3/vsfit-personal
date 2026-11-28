@@ -1,5 +1,6 @@
 ﻿import { supabase } from './client';
 import { LEGAL_VERSION } from '../legal/documents';
+import { SubscriptionTier } from '../domain/types';
 import { unregisterPushNotifications } from '../services/native';
 
 export type AuthRole = 'coach' | 'student';
@@ -140,4 +141,23 @@ export function onAuthChange(cb: (user: any, event: string) => void) {
 export async function getCurrentUser() {
   const { data } = await supabase!.auth.getUser();
   return data.user;
+}
+
+/** Lê o plano direto de profiles para travar o onboarding e mostrar o plano atual. */
+export async function getSubscriptionProfile(userId?: string): Promise<{
+  tier: SubscriptionTier | null;
+  expiresAt: string | null;
+}> {
+  const id = userId ?? (await getCurrentUser())?.id;
+  if (!id) return { tier: null, expiresAt: null };
+  const { data, error } = await supabase!
+    .from('profiles')
+    .select('subscription_tier, subscription_expires_at')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw error;
+  return {
+    tier: (data?.subscription_tier as SubscriptionTier | null) ?? null,
+    expiresAt: data?.subscription_expires_at ?? null,
+  };
 }

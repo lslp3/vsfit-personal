@@ -1,4 +1,4 @@
-import { AppData, Message, Program, ProgressMeasurement, ProgressPhoto, Session, Settings, Student, Workout } from '../domain/types';
+import { AppData, BillingCycle, Message, Program, ProgressMeasurement, ProgressPhoto, Session, Settings, Student, SubscriptionTier, Workout } from '../domain/types';
 
 export interface Repo {
   mode: 'supabase' | 'demo';
@@ -16,6 +16,8 @@ export interface Repo {
   /** Salva a foto de perfil e devolve a URL para re-renderizar o avatar. */
   saveAvatar(profileId: string | null, localUri: string, mimeType: string): Promise<string>;
   saveSettings(s: Settings): Promise<void>;
+  /** Salva o plano escolhido no onboarding e devolve a data de expiração. */
+  saveSubscription(tier: SubscriptionTier, cycle: BillingCycle): Promise<{ tier: SubscriptionTier; expiresAt: string | null }>;
   saveCoach(c: AppData['coach']): Promise<void>;
   addMessage(message: Message, localUri?: string): Promise<Message>;
   loadThread(studentId: string, knownMessages: Message[]): Promise<Message[]>;
