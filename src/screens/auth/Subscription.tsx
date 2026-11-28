@@ -4,6 +4,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as WebBrowser from 'expo-web-browser'; // ✅ Import adicionado para checkout seguro
 import { C, F } from '../../theme';
 import Legal from '../Legal';
 import { LegalDocumentKey } from '../../legal/documents';
@@ -140,7 +141,10 @@ export default function Subscription({ onDone }: { onDone: () => void }) {
       transactionId: data?.preference_id ? String(data.preference_id) : undefined,
       raw: { initPoint, plan: tier, cycle },
     });
-    await Linking.openURL(initPoint);
+
+    // ✅ Abre em Chrome Custom Tab (funciona com cartão de teste e mantém deep links)
+    await WebBrowser.openBrowserAsync(initPoint);
+    
     setPaymentMessage('Pagamento aberto no Mercado Pago. Volte ao app após concluir.');
   };
 
