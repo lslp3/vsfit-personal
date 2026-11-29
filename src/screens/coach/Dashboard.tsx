@@ -124,7 +124,7 @@ export default function Dashboard() {
                 </Pressable>
                 <View style={ss.avatar}>
                   {coachAvatarUri ? (
-                    <Image source={{ uri: coachAvatarUri }} style={ss.avatarImage} />
+                    <Image key={coachAvatarUri} source={{ uri: coachAvatarUri }} style={ss.avatarImage} />
                   ) : (
                     <Text style={ss.avatarText}>{initials(coach.name)}</Text>
                   )}
@@ -181,7 +181,7 @@ export default function Dashboard() {
                   <View key={student.id} style={ss.messageCard}>
                     <View style={ss.messageAvatar}>
                       {student.avatarUrl ? (
-                        <Image source={{ uri: student.avatarUrl }} style={ss.messageAvatarImage} />
+                        <Image key={student.avatarUrl} source={{ uri: student.avatarUrl }} style={ss.messageAvatarImage} />
                       ) : (
                         <Text style={ss.messageAvatarText}>{initials(student.name)}</Text>
                       )}

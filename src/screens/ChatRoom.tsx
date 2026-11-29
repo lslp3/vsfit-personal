@@ -323,7 +323,7 @@ export function Conversation({
           <Ionicons name="arrow-back" size={21} color={P.white} />
         </Pressable>
         {avatarUri ? (
-          <Image source={{ uri: avatarUri }} style={cr.chatAvatarImage} />
+          <Image key={avatarUri} source={{ uri: avatarUri }} style={cr.chatAvatarImage} />
         ) : (
           <Avatar name={title} id={student.id} size={36} />
         )}

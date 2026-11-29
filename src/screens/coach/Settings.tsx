@@ -73,18 +73,13 @@ export default function Settings() {
       });
       if (result.canceled || !result.assets?.[0]) return;
 
-      const destination = AVATAR_FILE();
-      if (!destination) throw new Error('Armazenamento local indisponível.');
-
       setAvatarSaving(true);
       const optimized = await ImageManipulator.manipulateAsync(
         result.assets[0].uri,
         [{ resize: { width: 512 } }],
         { compress: 0.82, format: ImageManipulator.SaveFormat.JPEG },
       );
-      await FileSystem.deleteAsync(destination, { idempotent: true });
-      await FileSystem.copyAsync({ from: optimized.uri, to: destination });
-      await setCoachAvatar(destination);
+      await setCoachAvatar(optimized.uri);
       toast('Foto do perfil atualizada.', 'ok');
     } catch (e: any) {
       toast(e?.message ?? 'Não foi possível atualizar a foto.', 'err');
@@ -94,10 +89,19 @@ export default function Settings() {
   };
 
   const removeAvatar = async () => {
-    const destination = AVATAR_FILE();
-    await setCoachAvatar(null);
-    if (destination) await FileSystem.deleteAsync(destination, { idempotent: true }).catch(() => {});
-    toast('Foto do perfil removida.', 'info');
+    if (avatarSaving) return;
+    try {
+      setAvatarSaving(true);
+      await setCoachAvatar(null);
+      // Remove tambem o arquivo legado do modo demo.
+      const destination = AVATAR_FILE();
+      if (destination) await FileSystem.deleteAsync(destination, { idempotent: true }).catch(() => {});
+      toast('Foto do perfil removida.', 'info');
+    } catch (e: any) {
+      toast(e?.message ?? 'Não foi possível remover a foto.', 'err');
+    } finally {
+      setAvatarSaving(false);
+    }
   };
 
   const saveProfile = () => {
@@ -130,7 +134,7 @@ export default function Settings() {
           >
             <View style={ss.avatarPreview}>
               {coachAvatarUri ? (
-                <Image source={{ uri: coachAvatarUri }} style={ss.avatarImage} />
+                <Image key={coachAvatarUri} source={{ uri: coachAvatarUri }} style={ss.avatarImage} />
               ) : (
                 <Text style={ss.avatarInitials}>{initials(name)}</Text>
               )}

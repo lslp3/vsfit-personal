@@ -232,7 +232,7 @@ export default function StudentDetail() {
       <Card style={ss.profileCard}>
         <Row gap={10} style={ss.profileRow}>
           {st.avatarUrl ? (
-            <Image source={{ uri: st.avatarUrl }} style={ss.profileAvatarImage} resizeMode="cover" />
+            <Image key={st.avatarUrl} source={{ uri: st.avatarUrl }} style={ss.profileAvatarImage} resizeMode="cover" />
           ) : (
             <Avatar name={st.name} id={st.id} size={44} />
           )}

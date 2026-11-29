@@ -232,7 +232,7 @@ function ConversationRow({
     >
       <View style={ms.avatarWrap}>
         {avatarUri ? (
-          <Image source={{ uri: avatarUri }} style={ms.rowAvatarImage} />
+          <Image key={avatarUri} source={{ uri: avatarUri }} style={ms.rowAvatarImage} />
         ) : (
           <Avatar name={avatarName} id={student.id} size={56} />
         )}

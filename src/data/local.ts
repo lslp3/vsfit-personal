@@ -95,6 +95,13 @@ export const localRepo: Repo = {
     await FileSystem.copyAsync({ from: localUri, to: destination });
     return destination;
   },
+  async clearAvatar() {
+    if (!FileSystem.documentDirectory) return;
+    await Promise.all(
+      ['jpg', 'png', 'webp'].map((ext) =>
+        FileSystem.deleteAsync(`${FileSystem.documentDirectory}student-avatar.${ext}`, { idempotent: true })),
+    );
+  },
   async saveSettings(s) { mem.settings = s; await persist(); },
   async saveSubscription(tier: SubscriptionTier, cycle: BillingCycle) {
     const expiresAt = subscriptionExpiry(cycle, tier);

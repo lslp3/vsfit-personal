@@ -24,7 +24,7 @@ export function generateUUID() {
 
 export const repo: Repo = hasSupabase ? remoteRepo : localRepo;
 
-// Foto do coach e local ao dispositivo: nao entra em tabelas nem Storage do Supabase.
+// Fallback da foto do coach no modo demo. No modo Supabase a fonte e profiles.avatar_url.
 const COACH_AVATAR_KEY = 'vsfit.coach.avatar';
 /** Marca ate quando os avisos de sessao finalizada ja foram vistos pelo personal. */
 const NOTIFICATIONS_SEEN_KEY = 'vsfit.notifications.seenAt';
@@ -128,7 +128,9 @@ export const useApp = create<AppState>((set, get) => ({
       setSoundEnabled(d.settings.sound);
       setHapticsEnabled(d.settings.haptics);
       const first = d.students.find((s) => d.workouts.some((w) => w.studentId === s.id)) ?? d.students[0];
-      const coachAvatarUri = await AsyncStorage.getItem(COACH_AVATAR_KEY).catch(() => null);
+      const storedAvatar = await AsyncStorage.getItem(COACH_AVATAR_KEY).catch(() => null);
+      // No modo Supabase o perfil ja traz avatar_url; o storage local so e fallback demo.
+      const coachAvatarUri = d.coach?.avatarUrl ?? (repo.mode === 'demo' ? storedAvatar : null);
       const storedSeenAt = await AsyncStorage.getItem(NOTIFICATIONS_SEEN_KEY).catch(() => null);
       const notificationSeenAt = storedSeenAt ? Number(storedSeenAt) || Date.now() : Date.now();
       if (!storedSeenAt) {
@@ -354,10 +356,15 @@ export const useApp = create<AppState>((set, get) => ({
   async setStudentAvatar(studentId, localUri) {
     const student = get().students.find((s) => s.id === studentId);
     if (!student) return;
+    // No Supabase o path do Storage usa o uid do perfil do aluno (RLS do bucket avatars).
+    if (repo.mode === 'supabase' && !student.profileId) {
+      throw new Error('Este aluno ainda não tem perfil vinculado ao app. Convide-o antes de adicionar a foto.');
+    }
+
     const avatarUrl = await repo.saveAvatar(student.profileId ?? null, localUri, 'image/jpeg');
+    // Somente apos o upload e o UPDATE em profiles atualizamos o estado local.
     const next = { ...student, avatarUrl };
     set({ students: get().students.map((s) => (s.id === studentId ? next : s)) });
-    await repo.saveStudent(next).catch(() => {});
   },
 
   async updateSettings(p) {
@@ -391,9 +398,16 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   async setCoachAvatar(uri) {
-    if (uri) await AsyncStorage.setItem(COACH_AVATAR_KEY, uri);
-    else await AsyncStorage.removeItem(COACH_AVATAR_KEY);
-    set({ coachAvatarUri: uri });
+    // Persiste primeiro (Storage + profiles.avatar_url) e só depois atualiza o estado.
+    if (uri) {
+      const avatarUrl = await repo.saveAvatar(null, uri, 'image/jpeg');
+      await AsyncStorage.setItem(COACH_AVATAR_KEY, avatarUrl).catch(() => {});
+      set({ coach: { ...get().coach, avatarUrl }, coachAvatarUri: avatarUrl });
+    } else {
+      await repo.clearAvatar(null);
+      await AsyncStorage.removeItem(COACH_AVATAR_KEY).catch(() => {});
+      set({ coach: { ...get().coach, avatarUrl: null }, coachAvatarUri: null });
+    }
   },
 
   async sendMessage(text, studentId, attachment) {

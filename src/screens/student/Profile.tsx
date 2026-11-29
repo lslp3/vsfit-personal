@@ -166,7 +166,7 @@ export default function StudentProfile() {
             style={({ pressed }) => [sp.avatarWrap, pressed && sp.pressed]}
           >
             {student.avatarUrl ? (
-              <Image source={{ uri: student.avatarUrl }} style={sp.avatar} resizeMode="cover" />
+              <Image key={student.avatarUrl} source={{ uri: student.avatarUrl }} style={sp.avatar} resizeMode="cover" />
             ) : (
               <View style={[sp.avatar, sp.avatarFallback]}>
                 <Text style={sp.initials}>{initials(student.name) || 'AL'}</Text>

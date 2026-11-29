@@ -296,7 +296,7 @@ export default function StudentHome() {
         <View style={s.coachCard}>
           <View style={s.coachRow}>
             {coach.avatarUrl || coachAvatarUri ? (
-              <Image source={{ uri: coach.avatarUrl ?? coachAvatarUri ?? '' }} style={s.coachAvatarImage} />
+              <Image key={coach.avatarUrl ?? coachAvatarUri ?? ''} source={{ uri: coach.avatarUrl ?? coachAvatarUri ?? '' }} style={s.coachAvatarImage} />
             ) : (
               <Avatar name={coach.name} id="coach" size={46} />
             )}

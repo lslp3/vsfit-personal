@@ -459,22 +459,22 @@ export const remoteRepo: Repo = {
     if (storageError) throw storageError;
   },
 
-  async saveAvatar(profileId, localUri, mimeType) {
+  async saveAvatar(profileId, localUri, _mimeType) {
     const ownerId = profileId ?? await coachId();
-    const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
-    const storagePath = `${ownerId}/profile.${extension}`;
+    // As telas otimizam a foto para JPEG antes de chamar este metodo.
+    const storagePath = `${ownerId}/avatar.jpg`;
     const response = await fetch(localUri);
     if (!response.ok) throw new Error('Não foi possível ler a foto selecionada.');
     const file = await response.arrayBuffer();
     if (file.byteLength > 10 * 1024 * 1024) throw new Error('A foto otimizada excede o limite de 10 MB.');
 
     const { error: uploadError } = await sb().storage.from('avatars').upload(storagePath, file, {
-      contentType: mimeType,
+      contentType: 'image/jpeg',
       upsert: true,
     });
     if (uploadError) {
       if (uploadError.message.toLowerCase().includes('bucket not found')) {
-        throw new Error('O bucket avatars não existe. Execute a migration de fotos de perfil no Supabase.');
+        throw new Error('O bucket avatars não existe. Crie-o no dashboard do Supabase.');
       }
       if (uploadError.message.toLowerCase().includes('row-level security')) {
         throw new Error('O Supabase bloqueou o upload da foto pela policy do Storage.');
@@ -486,6 +486,14 @@ export const remoteRepo: Repo = {
     const { error: profileError } = await sb().from('profiles').update({ avatar_url: publicUrl.publicUrl }).eq('id', ownerId);
     if (profileError) throw profileError;
     return publicUrl.publicUrl;
+  },
+
+  async clearAvatar(profileId) {
+    const ownerId = profileId ?? await coachId();
+    const { error } = await sb().from('profiles').update({ avatar_url: null }).eq('id', ownerId);
+    if (error) throw error;
+    // Limpeza do arquivo e best-effort: o dado relevante e o avatar_url do perfil.
+    await sb().storage.from('avatars').remove([`${ownerId}/avatar.jpg`]).then(() => undefined).catch(() => undefined);
   },
 
   async saveSettings(s) {
