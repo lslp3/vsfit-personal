@@ -152,7 +152,7 @@ export default function StudentProfile() {
 
   return (
     <View style={sp.root}>
-      <ScrollView contentContainerStyle={[sp.content, { paddingBottom: insets.bottom + 56 }]}>
+      <ScrollView contentContainerStyle={[sp.content, sp.contentBottom]}>
         <View style={[sp.header, { paddingTop: insets.top + 12 }]}>
           <Text style={sp.title}>Seu perfil</Text>
           <Text style={sp.subtitle}>Seu compromisso com você.</Text>
@@ -256,6 +256,7 @@ export default function StudentProfile() {
 const sp = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0B0E' },
   content: { paddingHorizontal: 20 },
+  contentBottom: { paddingBottom: 90 },
   header: { marginBottom: 24, paddingTop: 0 },
   title: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 24, fontWeight: '700', lineHeight: 30 },
   subtitle: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, marginTop: 4 },

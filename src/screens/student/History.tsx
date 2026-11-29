@@ -213,7 +213,7 @@ export default function History() {
           );
         }}
         ListEmptyComponent={<EmptyHistory />}
-        contentContainerStyle={[hs.list, { paddingBottom: insets.bottom + 90 }]}
+        contentContainerStyle={[hs.list, hs.listBottom]}
       />
     </View>
   );
@@ -241,6 +241,7 @@ const hs = StyleSheet.create({
   chipLabelActive: { color: '#FFFFFF' },
   pressed: { opacity: 0.8 },
   list: { paddingHorizontal: 20 },
+  listBottom: { paddingBottom: 90 },
   sectionHeader: { backgroundColor: '#0A0B0E', paddingTop: 10, paddingBottom: 8 },
   sectionLabel: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 12, letterSpacing: 0.8, textTransform: 'uppercase' },
   card: {

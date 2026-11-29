@@ -98,7 +98,7 @@ export default function Students() {
   };
 
   return (
-    <Screen padTop={insets.top + S.sm}>
+    <Screen padTop={insets.top + S.sm} floatingTabs>
       <Row gap={12} style={{ alignItems: 'flex-start' }}>
         <View style={ss.headerText}>
           <Text style={ss.title}>Alunos</Text>

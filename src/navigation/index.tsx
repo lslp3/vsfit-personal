@@ -4,7 +4,7 @@ import { NavigationContainer, DefaultTheme, useNavigationState } from '@react-na
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet } from 'react-native';
 import { C, F } from '../theme';
 import { useApp } from '../state/appStore';
 import { useExec } from '../state/execStore';
@@ -41,6 +41,27 @@ const navTheme = {
   dark: true,
   colors: { ...DefaultTheme.colors, background: C.background, card: C.card, text: C.text, border: C.border, primary: C.brand, notification: C.brand },
 };
+
+const ns = StyleSheet.create({
+  tabBar: {
+    position: 'absolute',
+    bottom: 20,
+    left: 20,
+    right: 20,
+    borderRadius: 30,
+    height: 65,
+    backgroundColor: '#141519',
+    borderTopWidth: 0,
+    paddingBottom: 10,
+    paddingHorizontal: 15,
+    elevation: 15,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
+  },
+  tabBarLabel: { fontFamily: F.bodyM, fontSize: 11 },
+});
 
 type NavStateRef = { routes: RouteRef[]; index?: number };
 type RouteRef = { name: string; state?: NavStateRef };
@@ -134,22 +155,14 @@ interface TabRoute {
 }
 
 function Tabs({ routes }: { routes: TabRoute[] }) {
-  const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarStyle: {
-          backgroundColor: C.background,
-          borderTopColor: C.border,
-          borderTopWidth: 1,
-          height: 60 + insets.bottom,
-          paddingBottom: insets.bottom + 4,
-          paddingTop: 8,
-        },
+        tabBarStyle: ns.tabBar,
         tabBarActiveTintColor: C.brand,
         tabBarInactiveTintColor: C.muted,
-        tabBarLabelStyle: { fontFamily: F.bodyM, fontSize: 11 },
+        tabBarLabelStyle: ns.tabBarLabel,
         tabBarHideOnKeyboard: true,
       }}
     >

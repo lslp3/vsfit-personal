@@ -65,7 +65,7 @@ export default function Programs() {
   const countWorkouts = (programId: string) => workouts.filter((w) => w.programId === programId).length;
 
   return (
-    <Screen padTop={insets.top + 12}>
+    <Screen padTop={insets.top + 12} floatingTabs>
       <View style={ps.header}>
         <View style={ps.headerCopy}>
           <Text style={ps.title}>Meus Programas</Text>

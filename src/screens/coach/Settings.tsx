@@ -115,7 +115,7 @@ export default function Settings() {
   };
 
   return (
-    <Screen padTop={insets.top + S.sm}>
+    <Screen padTop={insets.top + S.sm} floatingTabs>
       <Text style={ss.title}>Ajustes</Text>
       <Text style={ss.subtitle}>Sua conta. Seu jeito de treinar.</Text>
 

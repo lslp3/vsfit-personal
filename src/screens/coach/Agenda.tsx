@@ -125,7 +125,7 @@ export default function Agenda() {
     : `${selectedDate.getDate()} de ${MONTHS[selectedDate.getMonth()]} • ${entries.length} ${entries.length === 1 ? 'treino' : 'treinos'}`;
 
   return (
-    <Screen padTop={insets.top + S.sm}>
+    <Screen padTop={insets.top + S.sm} floatingTabs>
       <Text style={ss.title}>Agenda</Text>
       <Text style={view === 'month' ? ss.subtitleMonth : ss.subtitleWeek}>
         {view === 'month'

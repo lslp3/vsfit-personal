@@ -466,7 +466,9 @@ export function SectionHead({ title, right }: { title: string; right?: React.Rea
   );
 }
 
-export function Screen({ children, pad = true, padTop = S.lg }: { children: React.ReactNode; pad?: boolean; padTop?: number }) {
+export function Screen({ children, pad = true, padTop = S.lg, floatingTabs = false }: {
+  children: React.ReactNode; pad?: boolean; padTop?: number; floatingTabs?: boolean;
+}) {
   const insets = useSafeAreaInsets();
   // Padding lateral padrao de tela: 16px em todos os dispositivos.
   const gutter = GRID;
@@ -474,15 +476,18 @@ export function Screen({ children, pad = true, padTop = S.lg }: { children: Reac
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: C.background }}
-      contentContainerStyle={{
-        paddingHorizontal: pad ? gutter : 0,
-        paddingTop: pad ? padTop : 0,
-        // Respeita o home indicator sem empurrar o conteudo para baixo do header global.
-        paddingBottom: Math.max(48, insets.bottom + 24),
-        maxWidth: 1100,
-        width: '100%',
-        alignSelf: 'center',
-      }}
+      contentContainerStyle={[
+        {
+          paddingHorizontal: pad ? gutter : 0,
+          paddingTop: pad ? padTop : 0,
+          // Respeita o home indicator sem empurrar o conteudo para baixo do header global.
+          paddingBottom: Math.max(48, insets.bottom + 24),
+          maxWidth: 1100,
+          width: '100%',
+          alignSelf: 'center',
+        },
+        floatingTabs && st.floatingTabBottom,
+      ]}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
@@ -493,6 +498,7 @@ export function Screen({ children, pad = true, padTop = S.lg }: { children: Reac
 }
 
 export const st = StyleSheet.create({
+  floatingTabBottom: { paddingBottom: 90 },
   card: {
     backgroundColor: C.card, borderWidth: CARD_BORDER, borderColor: C.border,
     borderRadius: R.lg, padding: S.lg, ...shadow,

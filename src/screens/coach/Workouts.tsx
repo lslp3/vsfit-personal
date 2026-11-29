@@ -78,7 +78,7 @@ export default function Workouts() {
   );
 
   return (
-    <Screen padTop={insets.top + S.sm}>
+    <Screen padTop={insets.top + S.sm} floatingTabs>
       <View style={ss.header}>
         <View style={ss.headerCopy}>
           <Text style={ss.title}>Treinos</Text>
