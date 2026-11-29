@@ -90,7 +90,7 @@ begin
     return null;
   end if;
 
-  perform extensions.http_post(
+  perform net.http_post(
     url := cfg.function_url,
     headers := jsonb_build_object(
       'content-type', 'application/json',
@@ -124,7 +124,7 @@ begin
     return null;
   end if;
 
-  perform extensions.http_post(
+  perform net.http_post(
     url := cfg.function_url,
     headers := jsonb_build_object(
       'content-type', 'application/json',

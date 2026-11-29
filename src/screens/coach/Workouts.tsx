@@ -35,7 +35,13 @@ export default function Workouts() {
 
   const list = React.useMemo(() => {
     const term = query.trim().toLocaleLowerCase('pt-BR');
+    const seen = new Set<string>();
     return workouts
+      .filter((workout) => {
+        if (seen.has(workout.id)) return false;
+        seen.add(workout.id);
+        return true;
+      })
       .filter((workout) => {
         if (filter === 'modelos' && workout.studentId) return false;
         if (filter === 'atribuidos' && !workout.studentId) return false;

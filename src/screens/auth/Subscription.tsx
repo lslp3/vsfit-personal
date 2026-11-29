@@ -1,15 +1,15 @@
 import React from 'react';
 import {
-  ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View,
+  ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as WebBrowser from 'expo-web-browser'; // ✅ Import adicionado para checkout seguro
+import * as WebBrowser from 'expo-web-browser';
 import { C, F } from '../../theme';
 import Legal from '../Legal';
 import { LegalDocumentKey } from '../../legal/documents';
 import { BillingCycle, SubscriptionCheckout, SubscriptionTier } from '../../domain/types';
-import { formatBRL, planMonthlyPrice, SUBSCRIPTION_PLANS } from '../../domain/subscriptions';
+import { formatBRL, planMonthlyPrice, studentLimitLabel, SUBSCRIPTION_PLANS } from '../../domain/subscriptions';
 import { useApp } from '../../state/appStore';
 import { toast } from '../../state/uiStore';
 import { getCurrentUser, getSubscriptionProfile } from '../../data/auth';
@@ -142,8 +142,16 @@ export default function Subscription({ onDone }: { onDone: () => void }) {
       raw: { initPoint, plan: tier, cycle },
     });
 
-    // ✅ Abre em Chrome Custom Tab (funciona com cartão de teste e mantém deep links)
-    await WebBrowser.openBrowserAsync(initPoint);
+    // ✅ Abertura isolada para evitar conflito de sessão com app nativo MP
+    if (Platform.OS === 'android') {
+      await WebBrowser.openBrowserAsync(initPoint, {
+        showTitle: true,
+        toolbarColor: '#0A0B0E',
+        enableBarCollapsing: false,
+      });
+    } else {
+      await WebBrowser.openBrowserAsync(initPoint);
+    }
     
     setPaymentMessage('Pagamento aberto no Mercado Pago. Volte ao app após concluir.');
   };
@@ -247,9 +255,7 @@ export default function Subscription({ onDone }: { onDone: () => void }) {
 
                 <View style={styles.limitRow}>
                   <Ionicons name="people-outline" size={20} color="#22C55E" />
-                  <Text style={styles.limit}>
-                    Até {plan.studentLimit} aluno{plan.studentLimit > 1 ? 's' : ''}
-                  </Text>
+                  <Text style={styles.limit}>{studentLimitLabel(plan.studentLimit)}</Text>
                 </View>
 
                 <View style={styles.benefits}>

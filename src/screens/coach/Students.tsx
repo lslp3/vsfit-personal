@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -7,6 +7,7 @@ import { Btn, Card, Empty, Input, Loader, Row, Screen, Select, Spacer } from '..
 import { useApp, streakOf } from '../../state/appStore';
 import { Student } from '../../domain/types';
 import { timeAgo } from '../../domain/library';
+import { SUBSCRIPTION_LIMITS, studentLimitLabel } from '../../domain/subscriptions';
 import { C, F, S, T, alpha, initials } from '../../theme';
 import { openModal, toast } from '../../state/uiStore';
 import { haptic } from '../../services/native';
@@ -30,13 +31,13 @@ export default function Students() {
   const ready = useApp((s) => s.ready);
   const students = useApp((s) => s.students);
   const sessions = useApp((s) => s.sessions);
+  const subscriptionTier = useApp((s) => s.coach.subscriptionTier);
   const deleteStudents = useApp((s) => s.deleteStudents);
   const [q, setQ] = React.useState('');
   const [filter, setFilter] = React.useState<Filter>('todos');
   const [sort, setSort] = React.useState<Sort>('nome');
   const [sel, setSel] = React.useState<Set<string>>(new Set());
   const [selectMode, setSelectMode] = React.useState(false);
-  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
   const list = React.useMemo(() => {
@@ -60,6 +61,16 @@ export default function Students() {
   const count = (f: Filter) => f === 'todos'
     ? students.length
     : students.filter((s) => s.status === f).length;
+
+  const tier = subscriptionTier ?? 'free';
+  const studentLimit = SUBSCRIPTION_LIMITS[tier];
+  const activeCount = count('ativo');
+  const atLimit = activeCount >= studentLimit;
+  const limitLabel = studentLimitLabel(studentLimit);
+  const openAddStudent = () => {
+    if (atLimit) { openModal({ type: 'studentLimit' }); return; }
+    openModal({ type: 'studentForm' });
+  };
 
   const toggle = (id: string) => {
     const next = new Set(sel);
@@ -92,50 +103,42 @@ export default function Students() {
         <View style={ss.headerText}>
           <Text style={ss.title}>Alunos</Text>
           <Text style={ss.subtitle}>
-            {count('ativo')} ativos • {count('pendente')} aguardando convite
+            {activeCount} ativos • {count('pendente')} aguardando convite
           </Text>
         </View>
-        <Pressable
-          onPress={() => openModal({ type: 'studentForm' })}
-          accessibilityRole="button"
-          accessibilityLabel="Convidar aluno"
-          hitSlop={8}
-          style={ss.addButton}
-        >
-          <Ionicons name="add" size={22} color="#FFFFFF" />
-        </Pressable>
+        {atLimit ? (
+          <Pressable
+            onPress={openAddStudent}
+            accessibilityRole="button"
+            accessibilityLabel="Limite de alunos atingido — fazer upgrade"
+            accessibilityState={{ disabled: true }}
+            hitSlop={8}
+            style={ss.limitButton}
+          >
+            <Ionicons name="lock-closed" size={14} color="#8E8E93" />
+            <Text style={ss.limitButtonLabel}>Limite Atingido</Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={openAddStudent}
+            accessibilityRole="button"
+            accessibilityLabel="Convidar aluno"
+            hitSlop={8}
+            style={ss.addButton}
+          >
+            <Ionicons name="add" size={22} color="#FFFFFF" />
+          </Pressable>
+        )}
       </Row>
 
-      <View style={ss.searchRow}>
-        <Ionicons name="search" size={17} color="#8E8E93" style={ss.searchIcon} />
-        <Input value={q} onChangeText={setQ} placeholder="Buscar por nome" style={ss.searchInput} />
-      </View>
-
-      <Row gap={9} style={{ marginTop: 10, alignItems: 'center' }}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={ss.filterScroll}
-          style={ss.filterScroller}
+      <Row gap={8} style={ss.planSortRow}>
+        <Text
+          style={[ss.planLabel, atLimit ? ss.subtitleLimit : ss.subtitlePlan]}
+          numberOfLines={1}
         >
-          {FILTERS.map((item) => {
-            const active = filter === item.key;
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() => { setFilter(item.key); haptic.phase(); }}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                style={[ss.filter, active ? ss.filterActive : ss.filterInactive]}
-              >
-                <Text style={[ss.filterLabel, active ? ss.filterLabelActive : ss.filterLabelInactive]} numberOfLines={1}>
-                  {item.label} ({count(item.key)})
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-        <View style={{ width: width < 380 ? 112 : 142 }}>
+          {atLimit ? 'Limite do plano atingido' : limitLabel}
+        </Text>
+        <View style={ss.sortSelect}>
           <Select<Sort>
             value={sort}
             onChange={setSort}
@@ -148,6 +151,35 @@ export default function Students() {
           />
         </View>
       </Row>
+
+      <View style={ss.searchRow}>
+        <Ionicons name="search" size={17} color="#8E8E93" style={ss.searchIcon} />
+        <Input value={q} onChangeText={setQ} placeholder="Buscar por nome" style={ss.searchInput} />
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={ss.filterScroll}
+        style={ss.filterScrollerRow}
+      >
+        {FILTERS.map((item) => {
+          const active = filter === item.key;
+          return (
+            <Pressable
+              key={item.key}
+              onPress={() => { setFilter(item.key); haptic.phase(); }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              style={[ss.filter, active ? ss.filterActive : ss.filterInactive]}
+            >
+              <Text style={[ss.filterLabel, active ? ss.filterLabelActive : ss.filterLabelInactive]} numberOfLines={1}>
+                {item.label} ({count(item.key)})
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       <Row style={{ justifyContent: 'space-between', marginTop: 14, marginBottom: 8 }}>
         <Text style={[T.label, { color: C.dim }]}>{list.length} aluno(s)</Text>
@@ -189,7 +221,15 @@ export default function Students() {
                   icon="person-add-outline"
                   title="Sua equipe começa com uma conexão."
                   body="Crie um convite e acompanhe cada etapa da evolução dos seus alunos."
-                  action={<Btn label="Convidar aluno" size="sm" onPress={() => openModal({ type: 'studentForm' })} />}
+                  action={
+                    <Btn
+                      label={atLimit ? 'Limite atingido' : 'Convidar aluno'}
+                      icon={atLimit ? 'lock-closed' : undefined}
+                      variant={atLimit ? 'secondary' : 'solid'}
+                      size="sm"
+                      onPress={openAddStudent}
+                    />
+                  }
                 />
               ) : (
                 <Empty
@@ -360,7 +400,10 @@ const ss = StyleSheet.create({
     fontFamily: F.body,
     fontSize: 14,
     marginTop: 4,
+    lineHeight: 19,
   },
+  subtitlePlan: { color: '#22C55E', fontFamily: F.bodyB, fontSize: 12 },
+  subtitleLimit: { color: '#E8112D', fontFamily: F.bodyB, fontSize: 12 },
   addButton: {
     width: 36,
     height: 36,
@@ -369,7 +412,23 @@ const ss = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  searchRow: { marginTop: S.lg, position: 'relative' },
+  limitButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 36,
+    borderRadius: 18,
+    paddingHorizontal: 12,
+    backgroundColor: '#141519',
+    borderWidth: 1,
+    borderColor: '#8E8E93',
+    opacity: 0.75,
+  },
+  limitButtonLabel: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 12 },
+  planSortRow: { marginTop: 2, alignItems: 'center', justifyContent: 'space-between' },
+  planLabel: { flexShrink: 1, flex: 1 },
+  sortSelect: { width: 132 },
+  searchRow: { marginTop: S.sm, position: 'relative' },
   searchIcon: { position: 'absolute', left: 13, top: 13, zIndex: 1 },
   searchInput: {
     backgroundColor: '#141519',
@@ -378,7 +437,7 @@ const ss = StyleSheet.create({
     paddingLeft: 39,
     paddingVertical: 12,
   },
-  filterScroller: { flexGrow: 0, minWidth: 0 },
+  filterScrollerRow: { marginTop: 10, minWidth: 0 },
   filterScroll: { gap: 6, paddingRight: 8 },
   filter: {
     minHeight: 34,

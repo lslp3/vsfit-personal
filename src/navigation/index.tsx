@@ -212,6 +212,7 @@ export default function Navigation() {
           <Stack.Screen name="StudentDetail" component={StudentDetailScreen} />
           <Stack.Screen name="WorkoutDetail" component={WorkoutDetailScreen} />
           <Stack.Screen name="SessionDetail" component={SessionDetailScreen} />
+          <Stack.Screen name="History" component={History} />
         </Stack.Navigator>
         {execActive && <Execution />}
       </NavigationContainer>

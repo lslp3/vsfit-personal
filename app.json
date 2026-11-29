@@ -4,12 +4,14 @@
     "slug": "vsfit-personal",
     "scheme": "vsfit",
     "version": "2.0.0",
+    "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#08091A",
+    "backgroundColor": "#0A0B0E",
     "primaryColor": "#E50914",
     "splash": {
-      "backgroundColor": "#08091A",
+      "image": "./assets/splash-icon.png",
+      "backgroundColor": "#0A0B0E",
       "resizeMode": "contain"
     },
     "assetBundlePatterns": [
@@ -30,7 +32,8 @@
     "android": {
       "package": "com.vsfit.personal",
       "adaptiveIcon": {
-        "backgroundColor": "#08091A"
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0A0B0E"
       },
       "permissions": [
         "android.permission.VIBRATE",

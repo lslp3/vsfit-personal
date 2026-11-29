@@ -14,6 +14,11 @@ export type ModalSpec =
   | { type: 'workoutPreview'; workoutId: string }
   | { type: 'guide' }
   | { type: 'plans' }
+  | { type: 'subscription' }
+  | { type: 'techPaywall' }
+  | { type: 'studentLimit' }
+  | { type: 'notesPaywall' }
+  | { type: 'loadHistoryPaywall' }
   | { type: 'session'; id: string }
   | { type: 'message' }
   | { type: 'notifications' }

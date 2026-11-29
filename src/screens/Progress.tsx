@@ -1,15 +1,16 @@
 import React from 'react';
-import { Image, Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
+import { useRoute } from '@react-navigation/native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { Avatar, Btn, Card, Empty, Field, Input, Kicker, Meter, Row, Screen, Select } from '../components/ui';
 import { daysAgo, fmtVol, todayKey, weekday } from '../domain/library';
 import { ProgressMeasurement, ProgressPhoto } from '../domain/types';
 import { useApp } from '../state/appStore';
 import { C, F, S, T, alpha } from '../theme';
-import { toast } from '../state/uiStore';
+import { openModal, toast } from '../state/uiStore';
 
 type Tab = 'measures' | 'photos' | 'performance';
 type MeasureMetric = 'weightKg' | 'waistCm' | 'hipCm';
@@ -34,7 +35,10 @@ export default function Progress() {
     role, students, sessions, progressMeasurements, progressPhotos, activeStudentId,
     addProgressMeasurement, addProgressPhoto, removeProgressPhoto,
   } = useApp();
-  const [selectedId, setSelectedId] = React.useState(activeStudentId ?? students[0]?.id ?? '');
+  const route = useRoute<any>();
+  const [selectedId, setSelectedId] = React.useState(
+    route.params?.studentId ?? activeStudentId ?? students[0]?.id ?? '',
+  );
   const [tab, setTab] = React.useState<Tab>('measures');
   const [measureMetric, setMeasureMetric] = React.useState<MeasureMetric>('weightKg');
   const [performanceMetric, setPerformanceMetric] = React.useState<PerformanceMetric>('load');
@@ -49,6 +53,8 @@ export default function Progress() {
   const [waistInput, setWaistInput] = React.useState('');
   const [hipInput, setHipInput] = React.useState('');
   const [targetInput, setTargetInput] = React.useState('');
+  const subscriptionTier = useApp((s) => s.coach.subscriptionTier);
+  const canSeeLoadHistory = subscriptionTier === 'pro' || subscriptionTier === 'premium';
   const { width: screenWidth } = useWindowDimensions();
 
   React.useEffect(() => {
@@ -213,11 +219,21 @@ export default function Progress() {
                   <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: student.status === 'ativo' ? C.green : C.dim }} />
                 </Row>
                 <Text style={[T.tiny, { marginTop: 3 }]}>Aluno desde {dateLabel(student.since)}</Text>
-                <Pressable onPress={() => setShowHistory((visible) => !visible)} style={{ marginTop: 7, alignSelf: 'flex-start' }}>
+                <Pressable
+                  onPress={() => {
+                    if (!canSeeLoadHistory) { openModal({ type: 'loadHistoryPaywall' }); return; }
+                    setShowHistory((visible) => !visible);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !canSeeLoadHistory }}
+                  style={lhp.historyButton}
+                >
                   <Row gap={5}>
-                    <Ionicons name="calendar-outline" size={13} color={C.orange} />
-                    <Text style={{ color: C.orange, fontFamily: F.bodyS, fontSize: 10.5 }}>
-                      {showHistory ? 'Ocultar histórico' : 'Ver Histórico Completo'}
+                    <Ionicons name={canSeeLoadHistory ? 'calendar-outline' : 'lock-closed'} size={13} color={canSeeLoadHistory ? C.orange : C.brand} />
+                    <Text style={[lhp.historyLabel, !canSeeLoadHistory && lhp.historyLabelLocked]}>
+                      {canSeeLoadHistory
+                        ? (showHistory ? 'Ocultar histórico' : 'Ver Histórico Completo')
+                        : 'Desbloquear Performance'}
                     </Text>
                   </Row>
                 </Pressable>
@@ -351,7 +367,35 @@ export default function Progress() {
                   ))}
                 </Row>
               </Card>
-              {exerciseOptions.length > 0 ? (
+              {!canSeeLoadHistory ? (
+                <Card style={lhp.card}>
+                  <View style={lhp.iconBox}>
+                    <Ionicons name="lock-closed" size={23} color="#E8112D" />
+                  </View>
+                  <Text style={lhp.title}>Histórico de cargas</Text>
+                  <Text style={lhp.body}>
+                    Desbloqueie o histórico de cargas para acompanhar a evolução dos seus alunos.
+                  </Text>
+                  <Row gap={8} style={{ marginTop: 14, flexWrap: 'wrap' }}>
+                    <View style={lhp.benefit}>
+                      <Ionicons name="checkmark-circle" size={14} color="#22C55E" />
+                      <Text style={lhp.benefitLabel}>Progressão por exercício</Text>
+                    </View>
+                    <View style={lhp.benefit}>
+                      <Ionicons name="checkmark-circle" size={14} color="#22C55E" />
+                      <Text style={lhp.benefitLabel}>Volume por sessão</Text>
+                    </View>
+                  </Row>
+                  <Pressable
+                    onPress={() => openModal({ type: 'loadHistoryPaywall' })}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [lhp.button, pressed && lhp.buttonPressed]}
+                  >
+                    <Text style={lhp.buttonLabel}>Fazer Upgrade</Text>
+                    <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
+                  </Pressable>
+                </Card>
+              ) : exerciseOptions.length > 0 ? (
                 <Card style={{ marginTop: 9 }}>
                   <Text style={T.h3}>Progressão por exercício</Text>
                   <View style={{ marginTop: 10 }}>
@@ -382,7 +426,7 @@ export default function Progress() {
             </>
           )}
 
-          {showHistory && (
+          {showHistory && canSeeLoadHistory && (
             <Card style={{ marginTop: S.md }}>
               <Text style={T.h3}>Histórico de treinos</Text>
               {mine.length ? mine.slice().reverse().map((session) => (
@@ -429,6 +473,31 @@ export default function Progress() {
     </Screen>
   );
 }
+
+const lhp = StyleSheet.create({
+  historyButton: { marginTop: 7, alignSelf: 'flex-start' },
+  historyLabel: { color: '#E8112D', fontFamily: F.bodyS, fontSize: 10.5 },
+  historyLabelLocked: { color: '#E8112D' },
+  card: {
+    marginTop: 9, padding: 16, borderRadius: 16,
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+  },
+  iconBox: {
+    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(232, 17, 45, 0.12)', borderWidth: 1, borderColor: '#E8112D',
+  },
+  title: { color: '#FFFFFF', fontFamily: F.disp, fontSize: 17, fontWeight: '700', marginTop: 12 },
+  body: { color: '#8E8E93', fontFamily: F.body, fontSize: 13, lineHeight: 19, marginTop: 7 },
+  benefit: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  benefitLabel: { color: '#FFFFFF', fontFamily: F.body, fontSize: 11 },
+  button: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+    alignSelf: 'flex-start', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10,
+    backgroundColor: '#E8112D',
+  },
+  buttonPressed: { opacity: 0.85 },
+  buttonLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 12, fontWeight: '600' },
+});
 
 function TabButton({ label, icon, selected, onPress }: { label: string; icon: keyof typeof Ionicons.glyphMap; selected: boolean; onPress: () => void }) {
   return (

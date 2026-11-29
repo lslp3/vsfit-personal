@@ -8,7 +8,7 @@ import { Repo } from '../data/repo';
 import { emptyData, newInviteCode } from '../data/seed';
 import { daysAgo, todayKey, uid } from '../domain/library';
 import { checkProgramExpiration } from '../domain/programs';
-import { SUBSCRIPTION_LIMITS } from '../domain/subscriptions';
+import { SUBSCRIPTION_LIMITS, studentLimitLabel } from '../domain/subscriptions';
 import { setSoundEnabled } from '../engine/audio';
 import { setHapticsEnabled } from '../services/native';
 import { toast } from './uiStore';
@@ -81,6 +81,16 @@ interface AppState extends AppData {
 const blank = emptyData();
 let bootstrapAttempt = 0;
 
+/** Evita keys duplicadas no React quando o mesmo id entra duas vezes no store. */
+function uniqueById<T extends { id: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+}
+
 export const useApp = create<AppState>((set, get) => ({
   ...blank,
   ready: false,
@@ -98,6 +108,10 @@ export const useApp = create<AppState>((set, get) => ({
     try {
       const d = await repo.load();
       if (attempt !== bootstrapAttempt) return;
+      d.workouts = uniqueById(d.workouts ?? []);
+      d.students = uniqueById(d.students ?? []);
+      d.programs = uniqueById(d.programs ?? []);
+      d.sessions = uniqueById(d.sessions ?? []);
 
       // Programas vencidos com exclusao automatica: remove os treinos do programa.
       const expiredIds = new Set(
@@ -136,11 +150,14 @@ export const useApp = create<AppState>((set, get) => ({
 
   async upsertStudent(input) {
     const existing = input.id ? get().students.find((s) => s.id === input.id) : undefined;
+    const notesLocked = get().coach.subscriptionTier === 'free' && get().mode === 'supabase' && get().role === 'coach';
+    if (notesLocked) input = { ...input, notes: existing?.notes ?? '' };
     if (!existing && get().mode === 'supabase' && get().role === 'coach') {
       const tier = get().coach.subscriptionTier ?? 'free';
       const limit = SUBSCRIPTION_LIMITS[tier];
-      if (get().students.length >= limit) {
-        throw new Error(`Seu plano ${tier.toUpperCase()} permite até ${limit} aluno(s). Faça upgrade para adicionar mais.`);
+      const activeCount = get().students.filter((s) => s.status === 'ativo').length;
+      if (activeCount >= limit) {
+        throw new Error(`Seu plano ${tier.toUpperCase()} permite ${studentLimitLabel(limit).toLocaleLowerCase('pt-BR')}. Faça upgrade para adicionar mais.`);
       }
     }
     const s: Student = existing
@@ -241,7 +258,7 @@ export const useApp = create<AppState>((set, get) => ({
         updatedAt: Date.now(),
         items: w.items.map((item) => ({ ...item, eid: uid() })),
       }));
-    set({ programs: [copy, ...get().programs], workouts: [...copies, ...get().workouts] });
+    set({ programs: uniqueById([copy, ...get().programs]), workouts: uniqueById([...copies, ...get().workouts]) });
     await repo.saveProgram(copy);
     for (const w of copies) await repo.saveWorkout(w);
     toast(`Programa duplicado como modelo com ${copies.length} treino(s).`, 'ok');
@@ -259,6 +276,10 @@ export const useApp = create<AppState>((set, get) => ({
   async saveNotes(id, notes) {
     const s = get().students.find((x) => x.id === id);
     if (!s) return;
+    const tier = get().coach.subscriptionTier ?? 'free';
+    if (tier === 'free' && get().mode === 'supabase' && get().role === 'coach') {
+      throw new Error('Notas técnicas exclusivas do Pro. Faça upgrade para desbloquear.');
+    }
     const next = { ...s, notes };
     set({ students: get().students.map((x) => (x.id === id ? next : x)) });
     await repo.saveStudent(next);
@@ -267,8 +288,13 @@ export const useApp = create<AppState>((set, get) => ({
 
   async upsertWorkout(w) {
     const exists = get().workouts.some((x) => x.id === w.id);
-    await repo.saveWorkout(w);
-    set({ workouts: exists ? get().workouts.map((x) => (x.id === w.id ? w : x)) : [w, ...get().workouts] });
+    const tier = get().coach.subscriptionTier;
+    const notesLocked = tier !== 'pro' && tier !== 'premium' && get().mode === 'supabase' && get().role === 'coach';
+    const safe = notesLocked
+      ? { ...w, desc: get().workouts.find((x) => x.id === w.id)?.desc ?? '' }
+      : w;
+    await repo.saveWorkout(safe);
+    set({ workouts: uniqueById(exists ? get().workouts.map((x) => (x.id === w.id ? safe : x)) : [safe, ...get().workouts]) });
   },
 
   async deleteWorkout(id) {
@@ -278,7 +304,7 @@ export const useApp = create<AppState>((set, get) => ({
     await repo.removeWorkout(id);
     toast('Treino excluído.', 'warn', {
       label: 'Desfazer',
-      fn: async () => { set({ workouts: [w, ...get().workouts] }); await repo.saveWorkout(w); toast('Treino restaurado.', 'ok'); },
+      fn: async () => { set({ workouts: uniqueById([w, ...get().workouts]) }); await repo.saveWorkout(w); toast('Treino restaurado.', 'ok'); },
     });
   },
 
@@ -286,7 +312,7 @@ export const useApp = create<AppState>((set, get) => ({
     const w = get().workouts.find((x) => x.id === id);
     if (!w) return;
     const copy: Workout = { ...w, id: generateUUID(), title: `${w.title} (cópia)`, updatedAt: Date.now(), items: w.items.map((i) => ({ ...i, eid: uid() })) };
-    set({ workouts: [copy, ...get().workouts] });
+    set({ workouts: uniqueById([copy, ...get().workouts]) });
     await repo.saveWorkout(copy);
     toast('Treino duplicado.', 'ok');
   },

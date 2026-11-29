@@ -147,17 +147,19 @@ export async function getCurrentUser() {
 export async function getSubscriptionProfile(userId?: string): Promise<{
   tier: SubscriptionTier | null;
   expiresAt: string | null;
+  lastPaymentId: string | null;
 }> {
   const id = userId ?? (await getCurrentUser())?.id;
-  if (!id) return { tier: null, expiresAt: null };
+  if (!id) return { tier: null, expiresAt: null, lastPaymentId: null };
   const { data, error } = await supabase!
     .from('profiles')
-    .select('subscription_tier, subscription_expires_at')
+    .select('subscription_tier, subscription_expires_at, subscription_last_payment_id')
     .eq('id', id)
     .maybeSingle();
   if (error) throw error;
   return {
     tier: (data?.subscription_tier as SubscriptionTier | null) ?? null,
     expiresAt: data?.subscription_expires_at ?? null,
+    lastPaymentId: data?.subscription_last_payment_id ?? null,
   };
 }

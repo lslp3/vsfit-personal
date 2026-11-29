@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   ActivityIndicator, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput,
-  TextStyle, View, ViewStyle, Platform, Switch as RNSwitch, useWindowDimensions,
+  TextStyle, View, ViewStyle, Platform, Switch as RNSwitch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -467,10 +467,9 @@ export function SectionHead({ title, right }: { title: string; right?: React.Rea
 }
 
 export function Screen({ children, pad = true, padTop = S.lg }: { children: React.ReactNode; pad?: boolean; padTop?: number }) {
-  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // Sistema/Estados e adaptacao: 16px em 360, 24px em 390 e 428.
-  const gutter = width >= 390 ? GRID + 8 : GRID;
+  // Padding lateral padrao de tela: 16px em todos os dispositivos.
+  const gutter = GRID;
 
   return (
     <ScrollView

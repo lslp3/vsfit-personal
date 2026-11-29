@@ -21,7 +21,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     tier: 'pro',
     name: 'Pro',
     monthlyPrice: 49.9,
-    studentLimit: 15,
+    studentLimit: 50,
     recommended: true,
     benefits: ['Treinos ilimitados', 'Exportação em PDF', 'Histórico completo', 'Vídeos HD'],
   },
@@ -29,16 +29,25 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     tier: 'premium',
     name: 'Premium',
     monthlyPrice: 99.9,
-    studentLimit: 50,
-    benefits: ['Tudo do Pro incluso', 'Branding personalizado', 'Suporte VIP'],
+    studentLimit: 9999,
+    benefits: ['Alunos ilimitados', 'Tudo do Pro incluso', 'Branding personalizado', 'Suporte VIP'],
   },
 ];
 
 export const SUBSCRIPTION_LIMITS: Record<SubscriptionTier, number> = {
   free: 1,
-  pro: 15,
-  premium: 50,
+  pro: 50,
+  premium: 9999,
 };
+
+/** 9999 é o teto usado para representar "ilimitado". */
+export function isUnlimitedStudents(limit: number) {
+  return limit >= 9999;
+}
+
+export function studentLimitLabel(limit: number) {
+  return isUnlimitedStudents(limit) ? 'Alunos ilimitados' : `Até ${limit} aluno${limit > 1 ? 's' : ''}`;
+}
 
 export const YEARLY_DISCOUNT = 0.2;
 

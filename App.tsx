@@ -16,7 +16,7 @@ import ModalHost from './src/modals/ModalHost';
 import Toasts from './src/components/Toasts';
 import Auth from './src/screens/Auth';
 import { onAuthChange, getCurrentUser, signOut, restorePasswordRecovery, getSubscriptionProfile } from './src/data/auth';
-import { hasSupabase } from './src/data/client';
+import { hasSupabase, supabase } from './src/data/client';
 import { Btn } from './src/components/ui';
 import PasswordRecovery from './src/screens/PasswordRecovery';
 import Subscription from './src/screens/auth/Subscription';
@@ -62,7 +62,37 @@ export default function App() {
     let isMounted = true;
     let unsubscribe: (() => void) | undefined;
     let linkingSubscription: { remove: () => void } | undefined;
+    let profileChannel: { unsubscribe: () => unknown } | undefined;
     let activeUserId: string | null = null;
+
+    // Webhook/SQL alterando profiles reflete no store sem reiniciar o app.
+    const watchProfile = (userId: string) => {
+      if (!supabase) return;
+      try {
+        profileChannel?.unsubscribe();
+        profileChannel = supabase
+          .channel(`profile:${userId}`)
+          .on(
+            'postgres_changes',
+            { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` },
+            (payload: any) => {
+              const row = payload?.new;
+              if (!row) return;
+              const state = useApp.getState();
+              useApp.setState({
+                coach: {
+                  ...state.coach,
+                  subscriptionTier: row.subscription_tier ?? null,
+                  subscriptionExpiresAt: row.subscription_expires_at ?? null,
+                },
+              });
+            },
+          )
+          .subscribe();
+      } catch (error) {
+        console.warn('⚠️ Não foi possível observar alterações do perfil:', error);
+      }
+    };
 
     const init = async () => {
       try {
@@ -97,6 +127,7 @@ export default function App() {
               activeUserId = u.id;
               await bootstrap();
               await applySubscriptionProfile(u.id);
+              watchProfile(u.id);
               if (isMounted) setUser(u);
               void initPushNotifications(u.id);
             }
@@ -109,12 +140,15 @@ export default function App() {
             if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
             if (!u) {
               activeUserId = null;
+              profileChannel?.unsubscribe();
+              profileChannel = undefined;
               setUser(null);
               return;
             }
             if (activeUserId === u.id) return;
             activeUserId = u.id;
             void applySubscriptionProfile(u.id);
+            watchProfile(u.id);
             void initPushNotifications(u.id);
           });
         } else {
@@ -133,6 +167,7 @@ export default function App() {
     return () => {
       isMounted = false;
       if (unsubscribe) unsubscribe();
+      profileChannel?.unsubscribe();
       linkingSubscription?.remove();
     };
   }, []);

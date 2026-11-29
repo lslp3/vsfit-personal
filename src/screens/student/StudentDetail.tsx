@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { C, F, S, T, alpha } from '../../theme';
@@ -14,7 +14,7 @@ type Tab = 'overview' | 'workouts' | 'history' | 'notes';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'Visão geral' },
   { key: 'workouts', label: 'Treinos' },
-  { key: 'history', label: 'Histórico' },
+  { key: 'history', label: 'Sessões' },
   { key: 'notes', label: 'Notas' },
 ];
 
@@ -138,6 +138,10 @@ export default function StudentDetail() {
   const nav = useNavigation<any>();
   const route = useRoute<any>();
   const { students, workouts, sessions, activeStudentId, role, saveNotes, toggleStudentStatus, deleteStudents } = useApp();
+  const subscriptionTier = useApp((s) => s.coach.subscriptionTier);
+  const canUseNotes = subscriptionTier === 'pro' || subscriptionTier === 'premium';
+  const canSeeLoadHistory = subscriptionTier === 'pro' || subscriptionTier === 'premium';
+  const historyLocked = role === 'coach' && !canSeeLoadHistory;
 
   const st = students.find((s) => s.id === route.params?.studentId)
     ?? students.find((s) => s.id === activeStudentId)
@@ -163,7 +167,15 @@ export default function StudentDetail() {
   }
 
   const mine = sessions.filter((s) => s.studentId === st.id);
-  const assigned = workouts.filter((w) => w.studentId === st.id).sort((a, b) => b.updatedAt - a.updatedAt);
+  const seenWorkoutIds = new Set<string>();
+  const assigned = workouts
+    .filter((w) => w.studentId === st.id)
+    .filter((w) => {
+      if (seenWorkoutIds.has(w.id)) return false;
+      seenWorkoutIds.add(w.id);
+      return true;
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt);
   const streak = streakOf(st.id, sessions);
   const week = last7(mine);
   const weekVolume = week.map((d) => ({
@@ -217,13 +229,17 @@ export default function StudentDetail() {
 
   return (
     <Screen padTop={S.sm}>
-      <Card>
-        <Row gap={12}>
-          <Avatar name={st.name} id={st.id} size={52} />
-          <View style={{ flex: 1, minWidth: 0 }}>
+      <Card style={ss.profileCard}>
+        <Row gap={10} style={ss.profileRow}>
+          {st.avatarUrl ? (
+            <Image source={{ uri: st.avatarUrl }} style={ss.profileAvatarImage} resizeMode="cover" />
+          ) : (
+            <Avatar name={st.name} id={st.id} size={44} />
+          )}
+          <View style={ss.profileInfo}>
             <Text style={T.h2} numberOfLines={1}>{st.name}</Text>
-            <Text style={[T.tiny, { marginTop: 2 }]}>Desde {fmtSince(st.since)}</Text>
-            <Row gap={6} style={{ marginTop: 8, flexWrap: 'wrap' }}>
+            <Text style={[T.tiny, ss.profileSince]}>Desde {fmtSince(st.since)}</Text>
+            <Row gap={6} style={ss.profileChips}>
               <Chip
                 label={STATUS_LABEL[st.status] ?? st.status}
                 color={st.status === 'ativo' ? C.green : st.status === 'pendente' ? C.amber : C.dim}
@@ -231,6 +247,16 @@ export default function StudentDetail() {
               />
               <Chip label={`${st.goal} • ${streak} dias de sequência`} />
             </Row>
+            {role === 'coach' && (
+              <Btn
+                label="Ver evolução"
+                icon="stats-chart-outline"
+                size="sm"
+                variant="secondary"
+                style={ss.evolutionButton}
+                onPress={() => nav.navigate('Progress', { studentId: st.id })}
+              />
+            )}
           </View>
         </Row>
       </Card>
@@ -353,37 +379,61 @@ export default function StudentDetail() {
 
       {tab === 'history' ? (
         <>
-          <SectionHead
-            title="Histórico"
-            right={<Btn label="Abrir histórico" icon="chevron-forward" size="sm" variant="quiet" onPress={() => nav.navigate('History')} />}
-          />
+          <Row gap={8} style={ss.sessionsHeader}>
+            <Text style={ss.sessionsTitle}>Sessões</Text>
+            <Row gap={6} style={ss.sessionsActions}>
+              {historyLocked ? (
+                <Row gap={3} style={ss.proBadge}>
+                  <Ionicons name="lock-closed" size={10} color="#E8112D" />
+                  <Text style={ss.proBadgeLabel}>Pro</Text>
+                </Row>
+              ) : null}
+              <Btn
+                label="Abrir histórico"
+                icon="chevron-forward"
+                size="sm"
+                variant="quiet"
+                onPress={() => nav.navigate('History')}
+              />
+            </Row>
+          </Row>
           {groups.length ? groups.map((group) => (
             <View key={group.label}>
-              <Text style={[T.label, { marginTop: 10, marginBottom: 6, color: C.dim }]}>{group.label}</Text>
-              <Card style={{ padding: 0, overflow: 'hidden' }}>
+              <Text style={ss.sessionGroupLabel}>{group.label}</Text>
+              <View>
                 {group.items.map((s) => (
                   <Pressable
                     key={s.id}
                     onPress={() => openModal({ type: 'session', id: s.id })}
-                    style={({ pressed }) => [ss.row, pressed && { opacity: 0.7 }]}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [ss.sessionCard, pressed && ss.sessionPressed]}
                   >
-                    <Text style={[T.mono, { color: C.dim, width: 52 }]}>{fmtDate(s.ts).split(', ')[1]}</Text>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={[T.h3, { fontSize: 13.5 }]} numberOfLines={1}>{s.title}</Text>
-                      <Text style={[T.tiny, { marginTop: 1 }]} numberOfLines={1}>
-                        {mmss(s.duration)} · {fmtVol(s.volume)} kg · RPE {s.rpeAvg ?? '—'}
-                      </Text>
+                    <View style={ss.sessionRow}>
+                      <View style={ss.sessionDate}>
+                        <Text style={ss.sessionDay}>
+                          {String(new Date(s.ts).getDate()).padStart(2, '0')}
+                        </Text>
+                        <Text style={ss.sessionMonth}>{monthShort(new Date(s.ts))}</Text>
+                      </View>
+                      <View style={ss.sessionInfo}>
+                        <Text style={[T.h3, ss.sessionTitle]} numberOfLines={1}>{s.title}</Text>
+                        <Text style={[T.tiny, ss.sessionMeta]} numberOfLines={1}>
+                          {mmss(s.duration)} · {fmtVol(s.volume)} kg · RPE {s.rpeAvg ?? '—'}
+                        </Text>
+                      </View>
+                      <Chip label={s.partial ? 'Parcial' : 'Completo'} color={s.partial ? C.amber : C.green} filled />
                     </View>
-                    <Chip label={s.partial ? 'Parcial' : 'Completo'} color={s.partial ? C.amber : C.green} filled />
                   </Pressable>
                 ))}
-              </Card>
+              </View>
             </View>
           )) : (
             <Card><Empty icon="time-outline" title="Nenhuma sessão registrada" body="As sessões concluídas aparecem aqui." /></Card>
           )}
-          <Text style={[T.tiny, { marginTop: 12, color: C.mut }]}>
-            {history.length} sessões no total • {st.adherence != null ? `${st.adherence}%` : '—'} de adesão
+          <Text style={ss.sessionsFooter}>
+            {st.adherence != null
+              ? `${history.length} sessões no total • ${st.adherence}% de adesão`
+              : `${history.length} sessões no total`}
           </Text>
         </>
       ) : null}
@@ -401,26 +451,49 @@ export default function StudentDetail() {
 
           {role === 'coach' ? (
             <>
-              <Input
-                value={notes}
-                onChangeText={setNotes}
-                multiline
-                placeholder="Priorize controle na fase excêntrica..."
-                placeholderTextColor="#8E8E93"
-                style={ss.notesInput}
-              />
+              {canUseNotes ? (
+                <>
+                  <Input
+                    value={notes}
+                    onChangeText={setNotes}
+                    multiline
+                    placeholder="Priorize controle na fase excêntrica..."
+                    placeholderTextColor="#8E8E93"
+                    style={ss.notesInput}
+                  />
 
-              <Pressable
-                onPress={() => {
-                  void saveNotes(st.id, notes)
-                    .then(() => setNotesEditedAt(Date.now()))
-                    .catch(() => {});
-                }}
-                accessibilityRole="button"
-                style={({ pressed }) => [ss.saveNotesButton, pressed && ss.saveNotesPressed]}
-              >
-                <Text style={ss.saveNotesLabel}>Salvar notas</Text>
-              </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      void saveNotes(st.id, notes)
+                        .then(() => setNotesEditedAt(Date.now()))
+                        .catch(() => {});
+                    }}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [ss.saveNotesButton, pressed && ss.saveNotesPressed]}
+                  >
+                    <Text style={ss.saveNotesLabel}>Salvar notas</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <Pressable
+                  onPress={() => openModal({ type: 'notesPaywall' })}
+                  accessibilityRole="button"
+                  accessibilityLabel="Notas técnicas exclusivas do Pro"
+                  style={({ pressed }) => [ss.notesLockedCard, pressed && ss.notesLockedPressed]}
+                >
+                  <View style={ss.notesLockedIcon}>
+                    <Ionicons name="lock-closed" size={20} color="#E8112D" />
+                  </View>
+                  <Text style={ss.notesLockedTitle}>Notas técnicas exclusivas do Pro</Text>
+                  <Text style={ss.notesLockedBody}>
+                    Registre observações por aluno e acompanhe cada ajuste ao longo dos treinos.
+                  </Text>
+                  <View style={ss.notesLockedCta}>
+                    <Text style={ss.notesLockedCtaLabel}>Fazer Upgrade</Text>
+                    <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
+                  </View>
+                </Pressable>
+              )}
 
               <View style={ss.notesActions}>
                 <Pressable
@@ -574,6 +647,107 @@ const ss = StyleSheet.create({
     fontWeight: '400',
     marginTop: 4,
   },
+  sessionsHeader: {
+    marginTop: S.md,
+    marginBottom: S.sm,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sessionsActions: {
+    alignItems: 'center',
+  },
+  proBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E8112D',
+    backgroundColor: '#141519',
+  },
+  proBadgeLabel: {
+    color: '#E8112D', fontFamily: F.bodyS, fontSize: 10, fontWeight: '700',
+  },
+  sessionsTitle: {
+    fontFamily: F.disp,
+    fontSize: 20,
+    fontWeight: '700',
+    color: C.text,
+    flexShrink: 1,
+  },
+  sessionGroupLabel: {
+    fontFamily: F.bodyB,
+    fontSize: 12,
+    color: '#8E8E93',
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  sessionCard: {
+    backgroundColor: '#141519',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    marginBottom: 8,
+  },
+  sessionPressed: { opacity: 0.88 },
+  sessionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  sessionDate: { width: 56, alignItems: 'center' },
+  sessionDay: {
+    color: '#8E8E93', fontFamily: F.bodyB, fontSize: 14, fontWeight: '700',
+  },
+  sessionMonth: {
+    color: '#8E8E93', fontFamily: F.bodyS, fontSize: 11, marginTop: 2,
+  },
+  sessionInfo: { flex: 1, minWidth: 0 },
+  sessionTitle: {
+    color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 13.5, fontWeight: '600',
+  },
+  sessionMeta: {
+    color: '#8E8E93', fontFamily: F.bodyS, fontSize: 11.5, marginTop: 3,
+  },
+  sessionsFooter: {
+    fontFamily: F.body,
+    fontSize: 12,
+    color: '#8E8E93',
+    marginTop: 12,
+  },
+  notesLockedCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    backgroundColor: '#141519',
+    alignItems: 'center',
+    paddingVertical: 22,
+    paddingHorizontal: 18,
+    marginBottom: 18,
+  },
+  notesLockedPressed: { opacity: 0.88 },
+  notesLockedIcon: {
+    width: 42, height: 42, borderRadius: 21,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(232, 17, 45, 0.12)', borderWidth: 1, borderColor: '#E8112D',
+  },
+  notesLockedTitle: {
+    color: '#FFFFFF', fontFamily: F.disp, fontSize: 15, fontWeight: '700',
+    textAlign: 'center', marginTop: 10,
+  },
+  notesLockedBody: {
+    color: '#8E8E93', fontFamily: F.body, fontSize: 12, lineHeight: 17,
+    textAlign: 'center', marginTop: 6,
+  },
+  notesLockedCta: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    borderRadius: 10, backgroundColor: '#E8112D',
+    paddingHorizontal: 14, paddingVertical: 8, marginTop: 12,
+  },
+  notesLockedCtaLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 12, fontWeight: '600' },
   notesInput: {
     backgroundColor: '#1C1D22',
     borderWidth: 0,
@@ -665,6 +839,21 @@ const ss = StyleSheet.create({
   },
 
   // Aba Visão geral — dashboard compacto.
+  profileCard: { paddingVertical: 10, paddingHorizontal: 14 },
+  profileRow: { gap: 10, alignItems: 'flex-start' },
+  profileAvatarImage: {
+    width: 44, height: 44, borderRadius: 13,
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+  },
+  profileInfo: { flex: 1, minWidth: 0 },
+  profileSince: { marginTop: 0 },
+  profileChips: { marginTop: 5, flexWrap: 'wrap' },
+  evolutionButton: {
+    alignSelf: 'flex-start',
+    marginTop: 6,
+    minHeight: 32,
+    paddingVertical: 5,
+  },
   overview: { width: '100%', gap: 12, marginTop: S.md },
   metricGrid: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   metricCard: {

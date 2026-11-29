@@ -33,6 +33,9 @@ export default function Builder() {
   const route = useRoute<any>();
   const insets = useSafeAreaInsets();
   const students = useApp((s) => s.students);
+  const subscriptionTier = useApp((s) => s.coach.subscriptionTier);
+  const canUseAdvanced = subscriptionTier === 'pro' || subscriptionTier === 'premium';
+  const canUseNotes = canUseAdvanced;
   const upsert = useApp((s) => s.upsertWorkout);
   const start = useExec((s) => s.start);
   const d = useBuilder((s) => s.draft);
@@ -62,8 +65,13 @@ export default function Builder() {
 
   if (!d) return null;
 
-  const patchItem = (i: number, p: Partial<WorkoutItem>) =>
+  const patchItem = (i: number, p: Partial<WorkoutItem>) => {
+    if (!canUseAdvanced && p.tech && p.tech !== 'normal') {
+      openModal({ type: 'techPaywall' });
+      return;
+    }
     updateDraft((draft) => ({ ...draft, items: draft.items.map((item, index) => index === i ? { ...item, ...p } : item) }));
+  };
 
   const save = async () => {
     if (!d.title.trim()) { toast('Dê um nome ao treino antes de salvar.', 'err'); return; }
@@ -191,17 +199,41 @@ export default function Builder() {
           </View>
 
           <View style={bs.fieldBlock}>
-            <Text style={bs.fieldLabel}>Descrição</Text>
-            <TextInput
-              value={d.desc}
-              onChangeText={(v) => updateDraft((draft) => ({ ...draft, desc: v }))}
-              placeholder="Controle o movimento. Sinta cada fase."
-              placeholderTextColor="#8E8E93"
-              multiline
-              textAlignVertical="top"
-              accessibilityLabel="Descrição do treino"
-              style={bs.descriptionInput}
-            />
+            <Text style={bs.fieldLabel}>Observações técnicas</Text>
+            {canUseNotes ? (
+              <TextInput
+                value={d.desc}
+                onChangeText={(v) => updateDraft((draft) => ({ ...draft, desc: v }))}
+                placeholder="Controle o movimento. Sinta cada fase."
+                placeholderTextColor="#8E8E93"
+                multiline
+                textAlignVertical="top"
+                accessibilityLabel="Descrição do treino"
+                style={bs.descriptionInput}
+              />
+            ) : (
+              <Pressable
+                onPress={() => openModal({ type: 'notesPaywall' })}
+                accessibilityRole="button"
+                accessibilityLabel="Notas técnicas exclusivas do Pro"
+                style={({ pressed }) => [bs.notesLocked, pressed && bs.notesLockedPressed]}
+              >
+                <View style={bs.notesLockedContent} pointerEvents="none">
+                  <TextInput
+                    value={d.desc}
+                    onChangeText={() => {}}
+                    editable={false}
+                    multiline
+                    textAlignVertical="top"
+                    style={bs.descriptionInput}
+                  />
+                </View>
+                <View style={bs.notesLockedOverlay}>
+                  <Ionicons name="lock-closed" size={16} color="#E8112D" />
+                  <Text style={bs.notesLockedLabel}>Notas técnicas exclusivas do Pro</Text>
+                </View>
+              </Pressable>
+            )}
           </View>
 
           <View style={bs.summaryRow}>
@@ -252,6 +284,8 @@ export default function Builder() {
             idx={idx}
             patch={patchItem}
             expanded={expandedItemId === item.eid}
+            canUseAdvanced={canUseAdvanced}
+            onUpgrade={() => openModal({ type: 'techPaywall' })}
             onToggle={() => setExpandedItemId((current) => current === item.eid ? null : item.eid)}
           />
         ))}
@@ -277,11 +311,13 @@ export default function Builder() {
   );
 }
 
-function Dropdown<T extends string>({ value, options, onChange, placeholder }: {
+function Dropdown<T extends string>({ value, options, onChange, placeholder, lockedValues, onLocked }: {
   value: T | '';
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
   placeholder?: string;
+  lockedValues?: ReadonlySet<T>;
+  onLocked?: (v: T) => void;
 }) {
   const [open, setOpen] = React.useState(false);
   const current = options.find((option) => option.value === value);
@@ -302,18 +338,40 @@ function Dropdown<T extends string>({ value, options, onChange, placeholder }: {
       {open && (
         <View style={bs.dropdownList}>
           <ScrollView style={bs.dropdownScroll} nestedScrollEnabled showsVerticalScrollIndicator={false}>
-            {options.map((option) => (
-              <Pressable
-                key={option.value}
-                onPress={() => { onChange(option.value); setOpen(false); }}
-                accessibilityRole="button"
-                style={({ pressed }) => [bs.dropdownOption, pressed && bs.pressed]}
-              >
-                <Text style={[bs.dropdownOptionLabel, option.value === value && bs.dropdownOptionLabelActive]} numberOfLines={1}>
-                  {option.label}
-                </Text>
-              </Pressable>
-            ))}
+            {options.map((option) => {
+              const locked = !!lockedValues?.has(option.value);
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => {
+                    setOpen(false);
+                    if (locked) { onLocked?.(option.value); return; }
+                    onChange(option.value);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: locked }}
+                  style={({ pressed }) => [
+                    bs.dropdownOption,
+                    locked && bs.dropdownOptionLocked,
+                    !locked && pressed && bs.pressed,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      bs.dropdownOptionLabel,
+                      option.value === value && bs.dropdownOptionLabelActive,
+                      locked && bs.dropdownOptionLabelLocked,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {option.label}
+                  </Text>
+                  {locked && (
+                    <Ionicons name="lock-closed" size={14} color="#E8112D" style={bs.dropdownLock} />
+                  )}
+                </Pressable>
+              );
+            })}
           </ScrollView>
         </View>
       )}
@@ -321,11 +379,17 @@ function Dropdown<T extends string>({ value, options, onChange, placeholder }: {
   );
 }
 
-function ExerciseItem({ item, idx, patch, expanded, onToggle }: {
+const ADVANCED_TECHNIQUES: ReadonlySet<Technique> = new Set(
+  TECH_KEYS.filter((tech) => tech !== 'normal'),
+);
+
+function ExerciseItem({ item, idx, patch, expanded, canUseAdvanced, onUpgrade, onToggle }: {
   item: WorkoutItem;
   idx: number;
   patch: (i: number, p: Partial<WorkoutItem>) => void;
   expanded: boolean;
+  canUseAdvanced: boolean;
+  onUpgrade: () => void;
   onToggle: () => void;
 }) {
   const ex = exById(item.exId);
@@ -411,11 +475,29 @@ function ExerciseItem({ item, idx, patch, expanded, onToggle }: {
 
       {expanded && (
         <View style={bs.techniquePanel}>
-          <Text style={bs.fieldLabel}>Técnica</Text>
+          <View style={bs.techniqueHeading}>
+            <Text style={bs.fieldLabel}>Técnica</Text>
+            {canUseAdvanced ? (
+              <View style={bs.proHint}>
+                <Ionicons name="checkmark-circle" size={11} color="#22C55E" />
+                <Text style={bs.proHintLabelUnlocked}>Pro liberado</Text>
+              </View>
+            ) : (
+              <View style={bs.proHint}>
+                <Ionicons name="lock-closed" size={11} color="#E8112D" />
+                <Text style={bs.proHintLabel}>Avançadas: Pro</Text>
+              </View>
+            )}
+          </View>
           <Dropdown<Technique>
             value={item.tech}
             onChange={(v) => patch(idx, { tech: v })}
-            options={TECH_KEYS.map((tech) => ({ value: tech, label: TECHS[tech].name }))}
+            options={TECH_KEYS.map((tech) => ({
+              value: tech,
+              label: TECHS[tech].name,
+            }))}
+            lockedValues={canUseAdvanced ? undefined : ADVANCED_TECHNIQUES}
+            onLocked={onUpgrade}
           />
           <ParamGrid item={item} idx={idx} patch={patch} />
           <View style={bs.tempoRow}>
@@ -598,6 +680,21 @@ const bs = StyleSheet.create({
     fontFamily: F.body,
     fontSize: 14,
   },
+  notesLocked: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    backgroundColor: '#141519',
+    overflow: 'hidden',
+  },
+  notesLockedPressed: { opacity: 0.85 },
+  notesLockedContent: { opacity: 0.3 },
+  notesLockedOverlay: {
+    position: 'absolute', left: 0, right: 0, top: 0, bottom: 0,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+    backgroundColor: 'rgba(10, 11, 14, 0.55)',
+  },
+  notesLockedLabel: { color: '#E8112D', fontFamily: F.bodyB, fontSize: 12 },
   dropdownWrap: { position: 'relative', zIndex: 1 },
   dropdownWrapOpen: { zIndex: 20 },
   dropdownList: {
@@ -614,9 +711,15 @@ const bs = StyleSheet.create({
     overflow: 'hidden',
   },
   dropdownScroll: { maxHeight: 220 },
-  dropdownOption: { paddingHorizontal: 14, paddingVertical: 12 },
-  dropdownOptionLabel: { color: '#D1D5DB', fontFamily: F.body, fontSize: 14 },
+  dropdownOption: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 14, paddingVertical: 12,
+  },
+  dropdownOptionLabel: { flex: 1, color: '#D1D5DB', fontFamily: F.body, fontSize: 14 },
   dropdownOptionLabelActive: { color: '#E8112D', fontFamily: F.bodyB },
+  dropdownOptionLocked: { opacity: 0.5 },
+  dropdownOptionLabelLocked: { color: '#8E8E93' },
+  dropdownLock: { marginLeft: 8 },
   summaryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   summaryBadge: {
     backgroundColor: '#2A2B30',
@@ -729,6 +832,10 @@ const bs = StyleSheet.create({
   },
   itemAction: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   techniquePanel: { width: '100%', gap: 8, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#2A2B30' },
+  techniqueHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  proHint: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  proHintLabel: { color: '#E8112D', fontFamily: F.bodyB, fontSize: 10 },
+  proHintLabelUnlocked: { color: '#22C55E', fontFamily: F.bodyB, fontSize: 10 },
   partnerBlock: { gap: 8 },
   partnerButton: {
     height: 40,

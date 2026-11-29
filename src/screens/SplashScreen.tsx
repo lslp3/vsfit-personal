@@ -56,7 +56,7 @@ const ss = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
   },
   logo: {
     width: 280,

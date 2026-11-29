@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { C, F, R, S, T, TOUCH_TARGET, alpha } from '../theme';
-import { useUI, closeModal, toast } from '../state/uiStore';
+import { useUI, closeModal, openModal, toast } from '../state/uiStore';
 import { useApp, sessionsOf, streakOf, workoutsOf } from '../state/appStore';
 import { useExec } from '../state/execStore';
 import { GOALS, GROUPS, TECHS, TECH_KEYS, allExercises, estMinutes, exById, flowText, fmtDate, fmtKg, fmtVol, mmss, newItem, setExerciseCatalog, timeAgo, todayKey } from '../domain/library';
@@ -14,6 +14,8 @@ import { Avatar, Btn, Card, Chip, Empty, Field, IconBtn, Input, Kicker, Row, Sel
 import { DemoPlayer } from '../components/DemoPlayer';
 import { TempoStrip } from '../components/TempoStrip';
 import CreateProgramModal from './CreateProgramModal';
+import ManageSubscription from '../components/ManageSubscription';
+import Subscription from '../screens/auth/Subscription';
 import { PhaseKey } from '../domain/rigs';
 import { useBuilder } from '../state/builderStore';
 import { haptic } from '../services/native';
@@ -40,34 +42,64 @@ export default function ModalHost() {
 
   if (!modal) return null;
   const isExercisePicker = modal.type === 'picker' || modal.type === 'partnerPicker';
+  const isPlanManager = modal.type === 'plans';
+  const isSubscription = modal.type === 'subscription';
+  const isFullScreen = isPlanManager || isSubscription;
 
   // Usa a altura fisica da tela para nao somar duas vezes o teclado no Android.
   const screenHeight = Math.min(windowHeight, Dimensions.get('screen').height);
   const sheetMaxHeight = Math.max(240, screenHeight - insets.top - insets.bottom - keyboardHeight - 48);
   const bottomPad = isExercisePicker ? 16 : Math.max(insets.bottom, 16) + 16;
   const contentMaxHeight = Math.max(160, sheetMaxHeight - 20 - bottomPad);
-
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent={false} onRequestClose={closeModal}>
-      <Pressable style={[ms.scrim, isExercisePicker && ms.centeredScrim]} onPress={closeModal}>
+      <View style={[ms.scrim, isExercisePicker && ms.centeredScrim]}>
+        {/* Backdrop separado: o sheet nao intercepta o gesto do ScrollView. */}
         <Pressable
-          onPress={(e) => e.stopPropagation()}
+          onPress={closeModal}
+          accessibilityRole="button"
+          accessibilityLabel="Fechar"
+          style={StyleSheet.absoluteFill}
+        />
+        <View
           style={[
             ms.sheet,
             {
-              maxHeight: sheetMaxHeight,
+              maxHeight: isFullScreen ? undefined : sheetMaxHeight,
               paddingBottom: bottomPad,
             },
             isExercisePicker && { height: Math.min(sheetMaxHeight, 760), borderRadius: R.xl, backgroundColor: '#0A0B0E' },
+            // Tela cheia de verdade: nao depende de measure nem de teclado.
+            isFullScreen && {
+              position: 'absolute',
+              top: 0, left: 0, right: 0, bottom: 0,
+              maxWidth: undefined,
+              borderTopLeftRadius: 0,
+              borderTopRightRadius: 0,
+              backgroundColor: C.bg,
+              paddingTop: isSubscription ? 0 : insets.top + 12,
+              paddingBottom: isSubscription ? 0 : bottomPad,
+            },
           ]}
         >
-          <Animated.View entering={FadeInDown.duration(260)} style={isExercisePicker ? { flex: 1, minHeight: 0 } : { flexShrink: 1, minHeight: 0 }}>
-            {modal.type === 'picker' ? (
+          <Animated.View
+            entering={isFullScreen ? undefined : FadeInDown.duration(260)}
+            style={isExercisePicker || isFullScreen ? { flex: 1, minHeight: 0 } : { flexShrink: 1, minHeight: 0 }}
+          >
+            {isSubscription ? (
+              <Subscription onDone={closeModal} />
+            ) : modal.type === 'picker' ? (
               <Picker />
             ) : modal.type === 'partnerPicker' ? (
               <PartnerPicker itemIndex={modal.itemIndex} />
             ) : (
-              <ScrollView key={`${modal.type}-${JSON.stringify(modal)}`} style={{ maxHeight: contentMaxHeight }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <ScrollView
+                key={`${modal.type}-${JSON.stringify(modal)}`}
+                style={isPlanManager ? { flex: 1 } : { maxHeight: contentMaxHeight }}
+                contentContainerStyle={isPlanManager ? { flexGrow: 1 } : undefined}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
                 {modal.type === 'studentForm' && <StudentForm id={modal.id} />}
                 {modal.type === 'programForm' && <CreateProgramModal id={modal.id} />}
                 {modal.type === 'invite' && <Invite id={modal.id} />}
@@ -75,7 +107,22 @@ export default function ModalHost() {
                 {modal.type === 'demo' && <Demo exId={modal.exId} itemIndex={modal.itemIndex} workoutId={modal.workoutId} />}
                 {modal.type === 'workoutPreview' && <WorkoutPreview workoutId={modal.workoutId} />}
                 {modal.type === 'guide' && <Guide />}
-                {modal.type === 'plans' && <Plans />}
+                {modal.type === 'plans' && (
+                  <>
+                    <Head title="Gerenciar assinatura" sub="Seu plano atual e opções de upgrade" />
+                    <ManageSubscription />
+                  </>
+                )}
+                {modal.type === 'techPaywall' && <TechPaywall />}
+                {modal.type === 'studentLimit' && <StudentLimitPaywall />}
+                {modal.type === 'notesPaywall' && <FeaturePaywall
+                  title="Notas técnicas exclusivas do Pro"
+                  body="Registre observações personalizadas para cada aluno e transforme cada treino em um plano realmente individual."
+                />}
+                {modal.type === 'loadHistoryPaywall' && <FeaturePaywall
+                  title="Histórico de cargas Pro"
+                  body="Desbloqueie o histórico de cargas para acompanhar a evolução dos seus alunos."
+                />}
                 {modal.type === 'session' && <SessionDetail id={modal.id} />}
                 {modal.type === 'message' && <Message />}
                 {modal.type === 'notifications' && <NotificationCenter />}
@@ -84,8 +131,8 @@ export default function ModalHost() {
               </ScrollView>
             )}
           </Animated.View>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
@@ -106,6 +153,7 @@ function Head({ title, sub }: { title: string; sub?: string }) {
 function StudentForm({ id }: { id?: string }) {
   const upsert = useApp((s) => s.upsertStudent);
   const existing = useApp((s) => s.students.find((x) => x.id === id));
+  const canUseNotes = useApp((s) => s.coach.subscriptionTier === 'pro' || s.coach.subscriptionTier === 'premium');
   const [name, setName] = React.useState(existing?.name ?? '');
   const [email, setEmail] = React.useState(existing?.email ?? '');
   const [goal, setGoal] = React.useState(existing?.goal ?? GOALS[0]);
@@ -119,10 +167,22 @@ function StudentForm({ id }: { id?: string }) {
       toast('Confirme a maioridade do aluno ou a autorização do responsável legal.', 'err');
       return;
     }
-    const s = await upsert({
-      id, name: name.trim(), email, goal, status, notes,
-      guardianConsentAt: existing?.guardianConsentAt ?? (guardianConfirmed ? new Date().toISOString() : null),
-    });
+    let s: Student;
+    try {
+      s = await upsert({
+        id, name: name.trim(), email, goal, status, notes,
+        guardianConsentAt: existing?.guardianConsentAt ?? (guardianConfirmed ? new Date().toISOString() : null),
+      });
+    } catch (e: any) {
+      const message = e?.message ?? 'Não foi possível salvar o aluno.';
+      if (/upgrade|limite|permit/i.test(message)) {
+        closeModal();
+        openModal({ type: 'studentLimit' });
+      } else {
+        toast(message, 'err');
+      }
+      return;
+    }
     closeModal();
     if (!id) setTimeout(() => useUI.getState().open({ type: 'invite', id: s.id }), 260);
     else toast('Dados atualizados.', 'ok');
@@ -136,7 +196,26 @@ function StudentForm({ id }: { id?: string }) {
         <Field label="E-mail"><Input value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="aluno@email.com" /></Field>
         <Field label="Objetivo"><Select value={goal} onChange={setGoal} options={GOALS.map((g) => ({ value: g, label: g }))} /></Field>
         <Field label="Status"><Select<StudentStatus> value={status} onChange={setStatus} options={[{ value: 'pendente', label: 'Convite pendente' }, { value: 'ativo', label: 'Ativo' }, { value: 'pausado', label: 'Pausado' }]} /></Field>
-        <Field label="Notas do coach"><Input value={notes} onChangeText={setNotes} multiline placeholder="Lesões, preferências, restrições…" style={{ minHeight: 76, textAlignVertical: 'top' }} /></Field>
+        <Field label="Notas do coach">
+          {canUseNotes ? (
+            <Input value={notes} onChangeText={setNotes} multiline placeholder="Lesões, preferências, restrições…" style={{ minHeight: 76, textAlignVertical: 'top' }} />
+          ) : (
+            <Pressable
+              onPress={() => openModal({ type: 'notesPaywall' })}
+              accessibilityRole="button"
+              accessibilityLabel="Notas técnicas exclusivas do Pro"
+              style={({ pressed }) => [sf.notesLocked, pressed && sf.notesLockedPressed]}
+            >
+              <View style={sf.notesLockedContent} pointerEvents="none">
+                <Input value={notes} onChangeText={setNotes} multiline editable={false} placeholder="Lesões, preferências, restrições…" style={{ minHeight: 76, textAlignVertical: 'top' }} />
+              </View>
+              <View style={sf.notesLockedOverlay}>
+                <Ionicons name="lock-closed" size={17} color="#E8112D" />
+                <Text style={sf.notesLockedLabel}>Notas técnicas exclusivas do Pro</Text>
+              </View>
+            </Pressable>
+          )}
+        </Field>
         {!existing?.guardianConsentAt && (
           <Pressable
             onPress={() => setGuardianConfirmed(!guardianConfirmed)}
@@ -704,6 +783,98 @@ function Demo({ exId, itemIndex, workoutId }: { exId: string; itemIndex?: number
   );
 }
 
+function TechPaywall() {
+  const unlocked = [
+    'Drop-set', 'Rest-pause', 'Exercício combinado', 'Isometria', 'AMRAP',
+  ];
+  return (
+    <View>
+      <Head title="Recurso Pro" sub="Técnicas avançadas" />
+      <View style={tpw.card}>
+        <View style={tpw.iconBox}>
+          <Ionicons name="lock-closed" size={26} color="#E8112D" />
+        </View>
+        <Text style={tpw.title}>Treine com mais intensidade</Text>
+        <Text style={tpw.body}>
+          Técnicas avançadas (Drop-sets, Super-séries) são exclusivas do plano Pro. Faça upgrade para desbloquear.
+        </Text>
+        <View style={tpw.benefits}>
+          {unlocked.map((label) => (
+            <View key={label} style={tpw.benefitRow}>
+              <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
+              <Text style={tpw.benefitLabel}>{label}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      <Row gap={10} style={{ justifyContent: 'flex-end', marginTop: 16, flexWrap: 'wrap' }}>
+        <Btn label="Agora não" variant="quiet" onPress={closeModal} />
+        <Btn label="Fazer Upgrade" icon="arrow-forward" variant="orange" onPress={() => openModal({ type: 'subscription' })} />
+      </Row>
+    </View>
+  );
+}
+
+function StudentLimitPaywall() {
+  return (
+    <View>
+      <Head title="Limite do plano" sub="Sua equipe está crescendo" />
+      <View style={sl.card}>
+        <View style={sl.iconBox}>
+          <Ionicons name="lock-closed" size={26} color="#E8112D" />
+        </View>
+        <Text style={sl.title}>Mais alunos, mais resultados</Text>
+        <Text style={sl.body}>
+          Você atingiu o limite de alunos do seu plano. Faça upgrade para continuar crescendo.
+        </Text>
+        <View style={sl.benefits}>
+          <View style={sl.benefitRow}>
+            <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
+            <Text style={sl.benefitLabel}>Pro: até 50 alunos ativos</Text>
+          </View>
+          <View style={sl.benefitRow}>
+            <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
+            <Text style={sl.benefitLabel}>Premium: alunos ilimitados</Text>
+          </View>
+        </View>
+      </View>
+      <Row gap={10} style={{ justifyContent: 'flex-end', marginTop: 16, flexWrap: 'wrap' }}>
+        <Btn label="Agora não" variant="quiet" onPress={closeModal} />
+        <Btn label="Fazer Upgrade" icon="arrow-forward" variant="orange" onPress={() => openModal({ type: 'subscription' })} />
+      </Row>
+    </View>
+  );
+}
+
+function FeaturePaywall({ title, body }: { title: string; body: string }) {
+  return (
+    <View>
+      <Head title="Recurso Pro" sub="Feito para ir mais longe" />
+      <View style={sl.card}>
+        <View style={sl.iconBox}>
+          <Ionicons name="lock-closed" size={26} color="#E8112D" />
+        </View>
+        <Text style={sl.title}>{title}</Text>
+        <Text style={sl.body}>{body}</Text>
+        <View style={sl.benefits}>
+          <View style={sl.benefitRow}>
+            <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
+            <Text style={sl.benefitLabel}>Personalização avançada de treinos</Text>
+          </View>
+          <View style={sl.benefitRow}>
+            <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
+            <Text style={sl.benefitLabel}>Evolução transformada em decisão</Text>
+          </View>
+        </View>
+      </View>
+      <Row gap={10} style={{ justifyContent: 'flex-end', marginTop: 16, flexWrap: 'wrap' }}>
+        <Btn label="Agora não" variant="quiet" onPress={closeModal} />
+        <Btn label="Fazer Upgrade" icon="arrow-forward" variant="orange" onPress={() => openModal({ type: 'subscription' })} />
+      </Row>
+    </View>
+  );
+}
+
 function Guide() {
   return (
     <View>
@@ -718,22 +889,6 @@ function Guide() {
           </View>
         </Row>
       ))}
-      <Row style={{ justifyContent: 'flex-end', marginTop: 16 }}>
-        <Btn label="Entendi" icon="checkmark" variant="orange" onPress={closeModal} />
-      </Row>
-    </View>
-  );
-}
-
-function Plans() {
-  return (
-    <View>
-      <Head title="Assinaturas em configuração" sub="Esta tela não realiza cobranças nem altera planos." />
-      <Card>
-        <Text style={[T.body, { lineHeight: 22 }]}>
-          O provedor de pagamento, os planos, os preços e as regras de cobrança serão definidos antes de ativar esta funcionalidade. Nenhuma assinatura está ativa no momento.
-        </Text>
-      </Card>
       <Row style={{ justifyContent: 'flex-end', marginTop: 16 }}>
         <Btn label="Entendi" icon="checkmark" variant="orange" onPress={closeModal} />
       </Row>
@@ -950,6 +1105,64 @@ function copy(text: string) {
   if (Platform.OS === 'web' && navigator?.clipboard) navigator.clipboard.writeText(text).catch(() => {});
   else Share.share({ message: text }).catch(() => {});
 }
+
+const sf = StyleSheet.create({
+  notesLocked: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    backgroundColor: '#141519',
+    overflow: 'hidden',
+  },
+  notesLockedPressed: { opacity: 0.8 },
+  notesLockedContent: { opacity: 0.35 },
+  notesLockedOverlay: {
+    position: 'absolute', left: 0, right: 0, top: 0, bottom: 0,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+    backgroundColor: 'rgba(10, 11, 14, 0.55)',
+  },
+  notesLockedLabel: { color: '#E8112D', fontFamily: F.bodyB, fontSize: 12 },
+});
+
+const sl = StyleSheet.create({
+  card: {
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 16, padding: 18,
+  },
+  iconBox: {
+    width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(232, 17, 45, 0.12)', borderWidth: 1, borderColor: '#E8112D',
+  },
+  title: {
+    color: '#FFFFFF', fontFamily: F.disp, fontSize: 20, fontWeight: '700', marginTop: 14,
+  },
+  body: {
+    color: '#D1D5DB', fontFamily: F.body, fontSize: 13, lineHeight: 20, marginTop: 8,
+  },
+  benefits: { gap: 8, marginTop: 16 },
+  benefitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  benefitLabel: { color: '#FFFFFF', fontFamily: F.body, fontSize: 13 },
+});
+
+const tpw = StyleSheet.create({
+  card: {
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 16, padding: 18,
+  },
+  iconBox: {
+    width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(232, 17, 45, 0.12)', borderWidth: 1, borderColor: '#E8112D',
+  },
+  title: {
+    color: '#FFFFFF', fontFamily: F.disp, fontSize: 20, fontWeight: '700', marginTop: 14,
+  },
+  body: {
+    color: '#D1D5DB', fontFamily: F.body, fontSize: 13, lineHeight: 20, marginTop: 8,
+  },
+  benefits: { gap: 8, marginTop: 16 },
+  benefitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  benefitLabel: { color: '#FFFFFF', fontFamily: F.body, fontSize: 13 },
+});
 
 const ms = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: C.scrim, justifyContent: 'flex-end', alignItems: 'center' },

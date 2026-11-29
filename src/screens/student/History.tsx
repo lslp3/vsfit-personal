@@ -157,6 +157,15 @@ export default function History() {
   return (
     <View style={hs.root}>
       <View style={[hs.header, { paddingTop: insets.top + 12 }]}>
+        <Pressable
+          onPress={() => nav.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Voltar"
+          style={({ pressed }) => [hs.backButton, pressed && hs.pressed]}
+        >
+          <Ionicons name="arrow-back" size={17} color="#8E8E93" />
+          <Text style={hs.backLabel}>Voltar</Text>
+        </Pressable>
         <Text style={hs.title}>Histórico</Text>
         <Text style={hs.subtitle}>Sua jornada até aqui.</Text>
       </View>
@@ -213,6 +222,11 @@ export default function History() {
 const hs = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0B0E' },
   header: { paddingHorizontal: 20, paddingBottom: 10 },
+  backButton: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    alignSelf: 'flex-start', paddingVertical: 6, marginBottom: 6,
+  },
+  backLabel: { color: '#8E8E93', fontFamily: F.body, fontSize: 13 },
   title: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 24, fontWeight: '700', lineHeight: 30 },
   subtitle: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, marginTop: 4 },
   filterScroll: { flexGrow: 0, marginBottom: 24 },

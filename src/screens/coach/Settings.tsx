@@ -11,14 +11,7 @@ import { DATA_MODE } from '../../data/client';
 import { Screen } from '../../components/ui';
 import { openModal, toast } from '../../state/uiStore';
 import { signOut } from '../../data/auth';
-
-const PLAN_STUDENT_LIMIT = 40;
-const PLAN_PRICE = 'R$ 99,90 / mês';
-const PLAN_RENEWAL = 'Renova em 04 dez 2026';
-const PLAN_BENEFITS = [
-  'Treinos ilimitados • Vídeos HD',
-  'Histórico completo • Suporte prioritário',
-];
+import { SUBSCRIPTION_LIMITS, SUBSCRIPTION_PLANS, formatBRL, isUnlimitedStudents } from '../../domain/subscriptions';
 
 const AVATAR_FILE = () => FileSystem.documentDirectory
   ? `${FileSystem.documentDirectory}coach-avatar.jpg`
@@ -36,10 +29,21 @@ export default function Settings() {
   const [cref, setCref] = React.useState(coach.cref);
   const [avatarSaving, setAvatarSaving] = React.useState(false);
 
+  const tier = coach.subscriptionTier ?? 'free';
+  const plan = SUBSCRIPTION_PLANS.find((item) => item.tier === tier) ?? SUBSCRIPTION_PLANS[0];
+  const studentLimit = SUBSCRIPTION_LIMITS[tier];
+  const planPrice = tier === 'free' ? 'Grátis' : `${formatBRL(plan.monthlyPrice)} / mês`;
+  const planValidity = coach.subscriptionExpiresAt
+    ? `Válido até ${new Date(coach.subscriptionExpiresAt).toLocaleDateString('pt-BR')}`
+    : 'Sem data de expiração';
+
   const activeCount = students.filter((student) => student.status === 'ativo').length;
-  const usage = PLAN_STUDENT_LIMIT > 0
-    ? Math.max(0, Math.min(100, Math.round((activeCount / PLAN_STUDENT_LIMIT) * 100)))
-    : 0;
+  const limitText = isUnlimitedStudents(studentLimit)
+    ? `${activeCount} alunos • ilimitados`
+    : `${activeCount} de ${studentLimit} alunos`;
+  const usage = isUnlimitedStudents(studentLimit)
+    ? 0
+    : Math.max(0, Math.min(100, Math.round((activeCount / studentLimit) * 100)));
   const usageFill = React.useMemo(
     () => StyleSheet.create({ fill: { width: `${usage}%` } }).fill,
     [usage],
@@ -204,20 +208,20 @@ export default function Settings() {
 
       <View style={ss.card}>
         <View style={ss.planBadge}>
-          <Text style={ss.planBadgeLabel}>VSFIT Pro</Text>
+          <Text style={ss.planBadgeLabel}>{plan.name}</Text>
         </View>
-        <Text style={ss.planPrice}>{PLAN_PRICE}</Text>
-        <Text style={ss.planRenewal}>{PLAN_RENEWAL}</Text>
+        <Text style={ss.planPrice}>{planPrice}</Text>
+        <Text style={ss.planRenewal}>{planValidity}</Text>
 
         <View style={ss.usageBlock}>
-          <Text style={ss.usageLabel}>{activeCount} de {PLAN_STUDENT_LIMIT} alunos</Text>
+          <Text style={ss.usageLabel}>{limitText}</Text>
           <View style={ss.usageTrack}>
             <View style={[ss.usageFill, usageFill]} />
           </View>
         </View>
 
         <View style={ss.benefits}>
-          {PLAN_BENEFITS.map((benefit) => (
+          {plan.benefits.map((benefit) => (
             <View key={benefit} style={ss.benefitRow}>
               <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
               <Text style={ss.benefitText}>{benefit}</Text>
@@ -272,15 +276,14 @@ const ss = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#2A2B30',
     borderRadius: 16,
-    padding: 20,
-    marginBottom: 24,
-    marginTop: 24,
+    padding: 16,
+    marginTop: 14,
   },
   photoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    marginBottom: 20,
+    gap: 12,
+    marginBottom: 14,
   },
   avatarButton: { width: 72, height: 72, alignItems: 'center', justifyContent: 'center' },
   avatarPreview: {
@@ -325,7 +328,7 @@ const ss = StyleSheet.create({
     fontSize: 12,
     marginTop: 3,
   },
-  photoActions: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 8 },
+  photoActions: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6 },
   photoAction: {
     color: '#E8112D',
     fontFamily: F.bodyS,
@@ -349,21 +352,21 @@ const ss = StyleSheet.create({
     fontFamily: F.body,
     fontSize: 14,
     padding: 0,
-    marginTop: 6,
+    marginTop: 4,
   },
-  fieldBlock: { marginTop: 18 },
+  fieldBlock: { marginTop: 12 },
   fieldLabel: {
     color: '#8E8E93',
     fontFamily: F.body,
     fontSize: 12,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   crefInput: {
     backgroundColor: '#0A0B0E',
     borderWidth: 1,
     borderColor: '#2A2B30',
     borderRadius: 8,
-    padding: 12,
+    padding: 10,
     color: '#FFFFFF',
     fontFamily: F.body,
     fontSize: 14,
@@ -371,12 +374,12 @@ const ss = StyleSheet.create({
   cardActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginTop: 18,
+    gap: 10,
+    marginTop: 12,
   },
   saveButton: {
     flex: 1,
-    height: 44,
+    height: 42,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#2A2B30',
@@ -391,7 +394,7 @@ const ss = StyleSheet.create({
   },
   logoutLink: {
     width: 112,
-    height: 44,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -419,7 +422,7 @@ const ss = StyleSheet.create({
     fontFamily: F.disp,
     fontSize: 24,
     fontWeight: '700',
-    marginTop: 12,
+    marginTop: 8,
   },
   planRenewal: {
     color: '#8E8E93',
@@ -427,7 +430,7 @@ const ss = StyleSheet.create({
     fontSize: 12,
     marginTop: 4,
   },
-  usageBlock: { marginTop: 18 },
+  usageBlock: { marginTop: 12 },
   usageLabel: {
     color: '#FFFFFF',
     fontFamily: F.bodyB,
@@ -438,7 +441,7 @@ const ss = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     backgroundColor: '#2A2B30',
-    marginTop: 8,
+    marginTop: 6,
     overflow: 'hidden',
   },
   usageFill: {
@@ -446,7 +449,7 @@ const ss = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: '#E8112D',
   },
-  benefits: { gap: 8, marginTop: 16 },
+  benefits: { gap: 6, marginTop: 12 },
   benefitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   benefitText: {
     color: '#D1D5DB',
@@ -454,12 +457,12 @@ const ss = StyleSheet.create({
     fontSize: 12,
   },
   manageButton: {
-    height: 48,
+    height: 44,
     borderRadius: 8,
     backgroundColor: '#E8112D',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 16,
+    marginTop: 12,
   },
   manageButtonLabel: {
     color: '#FFFFFF',
@@ -472,10 +475,10 @@ const ss = StyleSheet.create({
     fontFamily: F.disp,
     fontSize: 18,
     fontWeight: '700',
-    marginBottom: 12,
-    marginTop: 8,
+    marginBottom: 8,
+    marginTop: 6,
   },
-  preferences: { gap: 8 },
+  preferences: { gap: 6 },
   preferenceRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -484,7 +487,7 @@ const ss = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#2A2B30',
     borderRadius: 12,
-    padding: 16,
+    padding: 12,
   },
   preferenceLabel: {
     color: '#FFFFFF',
