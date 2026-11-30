@@ -15,7 +15,7 @@ import Navigation from './src/navigation';
 import ModalHost from './src/modals/ModalHost';
 import Toasts from './src/components/Toasts';
 import Auth from './src/screens/Auth';
-import { onAuthChange, getCurrentUser, signOut, restorePasswordRecovery, getSubscriptionProfile } from './src/data/auth';
+import { onAuthChange, getCurrentUser, signOut, restorePasswordRecovery, getSubscriptionProfile, isRecoveryUrl, INVALID_RECOVERY_LINK_MESSAGE, getAuthErrorMessage } from './src/data/auth';
 import { hasSupabase, supabase } from './src/data/client';
 import { Btn } from './src/components/ui';
 import PasswordRecovery from './src/screens/PasswordRecovery';
@@ -33,7 +33,9 @@ export default function App() {
   const [loading, setLoading] = React.useState(true);
   const [minSplashElapsed, setMinSplashElapsed] = React.useState(false);
   const [passwordRecovery, setPasswordRecovery] = React.useState(false);
+  const [recoveryReady, setRecoveryReady] = React.useState(false);
   const [recoveryError, setRecoveryError] = React.useState<string | null>(null);
+  const [authMode, setAuthMode] = React.useState<'login' | 'reset'>('login');
   const bootstrap = useApp((s) => s.bootstrap);
   const appError = useApp((s) => s.error);
   const role = useApp((s) => s.role);
@@ -100,24 +102,31 @@ export default function App() {
 
         if (hasSupabase) {
           const handleRecoveryUrl = async (url: string | null) => {
-            if (!url?.includes('reset-password')) return;
+            if (!url || !isRecoveryUrl(url)) return;
             if (isMounted) {
               setPasswordRecovery(true);
+              setRecoveryReady(false);
               setRecoveryError(null);
             }
-            try {
-              const restored = await restorePasswordRecovery(url);
-              if (!restored) throw new Error('O link de recuperação é inválido ou expirou. Solicite um novo link.');
-            } catch (error) {
-              if (isMounted) setRecoveryError(error instanceof Error ? error.message : 'Não foi possível validar o link de recuperação.');
+            const result = await restorePasswordRecovery(url);
+            if (!isMounted) return;
+            if (result.ok) {
+              setRecoveryReady(true);
+              setRecoveryError(null);
+              return;
             }
+            setRecoveryReady(false);
+            setRecoveryError(result.message);
           };
 
           linkingSubscription = Linking.addEventListener('url', ({ url }) => {
             void handleRecoveryUrl(url);
           });
           void Linking.getInitialURL().then(handleRecoveryUrl).catch((error) => {
-            if (isMounted) setRecoveryError(error instanceof Error ? error.message : 'Não foi possível abrir o link de recuperação.');
+            if (!isMounted) return;
+            setPasswordRecovery(true);
+            setRecoveryReady(false);
+            setRecoveryError(getAuthErrorMessage(error, 'Não foi possível abrir o link de recuperação. Solicite um novo link.'));
           });
 
           console.log('🔑 Supabase configurado. Verificando sessão...');
@@ -137,12 +146,17 @@ export default function App() {
           
           unsubscribe = onAuthChange((u, event) => {
             if (!isMounted) return;
-            if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
+            if (event === 'PASSWORD_RECOVERY') {
+              setPasswordRecovery(true);
+              setRecoveryReady(!!u);
+              setRecoveryError(u ? null : INVALID_RECOVERY_LINK_MESSAGE);
+            }
             if (!u) {
               activeUserId = null;
               profileChannel?.unsubscribe();
               profileChannel = undefined;
               setUser(null);
+              setAuthMode('login');
               return;
             }
             if (activeUserId === u.id) return;
@@ -198,10 +212,21 @@ export default function App() {
         {passwordRecovery ? (
           <PasswordRecovery
             initialError={recoveryError}
-            onComplete={() => {
+            sessionValid={recoveryReady}
+            onRequestNewLink={() => {
+              void signOut().catch(() => {});
               setPasswordRecovery(false);
+              setRecoveryReady(false);
               setRecoveryError(null);
               setUser(null);
+              setAuthMode('reset');
+            }}
+            onComplete={() => {
+              setPasswordRecovery(false);
+              setRecoveryReady(false);
+              setRecoveryError(null);
+              setUser(null);
+              setAuthMode('login');
             }}
           />
         ) : user ? (
@@ -227,7 +252,14 @@ export default function App() {
             </>
           )
         ) : (
-          <Auth onAuthed={(authenticatedUser) => setUser(authenticatedUser)} />
+          <Auth
+            key={authMode}
+            initialMode={authMode}
+            onAuthed={(authenticatedUser) => {
+              setAuthMode('login');
+              setUser(authenticatedUser);
+            }}
+          />
         )}
       </SafeAreaProvider>
     </GestureHandlerRootView>

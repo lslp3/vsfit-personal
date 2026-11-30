@@ -4,13 +4,19 @@ import { Ionicons } from '@expo/vector-icons';
 import Logo from '../components/Logo';
 import { C, F, S, T } from '../theme';
 import { Btn, Card, Field, Input, Kicker, Row } from '../components/ui';
-import { signUp, signIn, acceptStudentInvite, requestPasswordReset } from '../data/auth';
+import { signUp, signIn, acceptStudentInvite, requestPasswordReset, getAuthErrorMessage } from '../data/auth';
 import { useApp } from '../state/appStore';
 import Legal from './Legal';
 import { LegalDocumentKey } from '../legal/documents';
 
-export default function Auth({ onAuthed }: { onAuthed: (user: any) => void }) {
-  const [mode, setMode] = React.useState<'login' | 'signup' | 'invite' | 'reset'>('login');
+export default function Auth({
+  onAuthed,
+  initialMode = 'login',
+}: {
+  onAuthed: (user: any) => void;
+  initialMode?: 'login' | 'reset';
+}) {
+  const [mode, setMode] = React.useState<'login' | 'signup' | 'invite' | 'reset'>(initialMode);
   const [legalDoc, setLegalDoc] = React.useState<LegalDocumentKey | null>(null);
   const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
@@ -30,8 +36,11 @@ export default function Auth({ onAuthed }: { onAuthed: (user: any) => void }) {
         await requestPasswordReset(email);
         setNotice({ text: 'Se houver uma conta com este e-mail, você receberá um link para redefinir a senha.' });
         return;
-      } catch (e: any) {
-        setNotice({ text: e.message || 'Não foi possível solicitar a redefinição.', error: true });
+      } catch (e: unknown) {
+        setNotice({
+          text: getAuthErrorMessage(e, 'Não foi possível solicitar a redefinição. Verifique sua conexão e tente novamente.'),
+          error: true,
+        });
         return;
       } finally {
         setLoading(false);
