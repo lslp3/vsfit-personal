@@ -9,7 +9,7 @@ export type AuthRole = 'coach' | 'student';
 // Redirect de recuperação por plataforma. O esquema registrado no app é `vsfit`;
 // `vsfit-personal` é apenas o slug do Expo e não está registrado no Android/iOS.
 const NATIVE_RECOVERY_REDIRECT = 'vsfit://reset-password';
-const WEB_RECOVERY_REDIRECT = 'https://vsfit-personal-preview-9hj8lhzrw-lslp3s-projects.vercel.app/reset-password';
+const WEB_RECOVERY_REDIRECT = 'https://vsfit-personal-preview.vercel.app/reset-password';
 
 export const RECOVERY_REDIRECT = Platform.OS === 'web' ? WEB_RECOVERY_REDIRECT : NATIVE_RECOVERY_REDIRECT;
 
