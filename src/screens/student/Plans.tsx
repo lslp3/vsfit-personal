@@ -257,7 +257,7 @@ export default function Plans() {
 }
 
 const ps = StyleSheet.create({
-  root: { paddingHorizontal: 20, paddingBottom: 90 },
+  root: { paddingHorizontal: 16, paddingBottom: 90 },
   title: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 24, lineHeight: 30, fontWeight: '700' },
   subtitle: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, marginTop: 4 },
   countPill: {

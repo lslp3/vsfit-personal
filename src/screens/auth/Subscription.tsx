@@ -173,7 +173,7 @@ export default function Subscription({ onDone }: { onDone: () => void }) {
           transactionId: `sim-free-${Date.now()}`,
           raw: { cycle },
         };
-        await chooseSubscriptionPlan(tier, cycle, checkout);
+        await chooseSubscriptionPlan(cycle, checkout);
         setCurrentTier(tier);
         onDone();
         return;

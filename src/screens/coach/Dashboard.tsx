@@ -274,7 +274,7 @@ export default function Dashboard() {
 const ss = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0B0E' },
   safeArea: { flex: 1, backgroundColor: '#0A0B0E' },
-  content: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 90 },
+  content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 90 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

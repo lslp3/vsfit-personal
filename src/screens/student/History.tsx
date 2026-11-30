@@ -221,7 +221,7 @@ export default function History() {
 
 const hs = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0B0E' },
-  header: { paddingHorizontal: 20, paddingBottom: 10 },
+  header: { paddingHorizontal: 16, paddingBottom: 10 },
   backButton: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     alignSelf: 'flex-start', paddingVertical: 6, marginBottom: 6,
@@ -230,7 +230,7 @@ const hs = StyleSheet.create({
   title: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 24, fontWeight: '700', lineHeight: 30 },
   subtitle: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, marginTop: 4 },
   filterScroll: { flexGrow: 0, marginBottom: 24 },
-  filterRow: { paddingHorizontal: 20, gap: 8, paddingTop: 14, paddingBottom: 2 },
+  filterRow: { paddingHorizontal: 16, gap: 8, paddingTop: 14, paddingBottom: 2 },
   chip: {
     height: 34, paddingHorizontal: 15, borderRadius: 20,
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
@@ -240,7 +240,7 @@ const hs = StyleSheet.create({
   chipLabel: { color: '#8E8E93', fontFamily: F.bodyS, fontSize: 12.5 },
   chipLabelActive: { color: '#FFFFFF' },
   pressed: { opacity: 0.8 },
-  list: { paddingHorizontal: 20 },
+  list: { paddingHorizontal: 16 },
   listBottom: { paddingBottom: 90 },
   sectionHeader: { backgroundColor: '#0A0B0E', paddingTop: 10, paddingBottom: 8 },
   sectionLabel: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 12, letterSpacing: 0.8, textTransform: 'uppercase' },

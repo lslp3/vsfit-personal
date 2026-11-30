@@ -327,7 +327,7 @@ export default function StudentHome() {
 }
 
 const s = StyleSheet.create({
-  root: { paddingHorizontal: 20, paddingBottom: 90 },
+  root: { paddingHorizontal: 16, paddingBottom: 90 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerCopy: { flex: 1, minWidth: 0, paddingRight: 12 },
   greeting: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 28, lineHeight: 34, letterSpacing: -0.4 },

@@ -4,9 +4,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import { Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold } from '@expo-google-fonts/sora';
-import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
-import { JetBrainsMono_500Medium, JetBrainsMono_700Bold } from '@expo-google-fonts/jetbrains-mono';
 import { C, F, T } from './src/theme';
 import { useApp } from './src/state/appStore';
 import { initAudio } from './src/engine/audio';
@@ -22,12 +19,27 @@ import PasswordRecovery from './src/screens/PasswordRecovery';
 import Subscription from './src/screens/auth/Subscription';
 import SplashScreen from './src/screens/SplashScreen';
 
+// Cópia local das mesmas fontes dos pacotes @expo-google-fonts. Assim o Metro
+// publica os arquivos em assets/ (fora de assets/node_modules), que é ignorado
+// no upload estático da Vercel. Nomes/pesos/famílias permanecem idênticos.
+const FONTS = {
+  Inter_400Regular: require('./assets/fonts/Inter_400Regular.ttf'),
+  Inter_500Medium: require('./assets/fonts/Inter_500Medium.ttf'),
+  Inter_600SemiBold: require('./assets/fonts/Inter_600SemiBold.ttf'),
+  Inter_700Bold: require('./assets/fonts/Inter_700Bold.ttf'),
+  JetBrainsMono_500Medium: require('./assets/fonts/JetBrainsMono_500Medium.ttf'),
+  JetBrainsMono_700Bold: require('./assets/fonts/JetBrainsMono_700Bold.ttf'),
+  Sora_600SemiBold: require('./assets/fonts/Sora_600SemiBold.ttf'),
+  Sora_700Bold: require('./assets/fonts/Sora_700Bold.ttf'),
+  Sora_800ExtraBold: require('./assets/fonts/Sora_800ExtraBold.ttf'),
+  // Mesma chave usada internamente pelo @expo/vector-icons. Ao registrar a
+  // família antes de qualquer <Ionicons> montar, o createIconSet não carrega
+  // o TTF original de assets/node_modules (descartado no upload da Vercel).
+  ionicons: require('./assets/fonts/Ionicons.ttf'),
+};
+
 export default function App() {
-  const [fontsLoaded] = useFonts({
-    Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold,
-    JetBrainsMono_500Medium, JetBrainsMono_700Bold,
-    Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold,
-  });
+  const [fontsLoaded, fontError] = useFonts(FONTS);
   
   const [user, setUser] = React.useState<any>(null);
   const [loading, setLoading] = React.useState(true);
@@ -59,6 +71,15 @@ export default function App() {
     const timer = setTimeout(() => setMinSplashElapsed(true), 1600);
     return () => clearTimeout(timer);
   }, []);
+
+  React.useEffect(() => {
+    if (fontError) {
+      console.warn('⚠️ Falha ao carregar fontes; seguindo com fonte do sistema:', fontError);
+    }
+  }, [fontError]);
+
+  // Erro de fonte não deve manter a aplicação presa na splash para sempre.
+  const fontsReady = fontsLoaded || !!fontError;
 
   React.useEffect(() => {
     let isMounted = true;
@@ -186,7 +207,7 @@ export default function App() {
     };
   }, []);
 
-  if (!fontsLoaded || loading || !minSplashElapsed) {
+  if (!fontsReady || loading || !minSplashElapsed) {
     return <SplashScreen />;
   }
 

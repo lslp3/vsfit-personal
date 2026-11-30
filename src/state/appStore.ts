@@ -1,6 +1,6 @@
 ﻿import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
-import { AppData, BillingCycle, Coach, PendingMessageAttachment, Program, ProgressMeasurement, ProgressPhoto, Session, Settings, Student, SubscriptionCheckout, SubscriptionTier, Workout, WORKOUT_DAYS } from '../domain/types';
+import { AppData, BillingCycle, Coach, PendingMessageAttachment, Program, ProgressMeasurement, ProgressPhoto, Session, Settings, Student, SubscriptionCheckout, Workout, WORKOUT_DAYS } from '../domain/types';
 import { hasSupabase } from '../data/client';
 import { localRepo } from '../data/local';
 import { remoteRepo } from '../data/remote';
@@ -58,7 +58,8 @@ interface AppState extends AppData {
   duplicateWorkout: (id: string) => Promise<void>;
   recordSession: (s: Session) => Promise<void>;
   updateSettings: (p: Partial<Settings>) => Promise<void>;
-  chooseSubscriptionPlan: (tier: SubscriptionTier, cycle: BillingCycle, checkout?: SubscriptionCheckout) => Promise<void>;
+  /** Ativa somente o plano gratuito; planos pagos dependem do webhook. */
+  chooseSubscriptionPlan: (cycle: BillingCycle, checkout?: SubscriptionCheckout) => Promise<void>;
   /** Registra o checkout iniciado sem liberar o plano antes do webhook. */
   beginSubscriptionCheckout: (checkout: SubscriptionCheckout) => void;
   updateCoach: (c: Partial<Coach>) => Promise<void>;
@@ -75,7 +76,6 @@ interface AppState extends AppData {
   addProgressPhoto: (studentId: string, localUri: string, mimeType: string) => Promise<void>;
   removeProgressPhoto: (photo: ProgressPhoto) => Promise<void>;
   setStudentAvatar: (studentId: string, localUri: string) => Promise<void>;
-  reseed: () => Promise<void>;
 }
 
 const blank = emptyData();
@@ -375,8 +375,8 @@ export const useApp = create<AppState>((set, get) => ({
     await repo.saveSettings(next).catch(() => {});
   },
 
-  async chooseSubscriptionPlan(tier, cycle, checkout) {
-    const saved = await repo.saveSubscription(tier, cycle);
+  async chooseSubscriptionPlan(cycle, checkout) {
+    const saved = await repo.saveSubscription(cycle);
     set({
       coach: {
         ...get().coach,
@@ -531,11 +531,6 @@ export const useApp = create<AppState>((set, get) => ({
     });
   },
 
-  async reseed() {
-    await repo.seedRemote();
-    await get().bootstrap();
-    toast('Dados de exemplo carregados.', 'ok');
-  },
 }));
 
 export const workoutsOf = (sid: string | null) => useApp.getState().workouts.filter((w) => w.studentId === sid);

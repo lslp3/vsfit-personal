@@ -80,7 +80,7 @@ export default function AppBar({
     <View style={[styles.bar, {
       paddingTop: insets.top + (compact ? 4 : 8),
       paddingBottom: compact ? 6 : 10,
-      paddingHorizontal: width >= 390 ? 24 : 16,
+      paddingHorizontal: 16,
       minHeight: (compact ? 44 : 56) + insets.top,
     }]}>
       {variant === 'brand' ? (

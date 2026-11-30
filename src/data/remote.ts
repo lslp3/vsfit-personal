@@ -1,10 +1,8 @@
 ﻿import { supabase } from './client';
-import { AppData, BillingCycle, Message, Program, ProgramSettings, ProgressMeasurement, ProgressPhoto, Session, SetLog, Settings, Student, SubscriptionTier, Workout, WorkoutItem } from '../domain/types';
+import { AppData, BillingCycle, Message, Program, ProgramSettings, ProgressMeasurement, ProgressPhoto, Session, SetLog, Settings, Student, Workout, WorkoutItem } from '../domain/types';
 import { DEFAULT_PROGRAM_SETTINGS } from '../domain/programs';
-import { subscriptionExpiry } from '../domain/subscriptions';
-import { emptyData, seedData, newInviteCode } from './seed';
+import { emptyData, newInviteCode } from './seed';
 import { Repo } from './repo';
-import { uid } from '../domain/library';
 import { loadExerciseIds } from './exerciseCatalog';
 
 const sb = () => {
@@ -502,15 +500,16 @@ export const remoteRepo: Repo = {
     if (error) throw error;
   },
 
-  async saveSubscription(tier: SubscriptionTier, cycle: BillingCycle) {
-    const cid = await coachId();
-    const expiresAt = subscriptionExpiry(cycle, tier);
-    const { error } = await sb()
-      .from('profiles')
-      .update({ subscription_tier: tier, subscription_expires_at: expiresAt })
-      .eq('id', cid);
-    if (error) throw new Error(error.message || 'Não foi possível salvar o plano.');
-    return { tier, expiresAt };
+  async saveSubscription(cycle: BillingCycle) {
+    // Somente o plano gratuito pode ser ativado pelo cliente. Planos pagos
+    // continuam sendo liberados exclusivamente pelo webhook de pagamento.
+    const { data, error } = await sb().rpc('select_subscription_plan', { p_tier: 'free', p_cycle: cycle });
+    if (error) throw new Error(error.message || 'Não foi possível ativar o plano gratuito.');
+    const row = Array.isArray(data) ? data[0] : data as any;
+    if (!row || row.subscription_tier !== 'free') {
+      throw new Error('Não foi possível confirmar o plano gratuito.');
+    }
+    return { tier: 'free' as const, expiresAt: (row.subscription_expires_at as string | null) ?? null };
   },
 
   async saveCoach(c) {
@@ -620,29 +619,5 @@ export const remoteRepo: Repo = {
   async markMyMessagesDelivered() {
     const { error } = await sb().rpc('mark_my_messages_delivered');
     if (error) throw error;
-  },
-
-  async seedRemote() {
-    const cid = await coachId();
-    const d = seedData();
-    await sb().from('profiles').upsert({ id: cid, role: 'coach', name: d.coach.name, email: d.coach.email, cref: d.coach.cref });
-    for (const s of d.students) {
-      await sb().from('students').insert({
-        coach_id: cid, name: s.name, email: s.email, goal: s.goal, status: s.status,
-        invite_code: s.code + '-' + uid().slice(0, 3), adherence: s.adherence, notes: s.notes,
-      });
-    }
-    const { data: studs } = await sb().from('students').select('id,name').eq('coach_id', cid);
-    for (const w of d.workouts) {
-      const target = studs?.find((x: any) => x.name === d.students.find((s) => s.id === w.studentId)?.name);
-      const { data: created } = await sb().from('workouts').insert({
-        coach_id: cid, student_id: target?.id ?? null, title: w.title, focus: w.focus, day_of_week: w.dayOfWeek, description: w.desc,
-      }).select().single();
-      if (created) {
-        await sb().from('workout_items').insert(
-          w.items.map((it, i) => ({ workout_id: created.id, position: i, exercise_id: it.exId, technique: it.tech, params: it })),
-        );
-      }
-    }
   },
 };

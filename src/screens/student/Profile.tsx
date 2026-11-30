@@ -255,7 +255,7 @@ export default function StudentProfile() {
 
 const sp = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0B0E' },
-  content: { paddingHorizontal: 20 },
+  content: { paddingHorizontal: 16 },
   contentBottom: { paddingBottom: 90 },
   header: { marginBottom: 24, paddingTop: 0 },
   title: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 24, fontWeight: '700', lineHeight: 30 },

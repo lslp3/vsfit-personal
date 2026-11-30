@@ -5,6 +5,7 @@ import {
 import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
 import { F } from '../theme';
+import { Btn } from './ui';
 import { formatBRL, planMonthlyPrice, studentLimitLabel, SUBSCRIPTION_PLANS } from '../domain/subscriptions';
 import { BillingCycle, SubscriptionCheckout, SubscriptionTier } from '../domain/types';
 import { getCurrentUser, getSubscriptionProfile } from '../data/auth';
@@ -30,6 +31,7 @@ export default function ManageSubscription() {
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState<SubscriptionTier | null>(null);
   const [cancelling, setCancelling] = React.useState(false);
+  const [confirmCancel, setConfirmCancel] = React.useState(false);
   const [message, setMessage] = React.useState<string | null>(null);
 
   const applyProfile = React.useCallback((next: SubscriptionProfile) => {
@@ -143,7 +145,6 @@ export default function ManageSubscription() {
       return;
     }
     setCancelling(true);
-    const until = formatDate(profile?.expiresAt ?? null);
     try {
       const user = await getCurrentUser();
       if (!user) throw new Error('Sessão expirada — entre novamente.');
@@ -155,12 +156,7 @@ export default function ManageSubscription() {
       if (data?.success !== true) throw new Error('O servidor não confirmou o cancelamento.');
 
       applyProfile({ tier: 'free', expiresAt: null, lastPaymentId: profile?.lastPaymentId ?? null });
-      toast(
-        until
-          ? `Plano cancelado. Acesso mantido até ${until}.`
-          : 'Plano cancelado. Acesso mantido até o fim do período atual.',
-        'ok',
-      );
+      toast('Plano alterado para o gratuito.', 'ok');
       await load(true);
     } catch (e: any) {
       toast(e?.message ?? 'Não foi possível cancelar a assinatura.', 'err');
@@ -170,16 +166,7 @@ export default function ManageSubscription() {
   };
 
   const askCancel = () => {
-    const current = profile?.tier ?? 'free';
-    const planName = SUBSCRIPTION_PLANS.find((p) => p.tier === current)?.name ?? current;
-    Alert.alert(
-      'Cancelar assinatura?',
-      `Você mantém o acesso ao plano ${planName} até ${formatDate(profile?.expiresAt ?? null) ?? 'o fim do período atual'}. Depois disso, voltará ao plano gratuito.`,
-      [
-        { text: 'Voltar', style: 'cancel' },
-        { text: 'Cancelar assinatura', style: 'destructive', onPress: () => { void cancel(); } },
-      ],
-    );
+    setConfirmCancel(true);
   };
 
   const chooseFree = async () => {
@@ -189,19 +176,14 @@ export default function ManageSubscription() {
       transactionId: `sim-free-${Date.now()}`,
       raw: { cycle },
     };
-    await chooseSubscriptionPlan('free', cycle, checkout);
+    await chooseSubscriptionPlan(cycle, checkout);
     applyProfile({ tier: 'free', expiresAt: null, lastPaymentId: profile?.lastPaymentId ?? null });
     toast('Você está no plano gratuito.', 'ok');
   };
 
   const selectPlan = async (tier: SubscriptionTier) => {
-    if (loading || busy || cancelling) return;
+    if (loading || busy || cancelling || confirmCancel) return;
     setMessage(null);
-
-    if (tier === 'free' && profile?.tier && profile.tier !== 'free') {
-      askCancel();
-      return;
-    }
 
     setBusy(tier);
     try {
@@ -217,6 +199,7 @@ export default function ManageSubscription() {
   };
 
   const currentTier = profile?.tier ?? null;
+  const cancelPlanName = SUBSCRIPTION_PLANS.find((p) => p.tier === currentTier)?.name ?? 'atual';
 
   return (
     <View>
@@ -254,6 +237,26 @@ export default function ManageSubscription() {
       </View>
       {cycle === 'yearly' && <Text style={styles.savings}>Economize 20%</Text>}
       {!!message && <Text style={styles.message}>{message}</Text>}
+
+      {confirmCancel && (
+        <View style={styles.confirmBox}>
+          <Text style={styles.confirmTitle}>Cancelar assinatura?</Text>
+          <Text style={styles.confirmBody}>
+            {`O plano ${cancelPlanName} será alterado para o gratuito agora. Este app não cancela cobranças recorrentes do Mercado Pago; se houver uma assinatura recorrente ativa, cancele-a no painel do Mercado Pago.`}
+          </Text>
+          <View style={styles.confirmActions}>
+            <Btn label="Voltar" variant="quiet" size="sm" onPress={() => setConfirmCancel(false)} />
+            <Btn
+              label="Cancelar assinatura"
+              variant="danger"
+              size="sm"
+              disabled={cancelling}
+              loading={cancelling}
+              onPress={() => { setConfirmCancel(false); void cancel(); }}
+            />
+          </View>
+        </View>
+      )}
 
       {loading && (
         <View style={styles.loading}>
@@ -386,6 +389,13 @@ const styles = StyleSheet.create({
     color: '#22C55E', fontFamily: F.bodyB, fontSize: 12, textAlign: 'right', marginTop: 8,
   },
   message: { color: '#22C55E', fontFamily: F.bodyB, fontSize: 12, marginTop: 10 },
+  confirmBox: {
+    backgroundColor: '#141519', borderWidth: 1, borderColor: '#E8112D',
+    borderRadius: 12, padding: 14, marginTop: 12,
+  },
+  confirmTitle: { color: '#FFFFFF', fontFamily: F.dispS, fontSize: 15 },
+  confirmBody: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, lineHeight: 18, marginTop: 6 },
+  confirmActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
   loading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16 },
   loadingText: { color: '#8E8E93', fontFamily: F.body, fontSize: 12 },
   plans: { gap: 14, marginTop: 16 },

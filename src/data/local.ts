@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system';
-import { AppData, BillingCycle, Message, Program, Session, Settings, Student, SubscriptionTier, Workout } from '../domain/types';
+import { AppData, BillingCycle, Message, Program, Session, Settings, Student, Workout } from '../domain/types';
 import { subscriptionExpiry } from '../domain/subscriptions';
 import { emptyData, seedData } from './seed';
 import { Repo } from './repo';
@@ -103,11 +103,11 @@ export const localRepo: Repo = {
     );
   },
   async saveSettings(s) { mem.settings = s; await persist(); },
-  async saveSubscription(tier: SubscriptionTier, cycle: BillingCycle) {
-    const expiresAt = subscriptionExpiry(cycle, tier);
-    mem.coach = { ...mem.coach, subscriptionTier: tier, subscriptionExpiresAt: expiresAt };
+  async saveSubscription(cycle: BillingCycle) {
+    const expiresAt = subscriptionExpiry(cycle, 'free');
+    mem.coach = { ...mem.coach, subscriptionTier: 'free', subscriptionExpiresAt: expiresAt };
     await persist();
-    return { tier, expiresAt };
+    return { tier: 'free' as const, expiresAt };
   },
   async saveCoach(c) { mem.coach = c; await persist(); },
   async addMessage(message, localUri) {
@@ -156,5 +156,4 @@ export const localRepo: Repo = {
       : message);
     await persist();
   },
-  async seedRemote() { mem = seedData(); await persist(); },
 };

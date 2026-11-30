@@ -506,7 +506,10 @@ export const st = StyleSheet.create({
   input: {
     backgroundColor: C.input, borderWidth: CARD_BORDER, borderColor: C.border,
     borderRadius: R.md, minHeight: TOUCH_TARGET, paddingVertical: 11, paddingHorizontal: 13,
-    color: C.text, fontFamily: F.body, fontSize: 14,
+    color: C.text, fontFamily: F.body,
+    // WebKit do iOS amplia a pagina ao focar input com fonte < 16px e o zoom
+    // fica preso apos o login. No web usa 16px; nativo mantem 14px.
+    fontSize: Platform.select({ web: 16, default: 14 }),
   },
   selectList: { marginTop: 6, backgroundColor: C.input, borderWidth: CARD_BORDER, borderColor: C.border, borderRadius: R.md, overflow: 'hidden', ...shadow },
   selectRow: { paddingVertical: 11, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: CARD_BORDER, borderBottomColor: C.border },
