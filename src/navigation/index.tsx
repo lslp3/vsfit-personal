@@ -1,10 +1,10 @@
 ﻿import { goBack, navigate, navigationRef } from '../navigationRef';
 import React from 'react';
-import { NavigationContainer, DefaultTheme, useNavigationState } from '@react-navigation/native';
+import { CommonActions, NavigationContainer, DefaultTheme, useNavigationState } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { C, F } from '../theme';
 import { useApp } from '../state/appStore';
 import { useExec } from '../state/execStore';
@@ -12,6 +12,8 @@ import { openModal } from '../state/uiStore';
 import { flushPendingPush } from '../services/native';
 import AppBar, { AppBarAction } from '../components/AppBar';
 import ChatPresence from '../components/ChatPresence';
+import DesktopSidebar from '../components/DesktopSidebar';
+import { useIsDesktop } from '../hooks/useIsDesktop';
 
 import Dashboard from '../screens/coach/Dashboard';
 import Students from '../screens/coach/Students';
@@ -40,6 +42,43 @@ const navTheme = {
   ...DefaultTheme,
   dark: true,
   colors: { ...DefaultTheme.colors, background: C.background, card: C.card, text: C.text, border: C.border, primary: C.brand, notification: C.brand },
+};
+
+/**
+ * Mapa de URLs do app. Sem ele o histórico do navegador não consegue
+ * reconstruir a rota e o react-navigation tenta aplicar um RESET vazio.
+ * Os caminhos replicam o formato gerado pelo app (`/Tabs/Students`, etc.).
+ */
+const linking = {
+  prefixes: ['vsfit://'],
+  config: {
+    screens: {
+      Tabs: {
+        screens: {
+          Dash: 'Dash',
+          Home: 'Home',
+          Workouts: 'Workouts',
+          Plans: 'Plans',
+          Programs: 'Programs',
+          Students: 'Students',
+          Agenda: 'Agenda',
+          Profile: 'Profile',
+          History: 'History',
+        },
+      },
+      Builder: 'Builder',
+      ProgramDetail: 'ProgramDetail',
+      Progress: 'Progress',
+      Messages: 'Messages',
+      ChatRoom: 'ChatRoom',
+      StudentDetail: 'StudentDetail',
+      WorkoutDetail: 'WorkoutDetail',
+      SessionDetail: 'SessionDetail',
+      // A aba "History" (aluno) já usa `/Tabs/History`; a tela empilhada
+      // de mesmo nome (não usada) recebe um caminho próprio.
+      History: 'Historico',
+    },
+  },
 };
 
 const ns = StyleSheet.create({
@@ -155,11 +194,13 @@ interface TabRoute {
 }
 
 function Tabs({ routes }: { routes: TabRoute[] }) {
+  const isDesktop = useIsDesktop();
   return (
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarStyle: ns.tabBar,
+        // No desktop a navegação passa a ser a sidebar lateral.
+        tabBarStyle: isDesktop ? { display: 'none' } : ns.tabBar,
         tabBarActiveTintColor: C.brand,
         tabBarInactiveTintColor: C.muted,
         tabBarLabelStyle: ns.tabBarLabel,
@@ -181,25 +222,55 @@ function Tabs({ routes }: { routes: TabRoute[] }) {
   );
 }
 
-const CoachTabs = () => (
-  <Tabs routes={[
-    { name: 'Dash', component: Dashboard, icon: 'home-outline', label: 'Início' },
-    { name: 'Workouts', component: Workouts, icon: 'barbell-outline', label: 'Treinos' },
-    { name: 'Programs', component: Programs, icon: 'layers-outline', label: 'Programas' },
-    { name: 'Students', component: Students, icon: 'people-outline', label: 'Alunos' },
-    { name: 'Agenda', component: Agenda, icon: 'calendar-outline', label: 'Agenda' },
-    { name: 'Profile', component: Settings, icon: 'person-circle-outline', label: 'Perfil' },
-  ]} />
-);
+const COACH_ROUTES: TabRoute[] = [
+  { name: 'Dash', component: Dashboard, icon: 'home-outline', label: 'Início' },
+  { name: 'Workouts', component: Workouts, icon: 'barbell-outline', label: 'Treinos' },
+  { name: 'Programs', component: Programs, icon: 'layers-outline', label: 'Programas' },
+  { name: 'Students', component: Students, icon: 'people-outline', label: 'Alunos' },
+  { name: 'Agenda', component: Agenda, icon: 'calendar-outline', label: 'Agenda' },
+  { name: 'Profile', component: Settings, icon: 'person-circle-outline', label: 'Perfil' },
+];
 
-const StudentTabs = () => (
-  <Tabs routes={[
-    { name: 'Home', component: StudentHome, icon: 'home-outline', label: 'Início' },
-    { name: 'Plans', component: Plans, icon: 'barbell-outline', label: 'Treinos' },
-    { name: 'History', component: History, icon: 'time-outline', label: 'Histórico' },
-    { name: 'Profile', component: StudentProfile, icon: 'person-circle-outline', label: 'Perfil' },
-  ]} />
-);
+const STUDENT_ROUTES: TabRoute[] = [
+  { name: 'Home', component: StudentHome, icon: 'home-outline', label: 'Início' },
+  { name: 'Plans', component: Plans, icon: 'barbell-outline', label: 'Treinos' },
+  { name: 'History', component: History, icon: 'time-outline', label: 'Histórico' },
+  { name: 'Profile', component: StudentProfile, icon: 'person-circle-outline', label: 'Perfil' },
+];
+
+const CoachTabs = () => <Tabs routes={COACH_ROUTES} />;
+
+const StudentTabs = () => <Tabs routes={STUDENT_ROUTES} />;
+
+/**
+ * Shell responsivo do app.
+ * Desktop: sidebar fixa à esquerda + conteúdo à direita.
+ * Mobile: apenas o conteúdo, em coluna (bottom tabs continuam ativas).
+ */
+function RootShell({ role, children }: { role: string | null; children: React.ReactNode }) {
+  const isDesktop = useIsDesktop();
+  const route = useNavigationState((s) => activeRouteName(s as unknown as MaybeNavState));
+  const routes = role === 'coach' ? COACH_ROUTES : STUDENT_ROUTES;
+
+  // Navegar sempre para dentro de "Tabs": se uma tela secundária estiver
+  // empilhada (aluno/treino), o toque na sidebar volta para a aba escolhida.
+  const openTab = (name: string) => {
+    navigationRef.dispatch(CommonActions.navigate({ name: 'Tabs', params: { screen: name } }));
+  };
+
+  return (
+    <View style={[sh.root, isDesktop && sh.rootDesktop]}>
+      {isDesktop ? <DesktopSidebar routes={routes} active={route} onNavigate={openTab} /> : null}
+      <View style={sh.content}>{children}</View>
+    </View>
+  );
+}
+
+const sh = StyleSheet.create({
+  root: { flex: 1, backgroundColor: C.background },
+  rootDesktop: { flexDirection: 'row' },
+  content: { flex: 1, minWidth: 0 },
+});
 
 export default function Navigation() {
   const role = useApp((s) => s.role);
@@ -212,21 +283,23 @@ export default function Navigation() {
         ref={navigationRef}
         theme={navTheme}
         onReady={flushPendingPush}
-        linking={{ prefixes: ['vsfit://'], config: { screens: {} } }}
+        linking={linking}
       >
-        <AppBarHost />
-        <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: C.background } }}>
-          <Stack.Screen name="Tabs" component={role === 'coach' ? CoachTabs : StudentTabs} key={role} />
-          <Stack.Screen name="Builder" component={Builder} options={{ animation: 'slide_from_bottom' }} />
-          <Stack.Screen name="ProgramDetail" component={ProgramDetail} />
-          <Stack.Screen name="Progress" component={Progress} />
-          <Stack.Screen name="Messages" component={Messages} />
-          <Stack.Screen name="ChatRoom" component={ChatRoom} />
-          <Stack.Screen name="StudentDetail" component={StudentDetailScreen} />
-          <Stack.Screen name="WorkoutDetail" component={WorkoutDetailScreen} />
-          <Stack.Screen name="SessionDetail" component={SessionDetailScreen} />
-          <Stack.Screen name="History" component={History} />
-        </Stack.Navigator>
+        <RootShell role={role}>
+          <AppBarHost />
+          <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: C.background } }}>
+            <Stack.Screen name="Tabs" component={role === 'coach' ? CoachTabs : StudentTabs} key={role} />
+            <Stack.Screen name="Builder" component={Builder} options={{ animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="ProgramDetail" component={ProgramDetail} />
+            <Stack.Screen name="Progress" component={Progress} />
+            <Stack.Screen name="Messages" component={Messages} />
+            <Stack.Screen name="ChatRoom" component={ChatRoom} />
+            <Stack.Screen name="StudentDetail" component={StudentDetailScreen} />
+            <Stack.Screen name="WorkoutDetail" component={WorkoutDetailScreen} />
+            <Stack.Screen name="SessionDetail" component={SessionDetailScreen} />
+            <Stack.Screen name="History" component={History} />
+          </Stack.Navigator>
+        </RootShell>
         {execActive && <Execution />}
       </NavigationContainer>
     </>

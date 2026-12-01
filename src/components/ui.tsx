@@ -9,6 +9,7 @@ import { C, CARD_BORDER, F, GRID, R, S, T, TOUCH_TARGET, alpha, avatarHue, initi
 import { TECHS } from '../domain/library';
 import { Technique } from '../domain/types';
 import { haptic } from '../services/native';
+import { useIsDesktop } from '../hooks/useIsDesktop';
 
 export const Row = ({ children, gap = S.sm, style, ...rest }: { children?: React.ReactNode; gap?: number; style?: StyleProp<ViewStyle> } & any) => (
   <View style={[{ flexDirection: 'row', alignItems: 'center', gap }, style]} {...rest}>{children}</View>
@@ -470,8 +471,9 @@ export function Screen({ children, pad = true, padTop = S.lg, floatingTabs = fal
   children: React.ReactNode; pad?: boolean; padTop?: number; floatingTabs?: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  // Padding lateral padrao de tela: 16px em todos os dispositivos.
-  const gutter = GRID;
+  const isDesktop = useIsDesktop();
+  // Padding lateral padrao de tela: 16px no mobile e 32px no desktop.
+  const gutter = isDesktop ? 32 : GRID;
 
   return (
     <ScrollView
@@ -479,10 +481,10 @@ export function Screen({ children, pad = true, padTop = S.lg, floatingTabs = fal
       contentContainerStyle={[
         {
           paddingHorizontal: pad ? gutter : 0,
-          paddingTop: pad ? padTop : 0,
+          paddingTop: pad ? (isDesktop ? Math.max(padTop, 24) : padTop) : 0,
           // Respeita o home indicator sem empurrar o conteudo para baixo do header global.
           paddingBottom: Math.max(48, insets.bottom + 24),
-          maxWidth: 1100,
+          maxWidth: isDesktop ? 1400 : 1100,
           width: '100%',
           alignSelf: 'center',
         },

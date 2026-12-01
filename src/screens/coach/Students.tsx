@@ -11,6 +11,7 @@ import { SUBSCRIPTION_LIMITS, studentLimitLabel } from '../../domain/subscriptio
 import { C, F, S, T, alpha, initials } from '../../theme';
 import { openModal, toast } from '../../state/uiStore';
 import { haptic } from '../../services/native';
+import { useIsDesktop } from '../../hooks/useIsDesktop';
 
 type Filter = 'todos' | 'ativo' | 'pendente' | 'pausado';
 type Sort = 'nome' | 'adesao' | 'recente';
@@ -39,6 +40,7 @@ export default function Students() {
   const [sel, setSel] = React.useState<Set<string>>(new Set());
   const [selectMode, setSelectMode] = React.useState(false);
   const insets = useSafeAreaInsets();
+  const isDesktop = useIsDesktop();
 
   const list = React.useMemo(() => {
     let arr = [...students];
@@ -202,7 +204,7 @@ export default function Students() {
       {!ready ? (
         <View style={ss.loading}><Loader label="Carregando alunos" /></View>
       ) : (
-        <View style={{ gap: 10 }}>
+        <View style={[ss.listWrap, isDesktop && ss.listWrapDesktop]}>
           {list.length ? list.map((student) => (
             <StudentCard
               key={student.id}
@@ -210,6 +212,7 @@ export default function Students() {
               sessions={sessions}
               selected={sel.has(student.id)}
               selectionMode={selectMode}
+              grid={isDesktop}
               onToggle={() => toggle(student.id)}
               onDetails={() => nav.navigate('StudentDetail', { studentId: student.id, tab: 'overview' })}
               onCreateWorkout={() => nav.navigate('Builder', { studentId: student.id })}
@@ -263,12 +266,13 @@ export default function Students() {
 }
 
 function StudentCard({
-  student, sessions, selected, selectionMode, onToggle, onDetails, onCreateWorkout,
+  student, sessions, selected, selectionMode, grid, onToggle, onDetails, onCreateWorkout,
 }: {
   student: Student;
   sessions: ReturnType<typeof useApp.getState>['sessions'];
   selected: boolean;
   selectionMode: boolean;
+  grid?: boolean;
   onToggle: () => void;
   onDetails: () => void;
   onCreateWorkout: () => void;
@@ -301,7 +305,7 @@ function StudentCard({
     : 'Ainda não treinou';
 
   return (
-    <View style={ss.card}>
+    <View style={[ss.card, grid && ss.cardGrid]}>
       {selectionMode && (
         <Pressable
           onPress={onToggle}
@@ -461,6 +465,14 @@ const ss = StyleSheet.create({
     padding: 16,
     marginBottom: 12,
   },
+  cardGrid: {
+    flexBasis: 320,
+    flexGrow: 1,
+    maxWidth: 460,
+    marginBottom: 0,
+  },
+  listWrap: { gap: 10 },
+  listWrapDesktop: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'stretch' },
   cardLayout: { flexDirection: 'row', alignItems: 'stretch', gap: 12 },
   cardMain: { flex: 1, minWidth: 0 },
   cardRight: {

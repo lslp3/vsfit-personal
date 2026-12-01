@@ -11,6 +11,7 @@ import { openModal } from '../../state/uiStore';
 import { Student, Workout } from '../../domain/types';
 import { haptic } from '../../services/native';
 import { Loader, Screen } from '../../components/ui';
+import { useIsDesktop } from '../../hooks/useIsDesktop';
 
 type Filter = 'todos' | 'modelos' | 'atribuidos' | 'recentes';
 
@@ -26,6 +27,7 @@ type IconName = keyof typeof Ionicons.glyphMap;
 export default function Workouts() {
   const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
+  const isDesktop = useIsDesktop();
   const ready = useApp((s) => s.ready);
   const { workouts, students, deleteWorkout, duplicateWorkout } = useApp();
   const [filter, setFilter] = React.useState<Filter>('todos');
@@ -69,6 +71,7 @@ export default function Workouts() {
       key={workout.id}
       workout={workout}
       student={students.find((student) => student.id === workout.studentId)}
+      grid={isDesktop}
       onEdit={() => nav.navigate('Builder', { id: workout.id })}
       onStudent={() => workout.studentId && nav.navigate('StudentDetail', { studentId: workout.studentId })}
       onPreview={() => openModal({ type: 'workoutPreview', workoutId: workout.id })}
@@ -147,7 +150,7 @@ export default function Workouts() {
       {!ready ? (
         <View style={ss.loading}><Loader label="Carregando treinos" /></View>
       ) : list.length ? (
-        <View style={ss.list}>{list.map(renderCard)}</View>
+        <View style={[ss.list, isDesktop && ss.listDesktop]}>{list.map(renderCard)}</View>
       ) : workouts.length === 0 ? (
         <View style={ss.emptyWrap}>
           <Ionicons name="barbell-outline" size={32} color="#E8112D" />
@@ -184,10 +187,11 @@ export default function Workouts() {
 }
 
 function WorkoutCard({
-  workout, student, onEdit, onStudent, onPreview, onDuplicate, onDelete,
+  workout, student, grid, onEdit, onStudent, onPreview, onDuplicate, onDelete,
 }: {
   workout: Workout;
   student?: Student;
+  grid?: boolean;
   onEdit: () => void;
   onStudent: () => void;
   onPreview: () => void;
@@ -201,7 +205,7 @@ function WorkoutCard({
   const category = categoryStyle(workout.focus);
 
   return (
-    <View style={ss.card}>
+    <View style={[ss.card, grid && ss.cardGrid]}>
       <Pressable
         onPress={onPreview}
         accessibilityRole="button"
@@ -343,6 +347,7 @@ const ss = StyleSheet.create({
   },
   filterLabelActive: { color: '#FFFFFF' },
   list: { marginTop: 16 },
+  listDesktop: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   card: {
     flexDirection: 'column',
     backgroundColor: '#141519',
@@ -351,6 +356,12 @@ const ss = StyleSheet.create({
     borderRadius: 16,
     padding: 14,
     marginBottom: 10,
+  },
+  cardGrid: {
+    flexBasis: 320,
+    flexGrow: 1,
+    maxWidth: 460,
+    marginBottom: 0,
   },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   cardCopy: { flex: 1, minWidth: 0 },

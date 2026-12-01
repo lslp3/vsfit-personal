@@ -9,6 +9,7 @@ import { todayKey } from '../../domain/library';
 import { WORKOUT_DAYS } from '../../domain/types';
 import { Screen } from '../../components/ui';
 import { openModal } from '../../state/uiStore';
+import { useIsDesktop } from '../../hooks/useIsDesktop';
 
 const LOGO = require('../../../assets/logo.png');
 
@@ -29,6 +30,7 @@ function plural(n: number, one: string, many: string) {
 
 export default function Dashboard() {
   const nav = useNavigation<any>();
+  const isDesktop = useIsDesktop();
   const { coach, students, workouts, sessions, messages, notificationSeenAt } = useApp();
   const coachAvatarUri = useApp((s) => s.coachAvatarUri);
   const syncInbox = useApp((s) => s.syncInbox);
@@ -100,12 +102,16 @@ export default function Dashboard() {
     <View style={ss.root}>
       <Screen pad={false}>
         <SafeAreaView style={ss.safeArea} edges={['top']}>
-          <View style={ss.content}>
+          <View style={[ss.content, isDesktop && ss.contentDesktop]}>
             <View style={ss.header}>
-              <View style={ss.brand}>
-                <Image source={LOGO} resizeMode="contain" style={ss.logoMark} />
-                <Text style={ss.brandText}>VSFIT</Text>
-              </View>
+              {isDesktop ? (
+                <Text style={ss.pageTitle}>Painel</Text>
+              ) : (
+                <View style={ss.brand}>
+                  <Image source={LOGO} resizeMode="contain" style={ss.logoMark} />
+                  <Text style={ss.brandText}>VSFIT</Text>
+                </View>
+              )}
               <View style={ss.headerRight}>
                 <Pressable
                   onPress={openNotifications}
@@ -133,7 +139,7 @@ export default function Dashboard() {
             </View>
 
             <Text style={ss.date}>{fullDate()}</Text>
-            <Text style={ss.greeting}>Vamos evoluir, {firstName}.</Text>
+            <Text style={[ss.greeting, isDesktop && ss.greetingDesktop]}>Vamos evoluir, {firstName}.</Text>
 
             <View style={ss.summaryCard}>
               <Text style={ss.summaryBadge}>SEU DIA EM MOVIMENTO</Text>
@@ -149,112 +155,118 @@ export default function Dashboard() {
               </Text>
             </View>
 
-            <View style={ss.metricGrid}>
-              <View style={ss.metricCard}>
-                <Text style={ss.metricValue}>{String(active).padStart(2, '0')}</Text>
-                <Text style={ss.metricLabel}>Alunos ativos</Text>
+            <View style={[ss.metricGrid, isDesktop && ss.metricGridDesktop]}>
+              <View style={[ss.metricCard, isDesktop && ss.metricCardDesktop]}>
+                <Text style={[ss.metricValue, isDesktop && ss.metricValueDesktop]}>{String(active).padStart(2, '0')}</Text>
+                <Text style={[ss.metricLabel, isDesktop && ss.metricLabelDesktop]}>Alunos ativos</Text>
               </View>
-              <View style={ss.metricCard}>
-                <Text style={ss.metricValue}>{String(wk).padStart(2, '0')}</Text>
-                <Text style={ss.metricLabel}>Treinos / semana</Text>
+              <View style={[ss.metricCard, isDesktop && ss.metricCardDesktop]}>
+                <Text style={[ss.metricValue, isDesktop && ss.metricValueDesktop]}>{String(wk).padStart(2, '0')}</Text>
+                <Text style={[ss.metricLabel, isDesktop && ss.metricLabelDesktop]}>Treinos / semana</Text>
               </View>
-              <View style={ss.metricCard}>
-                <Text style={ss.metricValue}>{adh}%</Text>
-                <Text style={ss.metricLabel}>Adesão média</Text>
+              <View style={[ss.metricCard, isDesktop && ss.metricCardDesktop]}>
+                <Text style={[ss.metricValue, isDesktop && ss.metricValueDesktop]}>{adh}%</Text>
+                <Text style={[ss.metricLabel, isDesktop && ss.metricLabelDesktop]}>Adesão média</Text>
               </View>
             </View>
 
-            <View style={ss.sectionHeader}>
-              <Text style={ss.sectionTitle}>Mensagens Recentes</Text>
-              <Pressable
-                onPress={() => nav.navigate('Messages')}
-                accessibilityRole="button"
-                hitSlop={8}
-              >
-                <Text style={ss.sectionLink}>Ver mensagens</Text>
-              </Pressable>
-            </View>
-
-            {recentMessages.length ? (
-              <View style={ss.messageList}>
-                {recentMessages.map(({ student, preview, unread }) => (
-                  <View key={student.id} style={ss.messageCard}>
-                    <View style={ss.messageAvatar}>
-                      {student.avatarUrl ? (
-                        <Image key={student.avatarUrl} source={{ uri: student.avatarUrl }} style={ss.messageAvatarImage} />
-                      ) : (
-                        <Text style={ss.messageAvatarText}>{initials(student.name)}</Text>
-                      )}
-                    </View>
-                    <View style={ss.messageBody}>
-                      <View style={ss.messageNameRow}>
-                        <Text style={ss.messageName} numberOfLines={1}>{student.name}</Text>
-                        {!!unread && <View style={ss.messageUnreadDot} />}
-                      </View>
-                      <Text style={ss.messagePreview} numberOfLines={1}>{preview}</Text>
-                    </View>
-                    <Pressable
-                      onPress={() => nav.navigate('ChatRoom', { studentId: student.id })}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Responder ${student.name}`}
-                      style={({ pressed }) => [ss.replyButton, pressed && ss.pressed]}
-                    >
-                      <Text style={ss.replyLabel}>Responder</Text>
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
-            ) : (
-              <View style={ss.emptyCard}>
-                <Ionicons name="chatbubble-ellipses-outline" size={26} color="#8E8E93" />
-                <Text style={ss.emptyTitle}>Nenhuma conversa ainda.</Text>
-                <Text style={ss.emptyBody}>
-                  Seus alunos aparecerão aqui quando enviarem a primeira mensagem.
-                </Text>
-              </View>
-            )}
-
-            <View style={ss.sectionHeader}>
-              <Text style={ss.sectionTitle}>Próximos treinos</Text>
-              <Pressable
-                onPress={() => nav.navigate('Agenda')}
-                accessibilityRole="button"
-                hitSlop={8}
-              >
-                <Text style={ss.sectionLink}>Ver agenda</Text>
-              </Pressable>
-            </View>
-
-            {agenda.length ? (
-              <View style={ss.agendaList}>
-                {agenda.map(({ s, w, done }) => (
+            <View style={isDesktop ? ss.columns : undefined}>
+              <View style={isDesktop ? ss.column : undefined}>
+                <View style={ss.sectionHeader}>
+                  <Text style={ss.sectionTitle}>Mensagens Recentes</Text>
                   <Pressable
-                    key={s.id}
-                    onPress={() => nav.navigate('StudentDetail', { studentId: s.id, tab: 'overview' })}
+                    onPress={() => nav.navigate('Messages')}
                     accessibilityRole="button"
-                    style={({ pressed }) => [ss.agendaCard, pressed && ss.pressed]}
+                    hitSlop={8}
                   >
-                    <View style={ss.timeColumn}>
-                      <View style={ss.timeLine} />
-                      <Text style={ss.timeText}>{todayDay.label.slice(0, 3).toUpperCase()}</Text>
-                    </View>
-                    <View style={ss.agendaBody}>
-                      <Text style={ss.studentName} numberOfLines={1}>{s.name}</Text>
-                      <Text style={ss.workoutName} numberOfLines={1}>{w.title}</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color="#6B7280" />
+                    <Text style={ss.sectionLink}>Ver mensagens</Text>
                   </Pressable>
-                ))}
+                </View>
+
+                {recentMessages.length ? (
+                  <View style={ss.messageList}>
+                    {recentMessages.map(({ student, preview, unread }) => (
+                      <View key={student.id} style={ss.messageCard}>
+                        <View style={ss.messageAvatar}>
+                          {student.avatarUrl ? (
+                            <Image key={student.avatarUrl} source={{ uri: student.avatarUrl }} style={ss.messageAvatarImage} />
+                          ) : (
+                            <Text style={ss.messageAvatarText}>{initials(student.name)}</Text>
+                          )}
+                        </View>
+                        <View style={ss.messageBody}>
+                          <View style={ss.messageNameRow}>
+                            <Text style={ss.messageName} numberOfLines={1}>{student.name}</Text>
+                            {!!unread && <View style={ss.messageUnreadDot} />}
+                          </View>
+                          <Text style={ss.messagePreview} numberOfLines={1}>{preview}</Text>
+                        </View>
+                        <Pressable
+                          onPress={() => nav.navigate('ChatRoom', { studentId: student.id })}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Responder ${student.name}`}
+                          style={({ pressed }) => [ss.replyButton, pressed && ss.pressed]}
+                        >
+                          <Text style={ss.replyLabel}>Responder</Text>
+                        </Pressable>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <View style={ss.emptyCard}>
+                    <Ionicons name="chatbubble-ellipses-outline" size={26} color="#8E8E93" />
+                    <Text style={ss.emptyTitle}>Nenhuma conversa ainda.</Text>
+                    <Text style={ss.emptyBody}>
+                      Seus alunos aparecerão aqui quando enviarem a primeira mensagem.
+                    </Text>
+                  </View>
+                )}
               </View>
-            ) : (
-              <View style={ss.emptyCard}>
-                <Ionicons name="calendar-outline" size={26} color="#8E8E93" />
-                <Text style={ss.emptyTitle}>Nenhum treino programado para hoje</Text>
-                <Text style={ss.emptyBody}>
-                  Defina o dia da semana nos treinos para montar a agenda.
-                </Text>
+
+              <View style={isDesktop ? ss.column : undefined}>
+                <View style={ss.sectionHeader}>
+                  <Text style={ss.sectionTitle}>Próximos treinos</Text>
+                  <Pressable
+                    onPress={() => nav.navigate('Agenda')}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                  >
+                    <Text style={ss.sectionLink}>Ver agenda</Text>
+                  </Pressable>
+                </View>
+
+                {agenda.length ? (
+                  <View style={ss.agendaList}>
+                    {agenda.map(({ s, w, done }) => (
+                      <Pressable
+                        key={s.id}
+                        onPress={() => nav.navigate('StudentDetail', { studentId: s.id, tab: 'overview' })}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [ss.agendaCard, pressed && ss.pressed]}
+                      >
+                        <View style={ss.timeColumn}>
+                          <View style={ss.timeLine} />
+                          <Text style={ss.timeText}>{todayDay.label.slice(0, 3).toUpperCase()}</Text>
+                        </View>
+                        <View style={ss.agendaBody}>
+                          <Text style={ss.studentName} numberOfLines={1}>{s.name}</Text>
+                          <Text style={ss.workoutName} numberOfLines={1}>{w.title}</Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={18} color="#6B7280" />
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : (
+                  <View style={ss.emptyCard}>
+                    <Ionicons name="calendar-outline" size={26} color="#8E8E93" />
+                    <Text style={ss.emptyTitle}>Nenhum treino programado para hoje</Text>
+                    <Text style={ss.emptyBody}>
+                      Defina o dia da semana nos treinos para montar a agenda.
+                    </Text>
+                  </View>
+                )}
               </View>
-            )}
+            </View>
           </View>
         </SafeAreaView>
       </Screen>
@@ -263,7 +275,7 @@ export default function Dashboard() {
         onPress={() => nav.navigate('Builder', {})}
         accessibilityRole="button"
         accessibilityLabel="Novo treino"
-        style={({ pressed }) => [ss.fab, pressed && ss.fabPressed]}
+        style={({ pressed }) => [ss.fab, isDesktop && ss.fabDesktop, pressed && ss.fabPressed]}
       >
         <Ionicons name="add" size={26} color="#FFFFFF" />
       </Pressable>
@@ -275,6 +287,20 @@ const ss = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0B0E' },
   safeArea: { flex: 1, backgroundColor: '#0A0B0E' },
   content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 90 },
+  contentDesktop: {
+    maxWidth: 1400,
+    width: '100%',
+    alignSelf: 'center',
+    paddingHorizontal: 32,
+    paddingTop: 24,
+    paddingBottom: 48,
+  },
+  pageTitle: {
+    color: '#FFFFFF',
+    fontFamily: F.disp,
+    fontSize: 26,
+    fontWeight: '700',
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -330,6 +356,7 @@ const ss = StyleSheet.create({
     fontWeight: '700',
     marginTop: 4,
   },
+  greetingDesktop: { fontSize: 34, marginTop: 6 },
   summaryCard: {
     backgroundColor: '#141519',
     borderWidth: 1,
@@ -360,6 +387,7 @@ const ss = StyleSheet.create({
     marginTop: 4,
   },
   metricGrid: { flexDirection: 'row', gap: 12, marginTop: 24 },
+  metricGridDesktop: { flexWrap: 'wrap', gap: 16, marginTop: 32 },
   metricCard: {
     flex: 1,
     backgroundColor: '#141519',
@@ -368,6 +396,11 @@ const ss = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
   },
+  metricCardDesktop: { minWidth: 200, padding: 22 },
+  metricValueDesktop: { fontSize: 32 },
+  metricLabelDesktop: { fontSize: 14, marginTop: 8 },
+  columns: { flexDirection: 'row', gap: 24, alignItems: 'flex-start' },
+  column: { flex: 1, minWidth: 0 },
   metricValue: {
     color: '#FFFFFF',
     fontFamily: F.disp,
@@ -497,5 +530,6 @@ const ss = StyleSheet.create({
     elevation: 8,
   },
   fabPressed: { opacity: 0.88 },
+  fabDesktop: { bottom: 32, right: 40 },
   pressed: { opacity: 0.82 },
 });

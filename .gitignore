@@ -9,6 +9,11 @@ node_modules/
 dist/
 .expo/
 .expo-export-check/
+.tmp-*/
+.vercel/
+
+# Projeto separado da landing page (repositorio proprio)
+vsfit-landing/
 
 # Backups, copias de seguranca e arquivos temporarios
 *.bak*
