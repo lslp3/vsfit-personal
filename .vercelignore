@@ -1,0 +1,9 @@
+# A Vercel le apenas as regras da raiz; nada disso e usado no build web.
+android/
+ios/
+.expo/
+dist/
+.tmp-*/
+node_modules/
+vsfit-landing/
+.vercel/
