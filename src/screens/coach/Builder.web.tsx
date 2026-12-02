@@ -1,6 +1,6 @@
 ﻿import React from 'react';
 import {
-  Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
+  Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,12 +15,13 @@ import {
   newItem, setExerciseCatalog,
 } from '../../domain/library';
 import { loadExerciseCatalog, loadExerciseIds } from '../../data/exerciseCatalog';
-import { getVideoUrl } from '../../data/videoMap';
+import { getImageUrl, getVideoUrl } from '../../data/videoMap';
 import { Exercise, Student, Technique, Workout, WorkoutItem, WORKOUT_DAYS } from '../../domain/types';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { Screen } from '../../components/ui';
 import { Topbar } from '../../components/Topbar';
 import { WEB } from '../../components/dashboard';
+import ExerciseLibraryModal from '../../modals/ExerciseLibraryModal.web';
 
 /* -------------------------------------------------------------------------- */
 /* Constantes e helpers                                                        */
@@ -404,14 +405,28 @@ function ExerciseCard({ item, index, patch, readOnly, canUseAdvanced, onUpgrade,
 }) {
   const [expanded, setExpanded] = React.useState(false);
   const [techOpen, setTechOpen] = React.useState(false);
+  const [thumbErr, setThumbErr] = React.useState(false);
   const ex = exById(item.exId);
+  const thumbSrc = getImageUrl(item.exId);
   const hasVideo = withVideo(item);
   const params = itemParams(item);
 
   return (
     <View style={[s.exerciseCard, techOpen && s.exerciseCardRaised]}>
       <View style={s.exerciseTop}>
-        <Text style={s.exerciseNumber}>{String(index + 1).padStart(2, '0')}</Text>
+        <View style={s.exerciseThumb}>
+          {thumbSrc && !thumbErr ? (
+            <Image
+              source={{ uri: thumbSrc }}
+              style={s.exerciseThumbImage}
+              resizeMode="cover"
+              accessibilityLabel={`Miniatura de ${ex.name}`}
+              onError={() => setThumbErr(true)}
+            />
+          ) : (
+            <Ionicons name="barbell-outline" size={20} color={WEB.dim} />
+          )}
+        </View>
 
         <View style={s.exerciseMain}>
           <Text style={s.exerciseName} numberOfLines={2}>{ex.name}</Text>
@@ -538,6 +553,7 @@ function ExerciseCard({ item, index, patch, readOnly, canUseAdvanced, onUpgrade,
 /* -------------------------------------------------------------------------- */
 
 export default function BuilderWeb() {
+  const [libraryOpen, setLibraryOpen] = React.useState(false);
   const nav = useNavigation<any>();
   const route = useRoute<any>();
   const { width } = useWindowDimensions();
@@ -703,7 +719,7 @@ export default function BuilderWeb() {
       || exercise.group.toLocaleLowerCase('pt-BR').includes(normalizedQuery))
     .slice(0, 5);
 
-  return (
+  return (<>
     <View style={s.root}>
       <Screen pad={false}>
         <SafeAreaView style={s.safeArea} edges={['top']}>
@@ -1066,7 +1082,7 @@ export default function BuilderWeb() {
           onClose={() => setLibraryOpen(false)}
           catalog={catalog}
         />
-  );
+</>  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1351,15 +1367,19 @@ const s = StyleSheet.create({
   },
   exerciseCardRaised: { zIndex: 40 },
   exerciseTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, zIndex: 20 },
-  exerciseNumber: {
-    width: 30,
-    color: '#4B5563',
-    fontFamily: F.disp,
-    fontSize: 18,
-    lineHeight: 23,
-    fontWeight: '700',
-    letterSpacing: -0.3,
+  exerciseThumb: {
+    width: 46,
+    height: 46,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: WEB.border,
+    backgroundColor: WEB.input,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    flexShrink: 0,
   },
+  exerciseThumbImage: { width: '100%', height: '100%' },
   exerciseMain: { flex: 1, minWidth: 0 },
   exerciseName: {
     color: WEB.text,
