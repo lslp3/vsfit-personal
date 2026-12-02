@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import {
   Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
@@ -56,54 +56,54 @@ function makeDraft(id?: string, studentId?: string, programId?: string | null): 
 }
 
 function repsLabel(item: WorkoutItem) {
-  return item.repsMin === item.repsMax ? `${item.repsMin}` : `${item.repsMin}â€“${item.repsMax}`;
+  return item.repsMin === item.repsMax ? `${item.repsMin}` : `${item.repsMin}–${item.repsMax}`;
 }
 
 function withVideo(item: WorkoutItem) {
   return !!getVideoUrl(item.exId, item.video);
 }
 
-/** ParÃ¢metros visÃ­veis mudam conforme a tÃ©cnica escolhida. */
+/** Parâmetros visíveis mudam conforme a técnica escolhida. */
 function itemParams(item: WorkoutItem) {
   switch (item.tech) {
     case 'normal':
       return [
-        { label: 'SÃ©ries', value: `${item.sets}` },
+        { label: 'Séries', value: `${item.sets}` },
         { label: 'Reps', value: repsLabel(item) },
         { label: 'Carga', value: `${fmtKg(item.load)} kg` },
         { label: 'Pausa', value: `${item.rest}s` },
       ];
     case 'drop':
       return [
-        { label: 'SÃ©ries', value: `${item.sets}` },
+        { label: 'Séries', value: `${item.sets}` },
         { label: 'Reps', value: repsLabel(item) },
         { label: 'Queda', value: `${item.dropPct}%` },
         { label: 'Drops', value: `${item.drops}` },
       ];
     case 'rp':
       return [
-        { label: 'SÃ©ries', value: `${item.sets}` },
+        { label: 'Séries', value: `${item.sets}` },
         { label: 'Reps', value: repsLabel(item) },
         { label: 'Blocos', value: `${item.pauses}` },
         { label: 'Pausa', value: `${item.pauseSec}s` },
       ];
     case 'bi':
       return [
-        { label: 'SÃ©ries', value: `${item.sets}` },
+        { label: 'Séries', value: `${item.sets}` },
         { label: 'Reps A1 + A2', value: `${repsLabel(item)} + ${item.repsB}` },
         { label: 'Carga A1 / A2', value: `${fmtKg(item.load)} / ${fmtKg(item.loadB)} kg` },
         { label: 'Pausa', value: `${item.rest}s` },
       ];
     case 'iso':
       return [
-        { label: 'SÃ©ries', value: `${item.sets}` },
+        { label: 'Séries', value: `${item.sets}` },
         { label: 'Tempo', value: `${item.hold}s` },
-        { label: 'Carga', value: 'â€”' },
+        { label: 'Carga', value: '—' },
         { label: 'Pausa', value: `${item.rest}s` },
       ];
     case 'amrap':
       return [
-        { label: 'SÃ©ries', value: `${item.sets}` },
+        { label: 'Séries', value: `${item.sets}` },
         { label: 'Tempo', value: `${item.dur}s` },
         { label: 'Carga', value: `${fmtKg(item.load)} kg` },
         { label: 'Pausa', value: `${item.rest}s` },
@@ -111,21 +111,21 @@ function itemParams(item: WorkoutItem) {
   }
 }
 
-/** Dica automÃ¡tica baseada na tÃ©cnica e nos parÃ¢metros atuais. */
+/** Dica automática baseada na técnica e nos parâmetros atuais. */
 function itemTip(item: WorkoutItem) {
   switch (item.tech) {
     case 'normal':
-      return `DesÃ§a ${item.tempo[0]}s â†’ segure ${item.tempo[1]}s â†’ suba ${item.tempo[2]}s`;
+      return `Desça ${item.tempo[0]}s → segure ${item.tempo[1]}s → suba ${item.tempo[2]}s`;
     case 'drop':
-      return `${repsLabel(item)} reps â†’ reduza ${item.dropPct}% â†’ repita ${item.drops}x`;
+      return `${repsLabel(item)} reps → reduza ${item.dropPct}% → repita ${item.drops}x`;
     case 'rp':
-      return `${repsLabel(item)} reps â†’ ${item.pauseSec}s â†’ atÃ© ${item.pauses} blocos`;
+      return `${repsLabel(item)} reps → ${item.pauseSec}s → até ${item.pauses} blocos`;
     case 'bi':
-      return `ExercÃ­cio A + B sem pausa â†’ ${item.rest}s`;
+      return `Exercício A + B sem pausa → ${item.rest}s`;
     case 'iso':
-      return `Sustente ${item.hold}s com abdÃ´men ativo`;
+      return `Sustente ${item.hold}s com abdômen ativo`;
     case 'amrap':
-      return `MÃ¡ximo de reps com tÃ©cnica por ${item.dur}s`;
+      return `Máximo de reps com técnica por ${item.dur}s`;
   }
 }
 
@@ -244,7 +244,7 @@ function Dropdown<T extends string>({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Campos numÃ©ricos do painel de ediÃ§Ã£o                                        */
+/* Campos numéricos do painel de edição                                        */
 /* -------------------------------------------------------------------------- */
 
 function NumField({ label, value, onChange, rangeKey }: {
@@ -308,22 +308,22 @@ function ParamGrid({ item, index, patch }: {
   switch (item.tech) {
     case 'normal':
       fields.push(
-        field('sets', 'SÃ©ries'), field('repsMin', 'Reps mÃ­n'), field('repsMax', 'Reps mÃ¡x'),
+        field('sets', 'Séries'), field('repsMin', 'Reps mín'), field('repsMax', 'Reps máx'),
         field('load', 'Carga kg'), field('rest', 'Descanso s'),
       );
       break;
     case 'drop':
       fields.push(
-        field('sets', 'SÃ©ries'), field('repsMin', 'Reps mÃ­n'), field('repsMax', 'Reps mÃ¡x'),
-        field('load', 'Carga inicial'), field('drops', 'Quedas'), field('dropPct', 'ReduÃ§Ã£o %'),
+        field('sets', 'Séries'), field('repsMin', 'Reps mín'), field('repsMax', 'Reps máx'),
+        field('load', 'Carga inicial'), field('drops', 'Quedas'), field('dropPct', 'Redução %'),
         field('swap', 'Troca s'), field('rest', 'Descanso s'),
       );
       break;
     case 'rp':
       fields.push(
-        field('sets', 'SÃ©ries'), field('repsMin', 'Reps mÃ­n'), field('repsMax', 'Reps mÃ¡x'),
+        field('sets', 'Séries'), field('repsMin', 'Reps mín'), field('repsMax', 'Reps máx'),
         field('load', 'Carga kg'), field('pauses', 'Blocos'), field('pauseSec', 'Pausa s'),
-        field('miniMin', 'Mini mÃ­n'), field('miniMax', 'Mini mÃ¡x'), field('rest', 'Descanso s'),
+        field('miniMin', 'Mini mín'), field('miniMax', 'Mini máx'), field('rest', 'Descanso s'),
       );
       break;
     case 'bi':
@@ -334,7 +334,7 @@ function ParamGrid({ item, index, patch }: {
       );
       break;
     case 'iso':
-      fields.push(field('sets', 'SÃ©ries'), field('hold', 'Segurar s'), field('rest', 'Descanso s'));
+      fields.push(field('sets', 'Séries'), field('hold', 'Segurar s'), field('rest', 'Descanso s'));
       break;
     case 'amrap':
       fields.push(
@@ -351,14 +351,14 @@ function ParamGrid({ item, index, patch }: {
           <Pressable
             onPress={() => openModal({ type: 'partnerPicker', itemIndex: index })}
             accessibilityRole="button"
-            accessibilityLabel="Selecionar exercÃ­cio A2"
+            accessibilityLabel="Selecionar exercício A2"
             style={({ pressed, hovered }: any) => [s.partnerButton, (pressed || hovered) && s.partnerButtonHover]}
           >
             <Ionicons name="add-circle-outline" size={15} color={WEB.redSoft} />
-            <Text style={s.partnerButtonLabel}>Selecionar exercÃ­cio A2</Text>
+            <Text style={s.partnerButtonLabel}>Selecionar exercício A2</Text>
           </Pressable>
           <View style={s.partnerSelected}>
-            <Text style={s.partnerLabel}>EXERCÃCIO A2 SELECIONADO</Text>
+            <Text style={s.partnerLabel}>EXERCÍCIO A2 SELECIONADO</Text>
             <Text style={s.partnerName} numberOfLines={1}>{exById(item.partnerId).name}</Text>
           </View>
         </View>
@@ -391,7 +391,7 @@ function TempoField({ label, value, onChange }: {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Card de exercÃ­cio                                                           */
+/* Card de exercício                                                           */
 /* -------------------------------------------------------------------------- */
 
 function ExerciseCard({ item, index, patch, readOnly, canUseAdvanced, onUpgrade, onRemove }: {
@@ -432,19 +432,19 @@ function ExerciseCard({ item, index, patch, readOnly, canUseAdvanced, onUpgrade,
           <Text style={s.exerciseName} numberOfLines={2}>{ex.name}</Text>
           <View style={s.exerciseMetaRow}>
             <Text style={s.exerciseMeta} numberOfLines={1}>
-              {[ex.group, ex.equip].filter(Boolean).join(' Â· ')}
+              {[ex.group, ex.equip].filter(Boolean).join(' · ')}
             </Text>
             {hasVideo && (
               <>
-                <Text style={s.metaDot}>Â·</Text>
+                <Text style={s.metaDot}>·</Text>
                 <Pressable
                   onPress={() => openModal({ type: 'demo', exId: item.exId, itemIndex: index })}
                   accessibilityRole="button"
-                  accessibilityLabel={`Ver vÃ­deo de ${ex.name}`}
+                  accessibilityLabel={`Ver vídeo de ${ex.name}`}
                   style={({ hovered }: any) => [s.videoMetaPress, hovered && s.videoMetaHover]}
                 >
                   <Ionicons name="play-circle-outline" size={13} color={WEB.green} />
-                  <Text style={s.videoMetaLabel}>VÃ­deo disponÃ­vel</Text>
+                  <Text style={s.videoMetaLabel}>Vídeo disponível</Text>
                 </Pressable>
               </>
             )}
@@ -459,7 +459,7 @@ function ExerciseCard({ item, index, patch, readOnly, canUseAdvanced, onUpgrade,
               value={item.tech}
               options={TECH_KEYS.map((tech) => ({ value: tech, label: TECH_LABEL[tech] }))}
               onChange={(tech) => patch(index, { tech })}
-              ariaLabel={`TÃ©cnica de ${ex.name}`}
+              ariaLabel={`Técnica de ${ex.name}`}
               variant="technique"
               align="right"
               lockedValues={canUseAdvanced ? undefined : ADVANCED_TECHNIQUES}
@@ -472,7 +472,7 @@ function ExerciseCard({ item, index, patch, readOnly, canUseAdvanced, onUpgrade,
             <Pressable
               onPress={() => setExpanded((current) => !current)}
               accessibilityRole="button"
-              accessibilityLabel={expanded ? `Recolher ediÃ§Ã£o de ${ex.name}` : `Editar ${ex.name}`}
+              accessibilityLabel={expanded ? `Recolher edição de ${ex.name}` : `Editar ${ex.name}`}
               style={({ pressed, hovered }: any) => [
                 s.iconButton,
                 (pressed || hovered) && s.iconButtonHover,
@@ -499,15 +499,15 @@ function ExerciseCard({ item, index, patch, readOnly, canUseAdvanced, onUpgrade,
       {expanded && !readOnly && (
         <View style={s.editPanel}>
           <View style={s.editPanelHead}>
-            <Text style={s.editPanelTitle}>Ajustes de prescriÃ§Ã£o</Text>
+            <Text style={s.editPanelTitle}>Ajustes de prescrição</Text>
             <Text style={s.editPanelHint}>Os valores atualizam o resumo em tempo real.</Text>
           </View>
 
           <ParamGrid item={item} index={index} patch={patch} />
 
-          <Text style={s.subLabel}>TEMPO Â· EXC Â· PAUSA Â· CONC Â· DESC</Text>
+          <Text style={s.subLabel}>TEMPO · EXC · PAUSA · CONC · DESC</Text>
           <View style={s.tempoEditRow}>
-            {(['ExcÃªntrica', 'Pausa', 'ConcÃªntrica', 'Descanso'] as const).map((label, position) => (
+            {(['Excêntrica', 'Pausa', 'Concêntrica', 'Descanso'] as const).map((label, position) => (
               <TempoField
                 key={label}
                 label={label}
@@ -525,11 +525,11 @@ function ExerciseCard({ item, index, patch, readOnly, canUseAdvanced, onUpgrade,
             <Pressable
               onPress={() => openModal({ type: 'demo', exId: item.exId, itemIndex: index })}
               accessibilityRole="button"
-              accessibilityLabel={`Ver demonstraÃ§Ã£o de ${ex.name}`}
+              accessibilityLabel={`Ver demonstração de ${ex.name}`}
               style={({ pressed, hovered }: any) => [s.softButton, (pressed || hovered) && s.softButtonHover]}
             >
               <Ionicons name="videocam-outline" size={15} color={WEB.muted} />
-              <Text style={s.softButtonLabel}>Ver demonstraÃ§Ã£o</Text>
+              <Text style={s.softButtonLabel}>Ver demonstração</Text>
             </Pressable>
 
             <Pressable
@@ -539,7 +539,7 @@ function ExerciseCard({ item, index, patch, readOnly, canUseAdvanced, onUpgrade,
               style={({ pressed, hovered }: any) => [s.softButton, s.removeButton, (pressed || hovered) && s.removeButtonHover]}
             >
               <Ionicons name="trash-outline" size={15} color={WEB.redSoft} />
-              <Text style={[s.softButtonLabel, s.removeButtonLabel]}>Remover exercÃ­cio</Text>
+              <Text style={[s.softButtonLabel, s.removeButtonLabel]}>Remover exercício</Text>
             </Pressable>
           </View>
         </View>
@@ -614,8 +614,8 @@ export default function BuilderWeb() {
 
   /**
    * Volta para a tela anterior quando ela existe de verdade no stack.
-   * Em acesso direto pela URL, o Builder pode ser a Ãºnica rota; nesse caso
-   * o destino correto Ã© a lista de treinos.
+   * Em acesso direto pela URL, o Builder pode ser a única rota; nesse caso
+   * o destino correto é a lista de treinos.
    */
   const leaveBuilder = () => {
     const state = nav.getState?.();
@@ -635,19 +635,19 @@ export default function BuilderWeb() {
 
   const save = async () => {
     if (readOnly || saving) return;
-    if (!d.title.trim()) { toast('DÃª um nome ao treino antes de salvar.', 'err'); return; }
+    if (!d.title.trim()) { toast('Dê um nome ao treino antes de salvar.', 'err'); return; }
     if (!d.dayOfWeek) { toast('Selecione o dia da semana deste treino.', 'err'); return; }
-    if (!d.items.length) { toast('Adicione pelo menos um exercÃ­cio.', 'err'); return; }
+    if (!d.items.length) { toast('Adicione pelo menos um exercício.', 'err'); return; }
 
     const malformed = d.items.some((item) => typeof item.exId !== 'string' || !item.exId.trim());
-    if (malformed) { toast('ExercÃ­cio invÃ¡lido detectado', 'err'); return; }
+    if (malformed) { toast('Exercício inválido detectado', 'err'); return; }
 
     setSaving(true);
     try {
-      // Consulta atual de exercises (sem cache): a FK de workout_items estÃ¡ aqui.
+      // Consulta atual de exercises (sem cache): a FK de workout_items está aqui.
       const validIds = await loadExerciseIds();
       if (d.items.some((item) => !validIds.has(item.exId))) {
-        toast('ExercÃ­cio invÃ¡lido detectado', 'err');
+        toast('Exercício inválido detectado', 'err');
         return;
       }
 
@@ -661,9 +661,9 @@ export default function BuilderWeb() {
       leaveBuilder();
     } catch (error: any) {
       if (error?.code === '23503') {
-        toast('Erro ao salvar: Um dos exercÃ­cios selecionados nÃ£o foi encontrado no banco. Tente recarregar a biblioteca.', 'err');
+        toast('Erro ao salvar: Um dos exercícios selecionados não foi encontrado no banco. Tente recarregar a biblioteca.', 'err');
       } else {
-        toast(error.message || 'NÃ£o foi possÃ­vel salvar o treino.', 'err');
+        toast(error.message || 'Não foi possível salvar o treino.', 'err');
       }
     } finally {
       setSaving(false);
@@ -671,8 +671,8 @@ export default function BuilderWeb() {
   };
 
   const preview = () => {
-    if (!d.items.length) { toast('Adicione exercÃ­cios para ver a prÃ©via.', 'err'); return; }
-    start({ ...d, title: d.title || 'PrÃ©via do treino' }, true);
+    if (!d.items.length) { toast('Adicione exercícios para ver a prévia.', 'err'); return; }
+    start({ ...d, title: d.title || 'Prévia do treino' }, true);
   };
 
   const removeItem = (index: number) => {
@@ -685,10 +685,10 @@ export default function BuilderWeb() {
   const addFromLibrary = (exId: string) => {
     if (readOnly) return;
     if (!addExercise(newItem(exId))) {
-      toast('Este exercÃ­cio jÃ¡ estÃ¡ no treino.', 'warn');
+      toast('Este exercício já está no treino.', 'warn');
       return;
     }
-    toast('ExercÃ­cio adicionado.', 'ok');
+    toast('Exercício adicionado.', 'ok');
   };
 
   const selectedStudent: Student | undefined = students.find((student) => student.id === d.studentId);
@@ -707,7 +707,7 @@ export default function BuilderWeb() {
   const minutes = estMinutes(d.items);
   const paramsCount = d.items.length;
   const breadcrumbTitle = d.title.trim() || (route.params?.id ? 'Editar treino' : 'Novo treino');
-  const ownerName = selectedStudent?.name ?? 'Modelo reutilizÃ¡vel';
+  const ownerName = selectedStudent?.name ?? 'Modelo reutilizável';
   const tempo = d.items[0]?.tempo ?? DEFAULT_TEMPO;
 
   const addedIds = new Set(d.items.map((item) => item.exId));
@@ -726,7 +726,7 @@ export default function BuilderWeb() {
           <View style={[s.content, isDesktop && s.contentDesktop]}>
             <Topbar current="Treinos" />
 
-            {/* CabeÃ§alho ---------------------------------------------------- */}
+            {/* Cabeçalho ---------------------------------------------------- */}
             <View style={s.pageHead}>
               <View style={s.breadcrumbRow}>
                 <Pressable
@@ -753,7 +753,7 @@ export default function BuilderWeb() {
                   {dirty && !readOnly && (
                     <View style={s.dirtyBadge}>
                       <View style={s.dirtyDot} />
-                      <Text style={s.dirtyLabel}>AlteraÃ§Ãµes nÃ£o salvas</Text>
+                      <Text style={s.dirtyLabel}>Alterações não salvas</Text>
                     </View>
                   )}
                 </View>
@@ -763,11 +763,11 @@ export default function BuilderWeb() {
                     <Pressable
                       onPress={preview}
                       accessibilityRole="button"
-                      accessibilityLabel="PrÃ©via como aluno"
+                      accessibilityLabel="Prévia como aluno"
                       style={({ pressed, hovered }: any) => [s.ghostButton, (pressed || hovered) && s.ghostButtonHover]}
                     >
                       <Ionicons name="eye-outline" size={15} color={WEB.muted} />
-                      <Text style={s.ghostButtonLabel}>PrÃ©via</Text>
+                      <Text style={s.ghostButtonLabel}>Prévia</Text>
                     </Pressable>
                     <Pressable
                       onPress={save}
@@ -788,7 +788,7 @@ export default function BuilderWeb() {
               </View>
             </View>
 
-            {/* Campos de cabeÃ§alho ----------------------------------------- */}
+            {/* Campos de cabeçalho ----------------------------------------- */}
             <View style={s.fieldsCard}>
               <View style={[s.fieldsRow, !isTablet && s.fieldsCardStack]}>
                 <View style={[s.fieldBlock, s.fieldName]}>
@@ -796,7 +796,7 @@ export default function BuilderWeb() {
                   <TextInput
                     value={d.title}
                     onChangeText={(value) => updateDraft((current) => ({ ...current, title: value }))}
-                    placeholder="Treino A â€” Peito e trÃ­ceps"
+                    placeholder="Treino A — Peito e tríceps"
                     placeholderTextColor={WEB.dim}
                     accessibilityLabel="Nome do treino"
                     editable={!readOnly}
@@ -841,7 +841,7 @@ export default function BuilderWeb() {
 
               {(!readOnly || !!d.desc) && (
                 <View style={s.notesBlock}>
-                  <Text style={s.fieldLabel}>ObservaÃ§Ãµes tÃ©cnicas</Text>
+                  <Text style={s.fieldLabel}>Observações técnicas</Text>
                   {readOnly ? (
                     <Text style={s.notesReadonly}>{d.desc}</Text>
                   ) : canUseNotes ? (
@@ -852,14 +852,14 @@ export default function BuilderWeb() {
                       placeholderTextColor={WEB.dim}
                       multiline
                       textAlignVertical="top"
-                      accessibilityLabel="DescriÃ§Ã£o do treino"
+                      accessibilityLabel="Descrição do treino"
                       style={s.notesInput}
                     />
                   ) : (
                     <Pressable
                       onPress={() => openModal({ type: 'notesPaywall' })}
                       accessibilityRole="button"
-                      accessibilityLabel="Notas tÃ©cnicas exclusivas do Pro"
+                      accessibilityLabel="Notas técnicas exclusivas do Pro"
                       style={({ pressed, hovered }: any) => [s.notesLocked, (pressed || hovered) && s.notesLockedHover]}
                     >
                       <TextInput
@@ -872,7 +872,7 @@ export default function BuilderWeb() {
                       />
                       <View style={s.notesLockedOverlay} pointerEvents="none">
                         <Ionicons name="lock-closed" size={15} color={WEB.redSoft} />
-                        <Text style={s.notesLockedLabel}>Notas tÃ©cnicas exclusivas do Pro</Text>
+                        <Text style={s.notesLockedLabel}>Notas técnicas exclusivas do Pro</Text>
                       </View>
                     </Pressable>
                   )}
@@ -880,15 +880,15 @@ export default function BuilderWeb() {
               )}
             </View>
 
-            {/* ConteÃºdo ---------------------------------------------------- */}
+            {/* Conteúdo ---------------------------------------------------- */}
             <View style={[s.columns, !isDesktop && s.columnsStack]}>
-              {/* ExercÃ­cios ------------------------------------------------ */}
+              {/* Exercícios ------------------------------------------------ */}
               <View style={s.mainColumn}>
                 <View style={s.sectionHead}>
                   <View style={s.sectionHeadCopy}>
-                    <Text style={s.sectionTitle}>ExercÃ­cios do treino</Text>
+                    <Text style={s.sectionTitle}>Exercícios do treino</Text>
                     <Text style={s.sectionSub}>
-                      {paramsCount} {paramsCount === 1 ? 'exercÃ­cio' : 'exercÃ­cios'} Â· ~{minutes} min Â· {videos} com vÃ­deo
+                      {paramsCount} {paramsCount === 1 ? 'exercício' : 'exercícios'} · ~{minutes} min · {videos} com vídeo
                     </Text>
                   </View>
                 </View>
@@ -914,22 +914,22 @@ export default function BuilderWeb() {
                       <Ionicons name="barbell-outline" size={24} color={WEB.redSoft} />
                     </View>
                     <Text style={s.emptyTitle}>
-                      {readOnly ? 'Nenhum exercÃ­cio neste treino.' : 'Adicione o primeiro exercÃ­cio para comeÃ§ar.'}
+                      {readOnly ? 'Nenhum exercício neste treino.' : 'Adicione o primeiro exercício para começar.'}
                     </Text>
                     <Text style={s.emptyBody}>
                       {readOnly
-                        ? 'O treino ainda nÃ£o tem movimentos prescritos.'
-                        : 'A biblioteca jÃ¡ estÃ¡ pronta com os movimentos do seu mÃ©todo.'}
+                        ? 'O treino ainda não tem movimentos prescritos.'
+                        : 'A biblioteca já está pronta com os movimentos do seu método.'}
                     </Text>
                     {!readOnly && (
                       <Pressable
                         onPress={() => setLibraryOpen(true)}
                         accessibilityRole="button"
-                        accessibilityLabel="Adicionar primeiro exercÃ­cio"
+                        accessibilityLabel="Adicionar primeiro exercício"
                         style={({ pressed, hovered }: any) => [s.primaryButton, (pressed || hovered) && s.primaryButtonHover]}
                       >
                         <Ionicons name="add" size={17} color={WEB.text} />
-                        <Text style={s.primaryButtonLabel}>Adicionar exercÃ­cio</Text>
+                        <Text style={s.primaryButtonLabel}>Adicionar exercício</Text>
                       </Pressable>
                     )}
                   </View>
@@ -939,11 +939,11 @@ export default function BuilderWeb() {
                   <Pressable
                     onPress={() => setLibraryOpen(true)}
                     accessibilityRole="button"
-                    accessibilityLabel="Adicionar exercÃ­cio"
+                    accessibilityLabel="Adicionar exercício"
                     style={({ pressed, hovered }: any) => [s.addExerciseButton, (pressed || hovered) && s.addExerciseButtonHover]}
                   >
                     <Ionicons name="add" size={18} color={WEB.redSoft} />
-                    <Text style={s.addExerciseButtonLabel}>Adicionar exercÃ­cio</Text>
+                    <Text style={s.addExerciseButtonLabel}>Adicionar exercício</Text>
                   </Pressable>
                 )}
               </View>
@@ -960,7 +960,7 @@ export default function BuilderWeb() {
                     <View style={s.summaryIdentityCopy}>
                       <Text style={s.summaryStudent} numberOfLines={1}>{ownerName}</Text>
                       <Text style={s.summaryFocus} numberOfLines={1}>
-                        {focusLabel(d.focus)} Â· ~{minutes} min
+                        {focusLabel(d.focus)} · ~{minutes} min
                       </Text>
                     </View>
                   </View>
@@ -970,7 +970,7 @@ export default function BuilderWeb() {
                   <Text style={s.sideKicker}>DIA DO TREINO</Text>
                   {readOnly ? (
                     <Text style={s.dayReadonly}>
-                      {dayOptions.find((option) => option.value === d.dayOfWeek)?.label ?? 'NÃ£o definido'}
+                      {dayOptions.find((option) => option.value === d.dayOfWeek)?.label ?? 'Não definido'}
                     </Text>
                   ) : (
                     <Dropdown<string>
@@ -984,10 +984,10 @@ export default function BuilderWeb() {
 
                   <View style={s.sideDivider} />
 
-                  <Text style={s.sideKicker}>TEMPO DE EXECUÃ‡ÃƒO PADRÃƒO</Text>
+                  <Text style={s.sideKicker}>TEMPO DE EXECUÇÃO PADRÃO</Text>
                   <View style={s.tempoRows}>
                     <View style={s.tempoRow}>
-                      <Text style={s.tempoLabel}>ExcÃªntrica</Text>
+                      <Text style={s.tempoLabel}>Excêntrica</Text>
                       <Text style={[s.tempoValue, s.tempoOrange]}>{tempo[0]}s</Text>
                     </View>
                     <View style={s.tempoRow}>
@@ -995,7 +995,7 @@ export default function BuilderWeb() {
                       <Text style={[s.tempoValue, s.tempoOrange]}>{tempo[1]}s</Text>
                     </View>
                     <View style={s.tempoRow}>
-                      <Text style={s.tempoLabel}>ConcÃªntrica</Text>
+                      <Text style={s.tempoLabel}>Concêntrica</Text>
                       <Text style={[s.tempoValue, s.tempoBlue]}>{tempo[2]}s</Text>
                     </View>
                     <View style={s.tempoRow}>
@@ -1009,17 +1009,17 @@ export default function BuilderWeb() {
 
                 {!readOnly && (
                   <View style={s.sideCard}>
-                    <Text style={s.sideTitle}>Biblioteca de exercÃ­cios</Text>
-                    <Text style={s.sideSub}>Encontre o prÃ³ximo movimento.</Text>
+                    <Text style={s.sideTitle}>Biblioteca de exercícios</Text>
+                    <Text style={s.sideSub}>Encontre o próximo movimento.</Text>
 
                     <View style={s.librarySearch}>
                       <Ionicons name="search-outline" size={15} color={WEB.dim} />
                       <TextInput
                         value={libraryQuery}
                         onChangeText={setLibraryQuery}
-                        placeholder="Buscar exercÃ­cio"
+                        placeholder="Buscar exercício"
                         placeholderTextColor={WEB.dim}
-                        accessibilityLabel="Buscar exercÃ­cio na biblioteca"
+                        accessibilityLabel="Buscar exercício na biblioteca"
                         style={s.librarySearchInput}
                       />
                       {!!libraryQuery && (
@@ -1040,7 +1040,7 @@ export default function BuilderWeb() {
                           <View style={s.suggestionCopy}>
                             <Text style={s.suggestionName} numberOfLines={1}>{exercise.name}</Text>
                             <Text style={s.suggestionMeta} numberOfLines={1}>
-                              {[exercise.group, exercise.equip].filter(Boolean).join(' Â· ')}
+                              {[exercise.group, exercise.equip].filter(Boolean).join(' · ')}
                             </Text>
                           </View>
                           <Pressable
@@ -1056,7 +1056,7 @@ export default function BuilderWeb() {
                           </Pressable>
                         </View>
                       )) : (
-                        <Text style={s.suggestionEmpty}>Nenhum exercÃ­cio encontrado.</Text>
+                        <Text style={s.suggestionEmpty}>Nenhum exercício encontrado.</Text>
                       )}
                     </View>
 
@@ -1082,7 +1082,8 @@ export default function BuilderWeb() {
           onClose={() => setLibraryOpen(false)}
           catalog={catalog}
         />
-</>  );
+      </>
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1095,7 +1096,7 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40 },
   contentDesktop: { paddingHorizontal: 32, paddingTop: 12, paddingBottom: 56 },
 
-  /* CabeÃ§alho --------------------------------------------------------------- */
+  /* Cabeçalho --------------------------------------------------------------- */
   pageHead: { marginTop: 24 },
   breadcrumbRow: { flexDirection: 'row', alignItems: 'center', gap: 7, minWidth: 0 },
   backButton: {
@@ -1354,7 +1355,7 @@ const s = StyleSheet.create({
   },
   sectionSub: { color: WEB.muted, fontFamily: F.body, fontSize: 12.5, marginTop: 4 },
 
-  /* ExercÃ­cios -------------------------------------------------------------- */
+  /* Exercícios -------------------------------------------------------------- */
   exerciseList: { gap: 12 },
   exerciseCard: {
     padding: 16,
@@ -1434,7 +1435,7 @@ const s = StyleSheet.create({
     marginTop: 12,
   },
 
-  /* Painel de ediÃ§Ã£o -------------------------------------------------------- */
+  /* Painel de edição -------------------------------------------------------- */
   editPanel: {
     marginTop: 14,
     paddingTop: 14,
