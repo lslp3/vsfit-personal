@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View,
+  ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, Text, View,
 } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
@@ -200,6 +200,241 @@ export default function ManageSubscription() {
 
   const currentTier = profile?.tier ?? null;
   const cancelPlanName = SUBSCRIPTION_PLANS.find((p) => p.tier === currentTier)?.name ?? 'atual';
+
+  if (Platform.OS === 'web') {
+    const currentPlanName = SUBSCRIPTION_PLANS.find((plan) => plan.tier === currentTier)?.name ?? 'Free';
+
+    return (
+      <View style={webStyles.content}>
+        <View style={webStyles.currentPlan}>
+          <View style={webStyles.currentPlanIcon}>
+            <Ionicons name="sparkles-outline" size={19} color="#FB7185" />
+          </View>
+          <View style={webStyles.currentPlanCopy}>
+            <Text style={webStyles.eyebrow}>SEU PLANO ATUAL</Text>
+            <Text style={webStyles.currentPlanName}>{currentPlanName}</Text>
+            {!!profile?.expiresAt && (
+              <Text style={webStyles.currentPlanMeta}>Acesso até {formatDate(profile.expiresAt)}</Text>
+            )}
+          </View>
+          <View style={webStyles.activeTag}>
+            <View style={webStyles.activeDot} />
+            <Text style={webStyles.activeTagText}>{loading ? 'CARREGANDO' : 'ATIVO'}</Text>
+          </View>
+        </View>
+
+        <View style={webStyles.billingHeader}>
+          <View>
+            <Text style={webStyles.sectionTitle}>Escolha seu plano</Text>
+            <Text style={webStyles.sectionSubtitle}>Mais estrutura para cada etapa do seu negócio.</Text>
+          </View>
+          {cycle === 'yearly' && (
+            <View style={webStyles.savingsTag}>
+              <Text style={webStyles.savingsTagText}>20% OFF</Text>
+            </View>
+          )}
+        </View>
+
+        <View style={webStyles.billingToggle}>
+          {(['monthly', 'yearly'] as const).map((value) => {
+            const active = cycle === value;
+            return (
+              <Pressable
+                key={value}
+                onPress={() => setCycle(value)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                style={({ hovered, pressed }: any) => [
+                  webStyles.billingOption,
+                  active && webStyles.billingOptionActive,
+                  (hovered || pressed) && !active && webStyles.billingOptionHover,
+                ]}
+              >
+                <Text style={[webStyles.billingOptionText, active && webStyles.billingOptionTextActive]}>
+                  {value === 'monthly' ? 'Mensal' : 'Anual'}
+                </Text>
+                {value === 'yearly' && <Text style={webStyles.billingDiscount}>-20%</Text>}
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {!!message && (
+          <View style={webStyles.messageBox}>
+            <Ionicons name="information-circle-outline" size={16} color="#22C55E" />
+            <Text style={webStyles.messageText}>{message}</Text>
+          </View>
+        )}
+
+        {confirmCancel && (
+          <View style={webStyles.confirmBox}>
+            <View style={webStyles.confirmHeading}>
+              <Ionicons name="alert-circle-outline" size={19} color="#FB7185" />
+              <Text style={webStyles.confirmTitle}>Cancelar assinatura?</Text>
+            </View>
+            <Text style={webStyles.confirmBody}>
+              {`O plano ${cancelPlanName} será alterado para o gratuito agora. Este app não cancela cobranças recorrentes do Mercado Pago; se houver uma assinatura recorrente ativa, cancele-a no painel do Mercado Pago.`}
+            </Text>
+            <View style={webStyles.confirmActions}>
+              <Pressable
+                onPress={() => setConfirmCancel(false)}
+                disabled={cancelling}
+                accessibilityRole="button"
+                style={({ hovered, pressed }: any) => [
+                  webStyles.cancelBackButton,
+                  (hovered || pressed) && webStyles.buttonHover,
+                ]}
+              >
+                <Text style={webStyles.cancelBackText}>Voltar</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => { setConfirmCancel(false); void cancel(); }}
+                disabled={cancelling}
+                accessibilityRole="button"
+                style={({ pressed }: any) => [webStyles.cancelConfirmButton, pressed && webStyles.buttonPressed]}
+              >
+                {cancelling
+                  ? <ActivityIndicator size="small" color="#FFFFFF" />
+                  : <Text style={webStyles.cancelConfirmText}>Cancelar assinatura</Text>}
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {loading && (
+          <View style={webStyles.loading}>
+            <ActivityIndicator color="#E11D48" />
+            <Text style={webStyles.loadingText}>Sincronizando sua assinatura...</Text>
+          </View>
+        )}
+
+        <View style={webStyles.plans}>
+          {SUBSCRIPTION_PLANS.map((plan) => {
+            const price = planMonthlyPrice(plan, cycle);
+            const isCurrent = currentTier === plan.tier;
+            const isLoading = busy === plan.tier;
+            const isUpgrade = currentTier
+              ? TIER_ORDER.indexOf(plan.tier) > TIER_ORDER.indexOf(currentTier)
+              : plan.tier !== 'free';
+            const actionLabel = isCurrent
+              ? plan.tier === 'free' ? 'Plano atual' : 'Cancelar assinatura'
+              : plan.tier === 'free'
+                ? 'Voltar ao Free'
+                : isUpgrade ? 'Fazer upgrade' : 'Assinar agora';
+            const disabled = loading || !!busy || cancelling || (isCurrent && plan.tier === 'free');
+            const onAction = () => {
+              if (isCurrent && plan.tier !== 'free') askCancel();
+              else void selectPlan(plan.tier);
+            };
+            const description = plan.tier === 'free'
+              ? 'O essencial para começar com organização.'
+              : plan.tier === 'pro'
+                ? 'Mais recursos para acompanhar seus alunos.'
+                : 'Experiência completa para sua consultoria.';
+
+            return (
+              <View
+                key={plan.tier}
+                style={[
+                  webStyles.planCard,
+                  plan.recommended && webStyles.planCardRecommended,
+                  isCurrent && webStyles.planCardCurrent,
+                ]}
+              >
+                <View style={webStyles.planCardHeader}>
+                  <View style={webStyles.planNameBlock}>
+                    <Text style={webStyles.planName}>{plan.name}</Text>
+                    <Text style={webStyles.planDescription}>{description}</Text>
+                  </View>
+                  {isCurrent ? (
+                    <View style={webStyles.currentBadge}>
+                      <Text style={webStyles.currentBadgeText}>PLANO ATUAL</Text>
+                    </View>
+                  ) : plan.recommended ? (
+                    <View style={webStyles.recommendedBadge}>
+                      <Ionicons name="star" size={10} color="#FFFFFF" />
+                      <Text style={webStyles.recommendedBadgeText}>MAIS POPULAR</Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                <View style={webStyles.priceRow}>
+                  <Text style={webStyles.price}>{formatBRL(price)}</Text>
+                  <Text style={webStyles.period}>/ mês</Text>
+                </View>
+                {cycle === 'yearly' && plan.tier !== 'free' && (
+                  <Text style={webStyles.yearlyNote}>
+                    {formatBRL(price * 12)} cobrados anualmente
+                  </Text>
+                )}
+
+                <View style={webStyles.planMetaRow}>
+                  <View style={webStyles.limitPill}>
+                    <Ionicons name="people-outline" size={14} color="#22C55E" />
+                    <Text style={webStyles.limitText}>{studentLimitLabel(plan.studentLimit)}</Text>
+                  </View>
+                  <Text style={webStyles.billingCaption}>
+                    {cycle === 'yearly' && plan.tier !== 'free' ? 'cobrança anual' : 'sem fidelidade'}
+                  </Text>
+                </View>
+
+                <View style={webStyles.benefits}>
+                  {plan.benefits.map((benefit) => (
+                    <View key={benefit} style={webStyles.benefitRow}>
+                      <View style={webStyles.checkIcon}>
+                        <Ionicons name="checkmark" size={10} color="#22C55E" />
+                      </View>
+                      <Text style={webStyles.benefit}>{benefit}</Text>
+                    </View>
+                  ))}
+                </View>
+
+                <Pressable
+                  onPress={onAction}
+                  disabled={disabled}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled, busy: isLoading || (isCurrent && cancelling) }}
+                  style={({ hovered, pressed }: any) => [
+                    webStyles.planButton,
+                    plan.tier === 'free' && webStyles.planButtonFree,
+                    plan.tier !== 'free' && webStyles.planButtonPaid,
+                    isCurrent && plan.tier === 'free' && webStyles.planButtonCurrent,
+                    isCurrent && plan.tier !== 'free' && webStyles.planButtonCancel,
+                    disabled && webStyles.planButtonDisabled,
+                    (hovered || pressed) && !disabled && plan.tier !== 'free' && !isCurrent && webStyles.planButtonPaidHover,
+                    pressed && !disabled && webStyles.buttonPressed,
+                  ]}
+                >
+                  {isLoading || (isCurrent && cancelling)
+                    ? <ActivityIndicator size="small" color={isCurrent ? '#FB7185' : '#FFFFFF'} />
+                    : (
+                      <>
+                        <Text style={[
+                          webStyles.planButtonText,
+                          plan.tier === 'free' && webStyles.planButtonTextFree,
+                          isCurrent && webStyles.planButtonTextCurrent,
+                          isCurrent && plan.tier !== 'free' && webStyles.planButtonTextCancel,
+                        ]}>
+                          {actionLabel}
+                        </Text>
+                        {!isCurrent && plan.tier !== 'free' && (
+                          <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />
+                        )}
+                      </>
+                    )}
+                </Pressable>
+              </View>
+            );
+          })}
+        </View>
+
+        <View style={webStyles.footer}>
+          <Ionicons name="shield-checkmark-outline" size={14} color="#6B7280" />
+          <Text style={webStyles.footerText}>Cancele quando quiser. Sem fidelidade.</Text>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View>
@@ -441,4 +676,152 @@ const styles = StyleSheet.create({
   footer: {
     color: '#8E8E93', fontFamily: F.body, fontSize: 12, textAlign: 'center', marginTop: 22,
   },
+});
+
+const webStyles = StyleSheet.create({
+  content: { width: '100%', paddingBottom: 18 },
+  currentPlan: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: '#14171D', borderWidth: 1, borderColor: '#292D37',
+    borderRadius: 14, padding: 13, marginBottom: 18,
+  },
+  currentPlanIcon: {
+    width: 38, height: 38, borderRadius: 11,
+    backgroundColor: 'rgba(225, 29, 72, 0.12)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  currentPlanCopy: { flex: 1, minWidth: 0 },
+  eyebrow: { color: '#7C8492', fontFamily: F.bodyB, fontSize: 8, letterSpacing: 1.1 },
+  currentPlanName: { color: '#FFFFFF', fontFamily: F.dispS, fontSize: 14, marginTop: 3 },
+  currentPlanMeta: { color: '#9CA3AF', fontFamily: F.body, fontSize: 10, marginTop: 3 },
+  activeTag: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: 'rgba(34, 197, 94, 0.1)', borderRadius: 20,
+    paddingHorizontal: 8, paddingVertical: 5,
+  },
+  activeDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#22C55E' },
+  activeTagText: { color: '#4ADE80', fontFamily: F.bodyB, fontSize: 8, letterSpacing: 0.4 },
+  billingHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  sectionTitle: { color: '#FFFFFF', fontFamily: F.disp, fontSize: 16 },
+  sectionSubtitle: { color: '#8B93A1', fontFamily: F.body, fontSize: 10, marginTop: 4 },
+  savingsTag: {
+    backgroundColor: 'rgba(34, 197, 94, 0.1)', borderWidth: 1,
+    borderColor: 'rgba(34, 197, 94, 0.25)', borderRadius: 20,
+    paddingHorizontal: 8, paddingVertical: 5,
+  },
+  savingsTagText: { color: '#4ADE80', fontFamily: F.bodyB, fontSize: 8, letterSpacing: 0.4 },
+  billingToggle: {
+    flexDirection: 'row', gap: 4, padding: 4, marginTop: 12,
+    backgroundColor: '#111318', borderWidth: 1, borderColor: '#242832', borderRadius: 11,
+  },
+  billingOption: {
+    flex: 1, minHeight: 36, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'center', gap: 7, borderRadius: 8,
+  },
+  billingOptionActive: { backgroundColor: '#272B34' },
+  billingOptionHover: { backgroundColor: '#1C2028' },
+  billingOptionText: { color: '#89909D', fontFamily: F.bodyM, fontSize: 11 },
+  billingOptionTextActive: { color: '#FFFFFF', fontFamily: F.bodyB },
+  billingDiscount: { color: '#4ADE80', fontFamily: F.bodyB, fontSize: 8 },
+  messageBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: 'rgba(34, 197, 94, 0.07)', borderWidth: 1,
+    borderColor: 'rgba(34, 197, 94, 0.18)', borderRadius: 10,
+    padding: 10, marginTop: 12,
+  },
+  messageText: { flex: 1, color: '#BBF7D0', fontFamily: F.body, fontSize: 10, lineHeight: 15 },
+  confirmBox: {
+    backgroundColor: '#191419', borderWidth: 1, borderColor: 'rgba(225, 29, 72, 0.5)',
+    borderRadius: 12, padding: 13, marginTop: 12,
+  },
+  confirmHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  confirmTitle: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 12 },
+  confirmBody: { color: '#A1A1AA', fontFamily: F.body, fontSize: 10, lineHeight: 15, marginTop: 7 },
+  confirmActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 12 },
+  cancelBackButton: {
+    minHeight: 34, justifyContent: 'center', paddingHorizontal: 12,
+    borderWidth: 1, borderColor: '#30343E', borderRadius: 8,
+  },
+  cancelBackText: { color: '#D1D5DB', fontFamily: F.bodyM, fontSize: 10 },
+  cancelConfirmButton: {
+    minWidth: 135, minHeight: 34, alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 12, backgroundColor: '#E11D48', borderRadius: 8,
+  },
+  cancelConfirmText: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 10 },
+  loading: {
+    flexDirection: 'row', alignItems: 'center', gap: 9,
+    paddingVertical: 10, marginTop: 9,
+  },
+  loadingText: { color: '#9CA3AF', fontFamily: F.body, fontSize: 10 },
+  plans: { gap: 11, marginTop: 16 },
+  planCard: {
+    backgroundColor: '#13151A', borderWidth: 1, borderColor: '#272B34',
+    borderRadius: 14, padding: 14,
+  },
+  planCardRecommended: {
+    backgroundColor: '#17151A', borderColor: 'rgba(225, 29, 72, 0.72)',
+  },
+  planCardCurrent: {
+    backgroundColor: 'rgba(34, 197, 94, 0.035)', borderColor: 'rgba(34, 197, 94, 0.62)',
+  },
+  planCardHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
+  planNameBlock: { flex: 1, minWidth: 0 },
+  planName: { color: '#FFFFFF', fontFamily: F.disp, fontSize: 16 },
+  planDescription: { color: '#8B93A1', fontFamily: F.body, fontSize: 9.5, marginTop: 3 },
+  currentBadge: {
+    backgroundColor: '#22C55E', borderRadius: 20, paddingHorizontal: 8, paddingVertical: 4,
+  },
+  currentBadgeText: { color: '#052E16', fontFamily: F.monoB, fontSize: 7.5, letterSpacing: 0.5 },
+  recommendedBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#E11D48', borderRadius: 20, paddingHorizontal: 8, paddingVertical: 4,
+  },
+  recommendedBadgeText: { color: '#FFFFFF', fontFamily: F.monoB, fontSize: 7, letterSpacing: 0.35 },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 11 },
+  price: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 27, lineHeight: 33 },
+  period: { color: '#9CA3AF', fontFamily: F.body, fontSize: 10 },
+  yearlyNote: { color: '#7C8492', fontFamily: F.body, fontSize: 9, marginTop: 1 },
+  planMetaRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    gap: 8, marginTop: 8,
+  },
+  limitPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: 'rgba(34, 197, 94, 0.08)', borderRadius: 20,
+    paddingHorizontal: 8, paddingVertical: 5,
+  },
+  limitText: { color: '#4ADE80', fontFamily: F.bodyB, fontSize: 9.5 },
+  billingCaption: { color: '#6B7280', fontFamily: F.body, fontSize: 8.5 },
+  benefits: { gap: 7, marginTop: 12, paddingTop: 11, borderTopWidth: 1, borderTopColor: '#232630' },
+  benefitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  checkIcon: {
+    width: 15, height: 15, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(34, 197, 94, 0.13)',
+  },
+  benefit: { flex: 1, color: '#C4C9D2', fontFamily: F.body, fontSize: 10 },
+  planButton: {
+    minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 8, borderRadius: 9, marginTop: 13, paddingHorizontal: 12,
+  },
+  planButtonFree: { backgroundColor: '#1B1E25', borderWidth: 1, borderColor: '#343944' },
+  planButtonPaid: { backgroundColor: '#E11D48' },
+  planButtonPaidHover: { backgroundColor: '#BE123C' },
+  planButtonCurrent: {
+    backgroundColor: 'transparent', borderWidth: 1, borderColor: 'rgba(34, 197, 94, 0.65)',
+  },
+  planButtonCancel: {
+    backgroundColor: 'rgba(225, 29, 72, 0.08)', borderWidth: 1, borderColor: 'rgba(225, 29, 72, 0.45)',
+  },
+  planButtonDisabled: { opacity: 0.55 },
+  planButtonText: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 10.5 },
+  planButtonTextFree: { color: '#D1D5DB' },
+  planButtonTextCurrent: { color: '#4ADE80' },
+  planButtonTextCancel: { color: '#FB7185' },
+  buttonHover: { backgroundColor: '#242832' },
+  buttonPressed: { opacity: 0.78 },
+  footer: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+    marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#20232B',
+  },
+  footerText: { color: '#6B7280', fontFamily: F.body, fontSize: 9 },
 });
