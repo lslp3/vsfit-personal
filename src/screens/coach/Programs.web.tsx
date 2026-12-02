@@ -297,47 +297,43 @@ function ProgramCard({
       <View style={styles.programInfo}>
         <View style={styles.programHeading}>
           <Text style={styles.programName} numberOfLines={1}>{program.name}</Text>
-          <View style={[styles.statusBadge, badgeStyle]}>
-            <Text style={[styles.statusText, status === 'ativo' ? styles.statusTextActive : status === 'futuro' ? styles.statusTextFuture : styles.statusTextExpired]}>
-              {STATUS_LABEL[status]}
-            </Text>
-          </View>
         </View>
         <View style={styles.programMeta}>
-          <Ionicons name="person-outline" size={13} color={WEB.dim} />
           <Text style={styles.metaText}>{studentName ?? 'Modelo (sem aluno)'}</Text>
-          <View style={styles.metaSeparator} />
-          <Ionicons name="calendar-outline" size={13} color={WEB.dim} />
           <Text style={styles.metaText}>{programPeriod(program)}</Text>
-          <View style={styles.metaSeparator} />
-          <Ionicons name="barbell-outline" size={13} color={WEB.dim} />
           <Text style={styles.metaText}>
             {`${workoutCount} ${workoutCount === 1 ? 'treino atribuído' : 'treinos atribuídos'}`}
           </Text>
         </View>
-        <Pressable
-          onPress={onOpen}
-          accessibilityRole="button"
-          style={({ pressed, hovered }: any) => [
-            styles.detailButton,
-            (pressed || hovered) && styles.detailButtonHover,
-          ]}
-        >
-          <Text style={styles.detailButtonText}>Ver detalhes</Text>
-          <Ionicons name="arrow-forward" size={14} color={WEB.redSoft} />
-        </Pressable>
+        <View style={[styles.programFooter, mobile && styles.programFooterMobile]}>
+          <Pressable
+            onPress={onOpen}
+            accessibilityRole="button"
+            style={({ pressed, hovered }: any) => [
+              styles.detailButton,
+              (pressed || hovered) && styles.detailButtonHover,
+            ]}
+          >
+            <Text style={styles.detailButtonText}>Ver detalhes</Text>
+            <Ionicons name="arrow-forward" size={14} color={WEB.redSoft} />
+          </Pressable>
+          <View style={[styles.actionGroup, mobile && styles.actionGroupMobile]}>
+            <ActionButton icon="create-outline" label="Editar" onPress={onEdit} />
+            <ActionButton icon="copy-outline" label="Duplicar" onPress={onDuplicate} />
+            <ActionButton
+              icon="document-text-outline"
+              label="Exportar PDF"
+              onPress={onExport}
+              disabled={!program.settings.allow_pdf_download}
+            />
+            <ActionButton icon="trash-outline" label="Excluir" onPress={onDelete} danger />
+          </View>
+        </View>
       </View>
-
-      <View style={[styles.actionGroup, mobile && styles.actionGroupMobile]}>
-        <ActionButton icon="create-outline" label="Editar" onPress={onEdit} />
-        <ActionButton icon="copy-outline" label="Duplicar" onPress={onDuplicate} />
-        <ActionButton
-          icon="document-text-outline"
-          label="Exportar PDF"
-          onPress={onExport}
-          disabled={!program.settings.allow_pdf_download}
-        />
-        <ActionButton icon="trash-outline" label="Excluir" onPress={onDelete} danger />
+      <View style={[styles.statusBadge, badgeStyle, styles.statusBadgeCardTop]}>
+        <Text style={[styles.statusText, status === 'ativo' ? styles.statusTextActive : status === 'futuro' ? styles.statusTextFuture : styles.statusTextExpired]}>
+          {STATUS_LABEL[status]}
+        </Text>
       </View>
     </View>
   );
@@ -488,14 +484,15 @@ const styles = StyleSheet.create({
   loading: { paddingVertical: 56, alignItems: 'center' },
   programList: { gap: 10 },
   programCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 18,
-    padding: 14, backgroundColor: WEB.card, borderWidth: 1, borderColor: WEB.border, borderRadius: 11,
+    position: 'relative', padding: 14, backgroundColor: WEB.card,
+    borderWidth: 1, borderColor: WEB.border, borderRadius: 11,
   },
-  programCardMobile: { flexDirection: 'column', alignItems: 'stretch', gap: 13 },
-  programInfo: { flex: 1, minWidth: 0 },
-  programHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  programCardMobile: { padding: 13 },
+  programInfo: { width: '100%', minWidth: 0 },
+  programHeading: { flexDirection: 'row', alignItems: 'center', paddingRight: 82 },
   programName: { flex: 1, color: WEB.text, fontFamily: F.bodyB, fontSize: 12.5 },
   statusBadge: { minWidth: 64, alignItems: 'center', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 20 },
+  statusBadgeCardTop: { position: 'absolute', top: 14, right: 14 },
   statusActive: { backgroundColor: 'rgba(34, 197, 94, 0.08)' },
   statusFuture: { backgroundColor: 'rgba(59, 130, 246, 0.12)' },
   statusExpired: { backgroundColor: 'rgba(107, 114, 128, 0.15)' },
@@ -503,12 +500,13 @@ const styles = StyleSheet.create({
   statusTextActive: { color: WEB.green },
   statusTextFuture: { color: '#60A5FA' },
   statusTextExpired: { color: WEB.muted },
-  programMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7, marginTop: 8 },
+  programMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 22, marginTop: 8 },
   metaText: { color: WEB.muted, fontFamily: F.body, fontSize: 9 },
-  metaSeparator: { width: 3, height: 3, borderRadius: 2, backgroundColor: '#4B5563', marginHorizontal: 2 },
+  programFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 12 },
+  programFooterMobile: { flexDirection: 'column', alignItems: 'stretch', gap: 10 },
   detailButton: {
     alignSelf: 'flex-start', minHeight: 29, flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 10, marginTop: 10, backgroundColor: '#0A0B0E', borderRadius: 7,
+    paddingHorizontal: 10, backgroundColor: '#0A0B0E', borderRadius: 7,
   },
   detailButtonHover: { backgroundColor: '#242832' },
   detailButtonText: { color: WEB.redSoft, fontFamily: F.bodyB, fontSize: 9 },
