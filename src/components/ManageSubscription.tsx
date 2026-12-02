@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, Text, View,
+  ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
@@ -33,6 +33,8 @@ export default function ManageSubscription() {
   const [cancelling, setCancelling] = React.useState(false);
   const [confirmCancel, setConfirmCancel] = React.useState(false);
   const [message, setMessage] = React.useState<string | null>(null);
+  const { width: windowWidth } = useWindowDimensions();
+  const [plansWidth, setPlansWidth] = React.useState(0);
 
   const applyProfile = React.useCallback((next: SubscriptionProfile) => {
     setProfile(next);
@@ -203,6 +205,11 @@ export default function ManageSubscription() {
 
   if (Platform.OS === 'web') {
     const currentPlanName = SUBSCRIPTION_PLANS.find((plan) => plan.tier === currentTier)?.name ?? 'Free';
+    const planColumns = windowWidth >= 1120 ? 3 : windowWidth >= 720 ? 2 : 1;
+    const planGap = 16;
+    const planCardWidth = plansWidth
+      ? (plansWidth - planGap * (planColumns - 1)) / planColumns
+      : undefined;
 
     return (
       <View style={webStyles.content}>
@@ -223,40 +230,34 @@ export default function ManageSubscription() {
           </View>
         </View>
 
-        <View style={webStyles.billingHeader}>
+        <View style={[webStyles.billingHeader, windowWidth < 640 && webStyles.billingHeaderStack]}>
           <View>
             <Text style={webStyles.sectionTitle}>Escolha seu plano</Text>
             <Text style={webStyles.sectionSubtitle}>Mais estrutura para cada etapa do seu negócio.</Text>
           </View>
-          {cycle === 'yearly' && (
-            <View style={webStyles.savingsTag}>
-              <Text style={webStyles.savingsTagText}>20% OFF</Text>
-            </View>
-          )}
-        </View>
-
-        <View style={webStyles.billingToggle}>
-          {(['monthly', 'yearly'] as const).map((value) => {
-            const active = cycle === value;
-            return (
-              <Pressable
-                key={value}
-                onPress={() => setCycle(value)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                style={({ hovered, pressed }: any) => [
-                  webStyles.billingOption,
-                  active && webStyles.billingOptionActive,
-                  (hovered || pressed) && !active && webStyles.billingOptionHover,
-                ]}
-              >
-                <Text style={[webStyles.billingOptionText, active && webStyles.billingOptionTextActive]}>
-                  {value === 'monthly' ? 'Mensal' : 'Anual'}
-                </Text>
-                {value === 'yearly' && <Text style={webStyles.billingDiscount}>-20%</Text>}
-              </Pressable>
-            );
-          })}
+          <View style={[webStyles.billingToggle, windowWidth < 640 && webStyles.billingToggleMobile]}>
+            {(['monthly', 'yearly'] as const).map((value) => {
+              const active = cycle === value;
+              return (
+                <Pressable
+                  key={value}
+                  onPress={() => setCycle(value)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={({ hovered, pressed }: any) => [
+                    webStyles.billingOption,
+                    active && webStyles.billingOptionActive,
+                    (hovered || pressed) && !active && webStyles.billingOptionHover,
+                  ]}
+                >
+                  <Text style={[webStyles.billingOptionText, active && webStyles.billingOptionTextActive]}>
+                    {value === 'monthly' ? 'Mensal' : 'Anual'}
+                  </Text>
+                  {value === 'yearly' && <Text style={webStyles.billingDiscount}>-20%</Text>}
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
         {!!message && (
@@ -308,7 +309,13 @@ export default function ManageSubscription() {
           </View>
         )}
 
-        <View style={webStyles.plans}>
+        <View
+          style={[webStyles.plans, { gap: planGap }]}
+          onLayout={(event) => {
+            const nextWidth = Math.round(event.nativeEvent.layout.width);
+            if (nextWidth !== plansWidth) setPlansWidth(nextWidth);
+          }}
+        >
           {SUBSCRIPTION_PLANS.map((plan) => {
             const price = planMonthlyPrice(plan, cycle);
             const isCurrent = currentTier === plan.tier;
@@ -337,6 +344,7 @@ export default function ManageSubscription() {
                 key={plan.tier}
                 style={[
                   webStyles.planCard,
+                  { width: planCardWidth ?? '100%' },
                   plan.recommended && webStyles.planCardRecommended,
                   isCurrent && webStyles.planCardCurrent,
                 ]}
@@ -679,7 +687,7 @@ const styles = StyleSheet.create({
 });
 
 const webStyles = StyleSheet.create({
-  content: { width: '100%', paddingBottom: 18 },
+  content: { width: '100%', maxWidth: 1480, alignSelf: 'center', paddingBottom: 24 },
   currentPlan: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: '#14171D', borderWidth: 1, borderColor: '#292D37',
@@ -701,7 +709,8 @@ const webStyles = StyleSheet.create({
   },
   activeDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#22C55E' },
   activeTagText: { color: '#4ADE80', fontFamily: F.bodyB, fontSize: 8, letterSpacing: 0.4 },
-  billingHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  billingHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 18, marginBottom: 14 },
+  billingHeaderStack: { flexDirection: 'column', alignItems: 'stretch', gap: 12 },
   sectionTitle: { color: '#FFFFFF', fontFamily: F.disp, fontSize: 16 },
   sectionSubtitle: { color: '#8B93A1', fontFamily: F.body, fontSize: 10, marginTop: 4 },
   savingsTag: {
@@ -711,9 +720,10 @@ const webStyles = StyleSheet.create({
   },
   savingsTagText: { color: '#4ADE80', fontFamily: F.bodyB, fontSize: 8, letterSpacing: 0.4 },
   billingToggle: {
-    flexDirection: 'row', gap: 4, padding: 4, marginTop: 12,
+    flexDirection: 'row', gap: 4, padding: 4, width: 250,
     backgroundColor: '#111318', borderWidth: 1, borderColor: '#242832', borderRadius: 11,
   },
+  billingToggleMobile: { width: '100%' },
   billingOption: {
     flex: 1, minHeight: 36, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'center', gap: 7, borderRadius: 8,
@@ -753,10 +763,10 @@ const webStyles = StyleSheet.create({
     paddingVertical: 10, marginTop: 9,
   },
   loadingText: { color: '#9CA3AF', fontFamily: F.body, fontSize: 10 },
-  plans: { gap: 11, marginTop: 16 },
+  plans: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', marginTop: 2 },
   planCard: {
     backgroundColor: '#13151A', borderWidth: 1, borderColor: '#272B34',
-    borderRadius: 14, padding: 14,
+    borderRadius: 16, padding: 18, minHeight: 350, flexShrink: 0,
   },
   planCardRecommended: {
     backgroundColor: '#17151A', borderColor: 'rgba(225, 29, 72, 0.72)',

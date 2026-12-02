@@ -26,7 +26,7 @@ import { goBack, navigate } from '../navigationRef';
 export default function ModalHost() {
   const modal = useUI((s) => s.modal);
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const [keyboardHeight, setKeyboardHeight] = React.useState(0);
 
   React.useEffect(() => {
@@ -86,12 +86,17 @@ export default function ModalHost() {
               paddingBottom: isSubscription ? 0 : bottomPad,
             },
             isWebPlanManager && {
-              right: undefined,
-              width: 500,
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              width: '100%',
               maxWidth: '100%',
+              borderRadius: 0,
               borderWidth: 0,
-              borderRightWidth: 1,
-              borderRightColor: C.line2,
+              padding: windowWidth < 640 ? 16 : 32,
+              paddingTop: insets.top + (windowWidth < 640 ? 16 : 24),
+              paddingBottom: Math.max(insets.bottom, 16),
             },
           ]}
         >
@@ -1180,7 +1185,7 @@ const tpw = StyleSheet.create({
 const ms = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: C.scrim, justifyContent: 'flex-end', alignItems: 'center' },
   centeredScrim: { justifyContent: 'center' },
-  webPlanScrim: { justifyContent: 'flex-start', alignItems: 'flex-start' },
+  webPlanScrim: { justifyContent: 'flex-start', alignItems: 'stretch' },
   sheet: { width: '100%', maxWidth: 560, backgroundColor: C.s1, borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl, borderWidth: 1, borderColor: C.line2, padding: 20 },
   code: { alignItems: 'center', padding: 16, backgroundColor: alpha(C.orange, 0.07), borderWidth: 1, borderStyle: 'dashed', borderColor: alpha(C.orange, 0.4), borderRadius: R.md },
   linkBox: { backgroundColor: C.s2, borderWidth: 1, borderColor: C.line2, borderRadius: R.sm + 1, padding: 11 },
