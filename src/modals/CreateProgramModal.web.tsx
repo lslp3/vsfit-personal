@@ -8,6 +8,7 @@ import { dKey } from '../domain/library';
 import { DEFAULT_PROGRAM_SETTINGS, studentProfileId } from '../domain/programs';
 import { Program } from '../domain/types';
 import { WEB } from '../components/dashboard';
+import { navigate } from '../navigationRef';
 
 function dateFromISO(value?: string): Date | null {
   if (!value) return null;
@@ -75,6 +76,7 @@ export default function CreateProgramModalWeb({ id }: { id?: string }) {
       await upsertProgram(program);
       toast(existing ? 'Programa atualizado.' : 'Programa criado.', 'ok');
       closeModal();
+      navigate('ProgramDetail', { programId: program.id });
     } catch (saveError) {
       toast(saveError instanceof Error ? saveError.message : 'Não foi possível salvar o programa.', 'err');
       setSaving(false);
