@@ -157,8 +157,10 @@ function WorkoutCard({ workout, student, columns, onEdit, onStudent, onPreview, 
     >
       <View style={s.cardTop}>
         <View style={s.cardCopy}>
-          <Text style={s.cardCategory} numberOfLines={1}>{category}</Text>
-          <Text style={s.cardTitle} numberOfLines={2}>{workout.title || 'Treino sem título'}</Text>
+          <Text style={[s.cardTitle, s.cardTitleLead]} numberOfLines={2}>
+            {workout.title || 'Treino sem título'}
+          </Text>
+          <Text style={[s.cardCategory, s.cardCategoryBelow]} numberOfLines={1}>{category}</Text>
         </View>
         <Pressable
           onPress={(event: any) => { event?.stopPropagation?.(); onPreview(); }}
@@ -749,6 +751,7 @@ const s = StyleSheet.create({
     fontSize: 10.5,
     letterSpacing: 1.1,
   },
+  cardCategoryBelow: { marginTop: 7 },
   cardTitle: {
     color: WEB.text,
     fontFamily: F.disp,
@@ -758,6 +761,7 @@ const s = StyleSheet.create({
     letterSpacing: -0.2,
     marginTop: 6,
   },
+  cardTitleLead: { marginTop: 0 },
   cardIcon: {
     width: 32,
     height: 32,
