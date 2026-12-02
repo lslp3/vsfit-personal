@@ -21,6 +21,7 @@ import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { Screen } from '../../components/ui';
 import { Topbar } from '../../components/Topbar';
 import { WEB } from '../../components/dashboard';
+import ExerciseLibraryModal from '../../modals/ExerciseLibraryModal.web';
 
 /* -------------------------------------------------------------------------- */
 /* Constantes e helpers                                                        */
@@ -239,6 +240,11 @@ function Dropdown<T extends string>({
         </View>
       )}
     </View>
+    <ExerciseLibraryModal
+      visible={libraryOpen}
+      onClose={() => setLibraryOpen(false)}
+      catalog={catalog}
+    />
   );
 }
 
@@ -278,6 +284,11 @@ function NumField({ label, value, onChange, rangeKey }: {
       />
       <Text style={s.numLabel} numberOfLines={1}>{label}</Text>
     </View>
+    <ExerciseLibraryModal
+      visible={libraryOpen}
+      onClose={() => setLibraryOpen(false)}
+      catalog={catalog}
+    />
   );
 }
 
@@ -364,6 +375,11 @@ function ParamGrid({ item, index, patch }: {
       )}
       <View style={s.paramGrid}>{fields}</View>
     </View>
+    <ExerciseLibraryModal
+      visible={libraryOpen}
+      onClose={() => setLibraryOpen(false)}
+      catalog={catalog}
+    />
   );
 }
 
@@ -386,6 +402,11 @@ function TempoField({ label, value, onChange }: {
       />
       <Text style={s.tempoEditLabel}>{label}</Text>
     </View>
+    <ExerciseLibraryModal
+      visible={libraryOpen}
+      onClose={() => setLibraryOpen(false)}
+      catalog={catalog}
+    />
   );
 }
 
@@ -544,6 +565,11 @@ function ExerciseCard({ item, index, patch, readOnly, canUseAdvanced, onUpgrade,
         </View>
       )}
     </View>
+    <ExerciseLibraryModal
+      visible={libraryOpen}
+      onClose={() => setLibraryOpen(false)}
+      catalog={catalog}
+    />
   );
 }
 
@@ -573,6 +599,7 @@ export default function BuilderWeb() {
 
   const [catalog, setCatalog] = React.useState<Exercise[]>(() => allExercises());
   const [libraryQuery, setLibraryQuery] = React.useState('');
+  const [libraryOpen, setLibraryOpen] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
 
   const readOnly = role === 'student';
@@ -921,7 +948,7 @@ export default function BuilderWeb() {
                     </Text>
                     {!readOnly && (
                       <Pressable
-                        onPress={() => openModal({ type: 'picker' })}
+                        onPress={() => setLibraryOpen(true)}
                         accessibilityRole="button"
                         accessibilityLabel="Adicionar primeiro exercício"
                         style={({ pressed, hovered }: any) => [s.primaryButton, (pressed || hovered) && s.primaryButtonHover]}
@@ -935,7 +962,7 @@ export default function BuilderWeb() {
 
                 {!readOnly && (
                   <Pressable
-                    onPress={() => openModal({ type: 'picker' })}
+                    onPress={() => setLibraryOpen(true)}
                     accessibilityRole="button"
                     accessibilityLabel="Adicionar exercício"
                     style={({ pressed, hovered }: any) => [s.addExerciseButton, (pressed || hovered) && s.addExerciseButtonHover]}
@@ -1059,7 +1086,7 @@ export default function BuilderWeb() {
                     </View>
 
                     <Pressable
-                      onPress={() => openModal({ type: 'picker' })}
+                      onPress={() => setLibraryOpen(true)}
                       accessibilityRole="button"
                       accessibilityLabel="Abrir biblioteca"
                       style={({ pressed, hovered }: any) => [s.libraryButton, (pressed || hovered) && s.libraryButtonHover]}
@@ -1075,6 +1102,11 @@ export default function BuilderWeb() {
         </SafeAreaView>
       </Screen>
     </View>
+    <ExerciseLibraryModal
+      visible={libraryOpen}
+      onClose={() => setLibraryOpen(false)}
+      catalog={catalog}
+    />
   );
 }
 
