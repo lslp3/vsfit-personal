@@ -593,7 +593,11 @@ export default function BuilderWeb() {
         setExerciseCatalog(list);
         setCatalog(list);
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        if (!alive) return;
+        console.error('Falha ao carregar o catálogo de exercícios.', error);
+        toast('Não foi possível carregar o catálogo de exercícios.', 'err');
+      });
     return () => { alive = false; };
   }, []);
 

@@ -6,12 +6,11 @@ import { registerExerciseMedia } from './videoMap';
 /**
  * Catalogo real de exercicios.
  *
- * A tabela `exercises` e a AUTORIDADE de ids: e para ela que aponta a FK
- * `workout_items_exercise_id_fkey`. `exercise_media` fornece apenas midia e
- * nao pode ser usada como fonte de ids, pois seus hevy_id nao existem em
- * `exercises` e geram erro 23503 no save.
+ * A tabela `exercises` e a autoridade dos ids porque a FK
+ * `workout_items_exercise_id_fkey` aponta para ela. A migration do catalogo
+ * garante que os ids de `exercise_media` tambem existam nessa tabela.
  *
- * Leitura somente. Nenhuma tabela, policy ou arquivo e alterado.
+ * O carregamento em runtime e somente leitura.
  */
 interface ExerciseRow {
   id: string;
@@ -29,28 +28,41 @@ interface MediaRow {
 }
 
 const BASE = 'https://knnoerlkvztlggbeuwvl.supabase.co/storage/v1/object/public/exercise-videos';
+const PAGE_SIZE = 500;
 const curatedById = new Map(LIB.map((exercise) => [exercise.id, exercise]));
 
 function fallbackIds(): Set<string> {
   return new Set(LIB.map((exercise) => exercise.id));
 }
 
+function canonicalMediaUrl(url: string | null, kind: 'videos' | 'images'): string {
+  const file = url?.split(`/${kind}/`).pop()?.split(/[?#]/)[0].trim();
+  if (!file || file.includes('/')) return '';
+  return `${BASE}/${kind}/${file}`;
+}
+
 /** Consulta SEM cache: usada no save para nao aceitar ids de um catalogo stale. */
 export async function loadExerciseIds(): Promise<Set<string>> {
   if (!supabase) return fallbackIds();
 
-  const { data, error } = await supabase
-    .from('exercises')
-    .select('id')
-    .limit(1000);
+  const ids = new Set<string>();
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('exercises')
+      .select('id')
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1);
 
-  if (error || !data?.length) return fallbackIds();
+    if (error) throw error;
 
-  const ids = (data as { id: string }[])
-    .map((row) => row?.id)
-    .filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+    const page = (data ?? []) as { id: string }[];
+    page.forEach((row) => {
+      if (typeof row.id === 'string' && row.id.trim()) ids.add(row.id);
+    });
+    if (page.length < PAGE_SIZE) break;
+  }
 
-  return ids.length ? new Set(ids) : fallbackIds();
+  return ids.size ? ids : fallbackIds();
 }
 
 /**
@@ -60,31 +72,48 @@ export async function loadExerciseIds(): Promise<Set<string>> {
 export async function loadExerciseCatalog(): Promise<Exercise[]> {
   if (!supabase) return LIB;
 
-  const [{ data: exerciseRows, error: exerciseError }, { data: mediaRows }] = await Promise.all([
-    supabase
+  const rows: ExerciseRow[] = [];
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await supabase
       .from('exercises')
       .select('id,name,muscle_group,equipment,rig,cue')
       .order('id', { ascending: true })
-      .limit(1000),
-    supabase
+      .range(offset, offset + PAGE_SIZE - 1);
+
+    if (error) throw error;
+
+    const page = (data ?? []) as ExerciseRow[];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) break;
+  }
+
+  if (!rows.length) return LIB;
+
+  const media: MediaRow[] = [];
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await supabase
       .from('exercise_media')
       .select('hevy_id,video_url,image_url')
-      .limit(1000),
-  ]);
+      .order('hevy_id', { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1);
 
-  if (exerciseError || !exerciseRows?.length) return LIB;
+    if (error) {
+      console.error('Falha ao carregar as mídias dos exercícios.', error);
+      break;
+    }
 
-  const rows = exerciseRows as ExerciseRow[];
+    const page = (data ?? []) as MediaRow[];
+    media.push(...page);
+    if (page.length < PAGE_SIZE) break;
+  }
+
   const validIds = new Set(rows.map((row) => row.id).filter(Boolean));
 
-  (mediaRows as MediaRow[] | null)?.forEach((row) => {
+  media.forEach((row) => {
     if (!row?.hevy_id || !validIds.has(row.hevy_id)) return;
-    const videoFile = row.video_url?.split('/videos/')[1] || `${row.hevy_id}.mp4`;
-    registerExerciseMedia(
-      row.hevy_id,
-      `${BASE}/videos/${videoFile}`,
-      `${BASE}/images/${row.hevy_id}.jpg`,
-    );
+    const video = canonicalMediaUrl(row.video_url, 'videos');
+    const image = canonicalMediaUrl(row.image_url, 'images');
+    if (video || image) registerExerciseMedia(row.hevy_id, video, image);
   });
 
   const result: Exercise[] = rows

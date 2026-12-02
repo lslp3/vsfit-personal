@@ -437,7 +437,11 @@ const s = StyleSheet.create({
   closeButtonHover: { backgroundColor: '#1E2128' },
 
   /* Controles --------------------------------------------------------------- */
-  controls: { paddingHorizontal: 20 },
+  controls: {
+    position: 'relative',
+    zIndex: 50,
+    paddingHorizontal: 20,
+  },
   searchBox: {
     height: 48,
     flexDirection: 'row',
@@ -459,8 +463,15 @@ const s = StyleSheet.create({
     paddingVertical: 0,
     ...Platform.select({ web: { outlineStyle: 'none' } as any, default: {} }),
   },
-  filters: { flexDirection: 'row', gap: 12, marginTop: 14, marginBottom: 12, zIndex: 30 },
-  filterItem: { flex: 1, minWidth: 0, zIndex: 1 },
+  filters: {
+    position: 'relative',
+    zIndex: 50,
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 14,
+    marginBottom: 12,
+  },
+  filterItem: { position: 'relative', flex: 1, minWidth: 0, zIndex: 1 },
   filterItemOpen: { zIndex: 60 },
   filterLabel: {
     color: WEB.dim,
@@ -490,7 +501,7 @@ const s = StyleSheet.create({
     left: 0,
     right: 0,
     marginTop: 6,
-    zIndex: 60,
+    zIndex: 70,
     backgroundColor: '#16181E',
     borderWidth: 1,
     borderColor: '#2A2B30',
@@ -521,7 +532,12 @@ const s = StyleSheet.create({
     flex: 1,
     minHeight: 120,
     ...Platform.select({
-      web: { scrollbarWidth: 'thin', scrollbarColor: '#2A2B30 transparent' } as any,
+      web: {
+        position: 'relative',
+        zIndex: 0,
+        scrollbarWidth: 'thin',
+        scrollbarColor: '#2A2B30 transparent',
+      } as any,
       default: {},
     }),
   },
