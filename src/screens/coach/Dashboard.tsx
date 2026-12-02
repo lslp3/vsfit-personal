@@ -1,15 +1,16 @@
 import React from 'react';
-import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { F, initials } from '../../theme';
+import { F } from '../../theme';
 import { useApp, last7 } from '../../state/appStore';
 import { WORKOUT_DAYS } from '../../domain/types';
 import { isUnlimitedStudents, SUBSCRIPTION_LIMITS } from '../../domain/subscriptions';
 import { Screen } from '../../components/ui';
 import { openModal } from '../../state/uiStore';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
+import { Topbar } from '../../components/Topbar';
 import {
   AgendaEntry,
   AttentionEntry,
@@ -47,13 +48,8 @@ export default function Dashboard() {
   const nav = useNavigation<any>();
   const isDesktop = useIsDesktop();
   const { width } = useWindowDimensions();
-  const { coach, students, workouts, sessions, messages, notificationSeenAt, mode } = useApp();
-  const coachAvatarUri = useApp((s) => s.coachAvatarUri);
-  const syncInbox = useApp((s) => s.syncInbox);
-  const markSessionAlertsSeen = useApp((s) => s.markSessionAlertsSeen);
+  const { coach, students, workouts, sessions, mode } = useApp();
 
-  const [query, setQuery] = React.useState('');
-  const [searchFocused, setSearchFocused] = React.useState(false);
   const [metricsWidth, setMetricsWidth] = React.useState(0);
 
   // Tablet (768-1024) mantém as seções em 2 colunas; mobile (<768) empilha.
@@ -165,23 +161,8 @@ export default function Dashboard() {
   const limitHint = isUnlimitedStudents(studentLimit)
     ? 'Alunos ilimitados no seu plano'
     : `${active} de ${studentLimit} vagas no seu plano`;
-  const planLabel = tier === 'premium' ? 'PREMIUM' : tier === 'pro' ? 'PRO' : 'FREE';
 
   const firstName = coach.name.trim().split(/\s+/)[0];
-  const unreadMessages = messages.filter((message) => message.senderRole === 'student' && !message.readAt).length;
-  const newSessions = sessions.filter((session) => session.ts > notificationSeenAt).length;
-  const notificationCount = unreadMessages + newSessions;
-
-  const openNotifications = () => {
-    void syncInbox().finally(() => { void markSessionAlertsSeen(); });
-    openModal({ type: 'notifications' });
-  };
-
-  React.useEffect(() => {
-    void syncInbox();
-    const timer = setInterval(() => { void syncInbox(); }, 30000);
-    return () => clearInterval(timer);
-  }, [syncInbox]);
 
   return (
     <View style={ss.root}>
@@ -189,59 +170,7 @@ export default function Dashboard() {
         <SafeAreaView style={ss.safeArea} edges={['top']}>
           <View style={[ss.content, isDesktop && ss.contentDesktop]}>
             {/* 1. Barra superior */}
-            <View style={[ss.topbar, isWide ? ss.topbarWide : ss.topbarMobile]}>
-              <View style={ss.breadcrumb}>
-                <Text style={ss.crumbMuted}>Workspace</Text>
-                <Text style={ss.crumbSeparator}>/</Text>
-                <Text style={ss.crumbActive}>Dashboard</Text>
-              </View>
-
-              <View style={ss.topbarActions}>
-                <View style={[ss.search, searchFocused && ss.searchFocused, !isWide && ss.searchMobile]}>
-                  <Ionicons name="search-outline" size={16} color="#6B7280" />
-                  <TextInput
-                    value={query}
-                    onChangeText={setQuery}
-                    onFocus={() => setSearchFocused(true)}
-                    onBlur={() => setSearchFocused(false)}
-                    placeholder="Buscar no workspace"
-                    placeholderTextColor="#6B7280"
-                    style={ss.searchInput}
-                    accessibilityLabel="Buscar no workspace"
-                  />
-                </View>
-
-                <View style={ss.topbarIcons}>
-                  <Pressable
-                    onPress={openNotifications}
-                    accessibilityRole="button"
-                    accessibilityLabel={notificationCount ? `Notificações, ${notificationCount} novas` : 'Notificações'}
-                    style={({ pressed, hovered }: any) => [ss.iconButton, (pressed || hovered) && ss.iconButtonHover]}
-                  >
-                    <Ionicons name="notifications-outline" size={20} color="#9CA3AF" />
-                    {!!notificationCount && (
-                      <View style={ss.notificationBadge}>
-                        <Text style={ss.notificationBadgeLabel}>
-                          {notificationCount > 99 ? '99+' : notificationCount}
-                        </Text>
-                      </View>
-                    )}
-                  </Pressable>
-
-                  <View style={ss.proBadge}>
-                    <Text style={ss.proLabel}>{planLabel}</Text>
-                  </View>
-
-                  <View style={ss.avatar}>
-                    {coachAvatarUri ? (
-                      <Image key={coachAvatarUri} source={{ uri: coachAvatarUri }} style={ss.avatarImage} />
-                    ) : (
-                      <Text style={ss.avatarText}>{initials(coach.name)}</Text>
-                    )}
-                  </View>
-                </View>
-              </View>
-            </View>
+            <Topbar current="Dashboard" />
 
             {/* 2. Boas-vindas */}
             <View style={[ss.welcome, isWide && ss.welcomeWide]}>
@@ -344,102 +273,6 @@ const ss = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#0A0B0E' },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40 },
   contentDesktop: { paddingHorizontal: 32, paddingTop: 12, paddingBottom: 48 },
-
-  /* Barra superior -------------------------------------------------------- */
-  topbar: { borderBottomWidth: 1, borderBottomColor: '#1E2128', paddingBottom: 16, gap: 14 },
-  topbarWide: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 64,
-    gap: 24,
-  },
-  topbarMobile: { flexDirection: 'column', alignItems: 'stretch' },
-  breadcrumb: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
-  crumbMuted: { color: '#6B7280', fontFamily: F.body, fontSize: 12.5 },
-  crumbSeparator: { color: '#4B5563', fontFamily: F.body, fontSize: 12.5 },
-  crumbActive: { color: '#9CA3AF', fontFamily: F.bodyM, fontSize: 12.5 },
-  topbarActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 12,
-    flex: 1,
-    minWidth: 0,
-  },
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    width: 250,
-    height: 38,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#1E2128',
-    backgroundColor: '#13151A',
-  },
-  searchMobile: { flex: 1, width: 'auto', minWidth: 0 },
-  searchFocused: { borderColor: 'rgba(225, 29, 72, 0.55)' },
-  searchInput: {
-    flex: 1,
-    minWidth: 0,
-    color: '#FFFFFF',
-    fontFamily: F.body,
-    // Web: 16px evita o zoom automatico do iOS ao focar o campo.
-    fontSize: Platform.select({ web: 16, default: 14 }),
-    paddingVertical: 0,
-    ...Platform.select({ web: { outlineStyle: 'none' } as any, default: {} }),
-  },
-  topbarIcons: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
-  iconButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  iconButtonHover: { backgroundColor: 'rgba(255, 255, 255, 0.04)', borderColor: '#1E2128' },
-  notificationBadge: {
-    position: 'absolute',
-    top: 1,
-    right: 1,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    paddingHorizontal: 4,
-    backgroundColor: '#E11D48',
-    borderWidth: 2,
-    borderColor: '#0A0B0E',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  notificationBadgeLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 8.5, fontWeight: '700' },
-  proBadge: {
-    height: 24,
-    paddingHorizontal: 9,
-    borderRadius: 6,
-    backgroundColor: 'rgba(225, 29, 72, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(225, 29, 72, 0.38)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  proLabel: { color: '#FB7185', fontFamily: F.bodyB, fontSize: 9.5, letterSpacing: 1 },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#1E2128',
-    borderWidth: 1,
-    borderColor: '#2A2B30',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarImage: { width: 34, height: 34, borderRadius: 17 },
-  avatarText: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 12, fontWeight: '700' },
 
   /* Boas-vindas ----------------------------------------------------------- */
   welcome: { marginTop: 24, gap: 18 },

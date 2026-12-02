@@ -3,8 +3,9 @@ import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-n
 import { Ionicons } from '@expo/vector-icons';
 import { F } from '../theme';
 
-/** Paleta do dashboard web (Figma). */
-const D = {
+/** Paleta das telas web (Figma) — compartilhada entre Dashboard e Alunos. */
+export const WEB = {
+  bg: '#0A0B0E',
   card: '#13151A',
   border: '#1E2128',
   divider: '#1E2128',
@@ -14,11 +15,15 @@ const D = {
   red: '#E11D48',
   redSoft: '#FB7185',
   green: '#22C55E',
+  amber: '#F59E0B',
   bar: '#262A33',
   hover: 'rgba(255, 255, 255, 0.03)',
+  input: '#0F1115',
 };
 
-type Tone = 'default' | 'green' | 'red';
+const D = WEB;
+
+type Tone = 'default' | 'green' | 'red' | 'amber';
 
 export function MetricCard({ label, value, hint, tone = 'default', compact, style }: {
   label: string;
@@ -37,6 +42,7 @@ export function MetricCard({ label, value, hint, tone = 'default', compact, styl
           compact && s.metricValueCompact,
           tone === 'green' && { color: D.green },
           tone === 'red' && { color: D.red },
+          tone === 'amber' && { color: D.amber },
         ]}
       >
         {value}
