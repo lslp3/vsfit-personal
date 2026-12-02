@@ -43,6 +43,7 @@ export default function ModalHost() {
   if (!modal) return null;
   const isExercisePicker = modal.type === 'picker' || modal.type === 'partnerPicker';
   const isPlanManager = modal.type === 'plans';
+  const isWebPlanManager = isPlanManager && Platform.OS === 'web';
   const isSubscription = modal.type === 'subscription';
   const isFullScreen = isPlanManager || isSubscription;
 
@@ -53,7 +54,11 @@ export default function ModalHost() {
   const contentMaxHeight = Math.max(160, sheetMaxHeight - 20 - bottomPad);
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent={false} onRequestClose={closeModal}>
-      <View style={[ms.scrim, isExercisePicker && ms.centeredScrim]}>
+      <View style={[
+        ms.scrim,
+        isExercisePicker && ms.centeredScrim,
+        isWebPlanManager && ms.webPlanScrim,
+      ]}>
         {/* Backdrop separado: o sheet nao intercepta o gesto do ScrollView. */}
         <Pressable
           onPress={closeModal}
@@ -79,6 +84,14 @@ export default function ModalHost() {
               backgroundColor: C.bg,
               paddingTop: isSubscription ? 0 : insets.top + 12,
               paddingBottom: isSubscription ? 0 : bottomPad,
+            },
+            isWebPlanManager && {
+              right: undefined,
+              width: 500,
+              maxWidth: '100%',
+              borderWidth: 0,
+              borderRightWidth: 1,
+              borderRightColor: C.line2,
             },
           ]}
         >
@@ -1167,6 +1180,7 @@ const tpw = StyleSheet.create({
 const ms = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: C.scrim, justifyContent: 'flex-end', alignItems: 'center' },
   centeredScrim: { justifyContent: 'center' },
+  webPlanScrim: { justifyContent: 'flex-start', alignItems: 'flex-start' },
   sheet: { width: '100%', maxWidth: 560, backgroundColor: C.s1, borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl, borderWidth: 1, borderColor: C.line2, padding: 20 },
   code: { alignItems: 'center', padding: 16, backgroundColor: alpha(C.orange, 0.07), borderWidth: 1, borderStyle: 'dashed', borderColor: alpha(C.orange, 0.4), borderRadius: R.md },
   linkBox: { backgroundColor: C.s2, borderWidth: 1, borderColor: C.line2, borderRadius: R.sm + 1, padding: 11 },
