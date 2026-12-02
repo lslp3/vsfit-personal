@@ -108,7 +108,7 @@ export default function CreateProgramModalWeb({ id }: { id?: string }) {
         </Pressable>
       </View>
 
-      <View style={styles.section}>
+      <View style={[styles.section, studentMenuOpen && styles.sectionDropdownOpen]}>
         <View style={styles.sectionHeading}>
           <View style={styles.sectionIcon}><Ionicons name="create-outline" size={15} color={WEB.redSoft} /></View>
           <Text style={styles.sectionTitle}>Informações do programa</Text>
@@ -330,6 +330,7 @@ const styles = StyleSheet.create({
   closeButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0A0B0E', borderWidth: 1, borderColor: WEB.border, borderRadius: 9 },
   closeButtonHover: { backgroundColor: '#20242C' },
   section: { padding: 15, backgroundColor: '#0F1115', borderWidth: 1, borderColor: WEB.border, borderRadius: 11 },
+  sectionDropdownOpen: { position: 'relative', zIndex: 40, elevation: 40 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 },
   sectionIcon: { width: 29, height: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(225, 29, 72, 0.12)', borderRadius: 8 },
   sectionTitle: { color: WEB.text, fontFamily: F.bodyB, fontSize: 11 },
@@ -348,7 +349,7 @@ const styles = StyleSheet.create({
   studentSelectButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 10, backgroundColor: '#0A0B0E', borderWidth: 1, borderColor: WEB.border, borderRadius: 9 },
   selectedStudentIcon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1C1F26', borderRadius: 7 },
   studentSelectText: { flex: 1, color: WEB.text, fontFamily: F.body, fontSize: 10 },
-  studentDropdown: { position: 'absolute', top: 46, left: 0, right: 0, maxHeight: 220, overflow: 'scroll', padding: 4, backgroundColor: '#171A20', borderWidth: 1, borderColor: '#30343E', borderRadius: 9, boxShadow: '0 12px 28px rgba(0,0,0,0.35)' } as any,
+  studentDropdown: { position: 'absolute', top: 46, left: 0, right: 0, zIndex: 100, elevation: 100, maxHeight: 220, overflow: 'scroll', padding: 4, backgroundColor: '#171A20', borderWidth: 1, borderColor: '#30343E', borderRadius: 9, boxShadow: '0 12px 28px rgba(0,0,0,0.35)' } as any,
   studentOption: { minHeight: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 9, borderRadius: 6 },
   studentOptionSelected: { backgroundColor: 'rgba(225, 29, 72, 0.1)' },
   studentOptionHover: { backgroundColor: '#20242C' },
