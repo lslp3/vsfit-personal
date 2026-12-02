@@ -9,6 +9,7 @@ import { F, initials } from '../../theme';
 import { useApp, streakOf } from '../../state/appStore';
 import { daysAgo, estMinutes, fmtVol, monthShort, timeAgo } from '../../domain/library';
 import { Session, Student, Workout } from '../../domain/types';
+import { getVideoUrl } from '../../data/videoMap';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { Screen } from '../../components/ui';
 import { Topbar } from '../../components/Topbar';
@@ -190,6 +191,69 @@ function WorkoutLine({ workout, onOpen, compact }: {
   );
 }
 
+/* Card em grid da aba Treinos, no mesmo visual da tela principal de Treinos. */
+function WorkoutCard({ workout, onOpen, columns }: {
+  workout: Workout;
+  onOpen: () => void;
+  columns: number;
+}) {
+  const withVideo = workout.items.filter((item) => !!getVideoUrl(item.exId, item.video)).length;
+  const allVideos = workout.items.length > 0 && withVideo === workout.items.length;
+  const category = (workout.focus || 'Treino').toLocaleUpperCase('pt-BR');
+  // Desconta o gap de 16px entre as colunas para o grid não quebrar.
+  const width = (columns === 1
+    ? '100%'
+    : `calc(${100 / columns}% - ${(16 * (columns - 1)) / columns}px)`) as any;
+
+  return (
+    <Pressable
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={`Abrir treino ${workout.title}`}
+      style={({ pressed, hovered }: any) => [
+        s.workoutCard,
+        { width, maxWidth: width },
+        (hovered || pressed) && s.workoutCardHover,
+        pressed && s.workoutCardPressed,
+      ]}
+    >
+      <View style={s.workoutCardCopy}>
+        <Text style={s.workoutCardTitle} numberOfLines={2}>
+          {workout.title || 'Treino sem título'}
+        </Text>
+        <Text style={s.workoutCardCategory} numberOfLines={1}>{category}</Text>
+      </View>
+
+      <View style={s.workoutMetaRow}>
+        <Text style={s.workoutMetaText}>{workout.items.length} exercícios</Text>
+        <Text style={s.workoutMetaDot}>·</Text>
+        <Text style={s.workoutMetaText}>~{estMinutes(workout.items)} min</Text>
+      </View>
+
+      <View style={s.workoutBadgeRow}>
+        {allVideos ? (
+          <View style={s.workoutVideoBadge}>
+            <Ionicons name="checkmark" size={11} color={WEB.green} />
+            <Text style={s.workoutVideoBadgeLabel}>Vídeos ok</Text>
+          </View>
+        ) : (
+          <View style={s.workoutVideoBadgeMuted}>
+            <Text style={s.workoutVideoBadgeMutedLabel}>
+              {workout.items.length ? `${withVideo}/${workout.items.length} vídeos` : 'Sem exercícios'}
+            </Text>
+          </View>
+        )}
+      </View>
+
+      <View style={s.workoutCardDivider} />
+
+      <View style={s.workoutCardFooter}>
+        <Text style={s.workoutCardLink}>Ver treino →</Text>
+      </View>
+    </Pressable>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Tela                                                                        */
 /* -------------------------------------------------------------------------- */
@@ -200,6 +264,7 @@ export default function StudentDetailWeb() {
   const isDesktop = useIsDesktop();
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
+  const workoutColumns = isDesktop ? 3 : isTablet ? 2 : 1;
 
   const students = useApp((state) => state.students);
   const workouts = useApp((state) => state.workouts);
@@ -544,41 +609,59 @@ export default function StudentDetailWeb() {
             {/* -------------------------------- Treinos -------------------------------- */}
             {tab === 'workouts' && (
               <View style={s.tabContent}>
-                <SectionCard>
-                  <View style={s.cardHeadRow}>
-                    <View style={s.cardHeadCopy}>
-                      <Text style={s.cardTitle}>Treinos atribuídos</Text>
-                      <Text style={s.cardSub}>
-                        {assigned.length} {assigned.length === 1 ? 'treino vinculado' : 'treinos vinculados'} a {firstName}
-                      </Text>
-                    </View>
+                <View style={s.workoutsHead}>
+                  <View style={s.cardHeadCopy}>
+                    <Text style={s.cardTitle}>Treinos atribuídos</Text>
+                    <Text style={s.cardSub}>
+                      {assigned.length} {assigned.length === 1 ? 'treino vinculado' : 'treinos vinculados'} a {firstName}
+                    </Text>
+                  </View>
+                  {role === 'coach' && (
+                    <Pressable
+                      onPress={assignWorkout}
+                      accessibilityRole="button"
+                      accessibilityLabel="Atribuir treino"
+                      style={({ pressed, hovered }: any) => [s.softButton, (pressed || hovered) && s.softButtonHover]}
+                    >
+                      <Ionicons name="add" size={15} color={WEB.text} />
+                      <Text style={s.softButtonLabel}>Atribuir treino</Text>
+                    </Pressable>
+                  )}
+                </View>
+
+                {assigned.length ? (
+                  <View style={[s.workoutGrid, !isTablet && s.workoutGridStack]}>
+                    {assigned.map((workout) => (
+                      <WorkoutCard
+                        key={workout.id}
+                        workout={workout}
+                        columns={workoutColumns}
+                        onOpen={() => openWorkout(workout)}
+                      />
+                    ))}
+                  </View>
+                ) : (
+                  <View style={s.inlineEmpty}>
+                    <Ionicons name="barbell-outline" size={22} color={WEB.dim} />
+                    <Text style={s.inlineEmptyTitle}>Nenhum treino atribuído</Text>
+                    <Text style={s.inlineEmptyBody}>Os treinos publicados aparecem aqui.</Text>
                     {role === 'coach' && (
                       <Pressable
                         onPress={assignWorkout}
                         accessibilityRole="button"
                         accessibilityLabel="Atribuir treino"
-                        style={({ pressed, hovered }: any) => [s.softButton, (pressed || hovered) && s.softButtonHover]}
+                        style={({ pressed, hovered }: any) => [
+                          s.primaryButton,
+                          (pressed || hovered) && s.primaryButtonHover,
+                          s.inlineEmptyButton,
+                        ]}
                       >
                         <Ionicons name="add" size={15} color={WEB.text} />
-                        <Text style={s.softButtonLabel}>Atribuir treino</Text>
+                        <Text style={s.primaryButtonLabel}>Atribuir treino</Text>
                       </Pressable>
                     )}
                   </View>
-
-                  {assigned.length ? (
-                    <View style={s.workoutList}>
-                      {assigned.map((workout) => (
-                        <WorkoutLine key={workout.id} workout={workout} onOpen={() => openWorkout(workout)} />
-                      ))}
-                    </View>
-                  ) : (
-                    <View style={s.inlineEmpty}>
-                      <Ionicons name="barbell-outline" size={22} color={WEB.dim} />
-                      <Text style={s.inlineEmptyTitle}>Nenhum treino atribuído</Text>
-                      <Text style={s.inlineEmptyBody}>Os treinos publicados aparecem aqui.</Text>
-                    </View>
-                  )}
-                </SectionCard>
+                )}
               </View>
             )}
 
@@ -587,7 +670,7 @@ export default function StudentDetailWeb() {
               <View style={s.tabContent}>
                 <View style={s.historyHead}>
                   <View style={s.cardHeadCopy}>
-                    <Text style={s.cardTitle}>Histórico de treinos</Text>
+                    <Text style={s.historyTitleMain}>Histórico de treinos</Text>
                     <Text style={s.cardSub}>
                       {history.length} {history.length === 1 ? 'sessão registrada' : 'sessões registradas'}
                       {st.adherence != null ? ` · ${adherence}% de adesão` : ''}
@@ -604,10 +687,11 @@ export default function StudentDetailWeb() {
                     <Pressable
                       onPress={() => nav.navigate('History')}
                       accessibilityRole="button"
-                      style={({ pressed, hovered }: any) => [s.ghostButton, (pressed || hovered) && s.ghostButtonHover]}
+                      accessibilityLabel="Abrir histórico"
+                      style={({ pressed, hovered }: any) => [s.softButton, (pressed || hovered) && s.softButtonHover]}
                     >
-                      <Text style={s.ghostButtonLabel}>Abrir histórico</Text>
-                      <Ionicons name="chevron-forward" size={14} color={WEB.muted} />
+                      <Text style={s.softButtonLabel}>Abrir histórico</Text>
+                      <Ionicons name="arrow-forward" size={14} color={WEB.muted} />
                     </Pressable>
                   </View>
                 </View>
@@ -615,7 +699,7 @@ export default function StudentDetailWeb() {
                 {groups.length ? groups.map((group) => (
                   <View key={group.label} style={s.historyGroup}>
                     <Text style={s.historyGroupLabel}>{group.label.toLocaleUpperCase('pt-BR')}</Text>
-                    <View style={s.card}>
+                    <View style={[s.card, s.historyCard]}>
                       {group.items.map((session, index) => {
                         const date = new Date(session.ts);
                         return (
@@ -664,12 +748,21 @@ export default function StudentDetailWeb() {
             {tab === 'notes' && (
               <View style={s.tabContent}>
                 <SectionCard>
-                  <Text style={s.cardTitle}>
-                    {role === 'coach' ? 'Notas do acompanhamento' : 'Notas do seu personal'}
-                  </Text>
-                  <Text style={s.cardSub}>
-                    {role === 'coach' ? 'Visíveis apenas para você' : 'Somente leitura'}
-                  </Text>
+                  <View style={s.notesHead}>
+                    <View style={s.notesHeadIcon}>
+                      <Ionicons name="chatbubble-ellipses-outline" size={19} color={WEB.redSoft} />
+                    </View>
+                    <View style={s.cardHeadCopy}>
+                      <Text style={s.notesTitle}>
+                        {role === 'coach' ? 'Seu olhar também conta.' : 'Notas do seu personal'}
+                      </Text>
+                      <Text style={s.cardSub}>
+                        {role === 'coach'
+                          ? `Registre observações para personalizar o próximo passo de ${firstName}.`
+                          : 'Observações do seu personal para o seu acompanhamento.'}
+                      </Text>
+                    </View>
+                  </View>
 
                   {role === 'coach' ? (
                     canUseNotes ? (
@@ -688,20 +781,19 @@ export default function StudentDetailWeb() {
                           <Text style={s.notesFoot}>
                             {notesEditedAt
                               ? `Última edição ${noteTimeLabel(notesEditedAt)}`
-                              : 'Nenhuma edição registrada nesta sessão.'}
+                              : 'Nenhuma edição registrada'}
                           </Text>
                           <Pressable
                             onPress={save}
                             accessibilityRole="button"
                             accessibilityLabel="Salvar notas"
                             style={({ pressed, hovered }: any) => [
-                              s.softButton,
-                              s.softButtonPrimary,
-                              (pressed || hovered) && s.softButtonHover,
+                              s.notesSaveButton,
+                              (pressed || hovered) && s.notesSaveButtonHover,
                             ]}
                           >
                             <Ionicons name="checkmark" size={15} color={WEB.text} />
-                            <Text style={s.softButtonLabel}>Salvar notas</Text>
+                            <Text style={s.notesSaveButtonLabel}>Salvar notas</Text>
                           </Pressable>
                         </View>
                       </View>
@@ -1084,11 +1176,110 @@ const s = StyleSheet.create({
   workoutMeta: { color: WEB.dim, fontFamily: F.body, fontSize: 12, marginTop: 3 },
   workoutLink: { color: WEB.redSoft, fontFamily: F.bodyS, fontSize: 12, flexShrink: 0 },
 
+  /* Grid da aba Treinos ------------------------------------------------------ */
+  workoutsHead: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  workoutGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
+    marginTop: 18,
+  },
+  workoutGridStack: { flexDirection: 'column', flexWrap: 'nowrap', gap: 12 },
+  workoutCard: {
+    minWidth: 0,
+    padding: 18,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: WEB.border,
+    backgroundColor: WEB.card,
+  },
+  workoutCardHover: { borderColor: '#333741', backgroundColor: '#171A20' },
+  workoutCardPressed: { opacity: 0.95 },
+  workoutCardCopy: { minWidth: 0 },
+  workoutCardTitle: {
+    color: WEB.text,
+    fontFamily: F.disp,
+    fontSize: 16.5,
+    lineHeight: 22,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+  },
+  workoutCardCategory: {
+    color: WEB.redSoft,
+    fontFamily: F.bodyB,
+    fontSize: 10.5,
+    letterSpacing: 1.1,
+    marginTop: 7,
+  },
+  workoutMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 9,
+  },
+  workoutMetaText: { color: WEB.muted, fontFamily: F.body, fontSize: 12.5 },
+  workoutMetaDot: { color: WEB.dim, fontFamily: F.body, fontSize: 12.5 },
+  workoutBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  workoutVideoBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(34, 197, 94, 0.28)',
+    backgroundColor: 'rgba(34, 197, 94, 0.1)',
+  },
+  workoutVideoBadgeLabel: { color: WEB.green, fontFamily: F.bodyS, fontSize: 10.5 },
+  workoutVideoBadgeMuted: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: WEB.border,
+    backgroundColor: WEB.input,
+  },
+  workoutVideoBadgeMutedLabel: { color: WEB.dim, fontFamily: F.bodyM, fontSize: 10.5 },
+  workoutCardDivider: { height: 1, backgroundColor: WEB.divider, marginTop: 14, marginBottom: 12 },
+  workoutCardFooter: { flexDirection: 'row', alignItems: 'center' },
+  workoutCardLink: { color: WEB.redSoft, fontFamily: F.bodyS, fontSize: 12 },
+
   inlineEmpty: { alignItems: 'center', gap: 6, paddingVertical: 28 },
   inlineEmptyTitle: { color: WEB.muted, fontFamily: F.bodyS, fontSize: 13, marginTop: 2 },
   inlineEmptyBody: { color: WEB.dim, fontFamily: F.body, fontSize: 12 },
+  inlineEmptyButton: { marginTop: 10 },
 
   /* Notas ------------------------------------------------------------------- */
+  notesHead: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  notesHeadIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 11,
+    backgroundColor: 'rgba(225, 29, 72, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  notesTitle: {
+    color: WEB.text,
+    fontFamily: F.disp,
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
   noteIcon: {
     width: 38,
     height: 38,
@@ -1115,7 +1306,7 @@ const s = StyleSheet.create({
   linkButtonHover: { opacity: 0.75 },
   linkButtonLabel: { color: WEB.redSoft, fontFamily: F.bodyS, fontSize: 12.5 },
 
-  notesBody: { marginTop: 16 },
+  notesBody: { marginTop: 18 },
   notesInput: {
     minHeight: 150,
     color: WEB.text,
@@ -1127,7 +1318,7 @@ const s = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: WEB.border,
-    backgroundColor: WEB.input,
+    backgroundColor: WEB.card,
     ...Platform.select({ web: { outlineStyle: 'none' } as any, default: {} }),
   },
   notesRow: {
@@ -1139,6 +1330,18 @@ const s = StyleSheet.create({
     marginTop: 12,
   },
   notesFoot: { color: WEB.dim, fontFamily: F.body, fontSize: 11.5 },
+  notesSaveButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 9,
+    backgroundColor: WEB.red,
+  },
+  notesSaveButtonHover: { backgroundColor: '#BE123C' },
+  notesSaveButtonLabel: { color: WEB.text, fontFamily: F.bodyS, fontSize: 12.5 },
   notesActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1154,12 +1357,12 @@ const s = StyleSheet.create({
   editLinkLabel: { color: WEB.muted, fontFamily: F.bodyM, fontSize: 12, textDecorationLine: 'underline' },
 
   readOnly: {
-    marginTop: 16,
+    marginTop: 18,
     padding: 16,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: WEB.border,
-    backgroundColor: WEB.input,
+    backgroundColor: WEB.card,
   },
   readOnlyText: { color: WEB.muted, fontFamily: F.body, fontSize: 13, lineHeight: 20 },
 
@@ -1191,8 +1394,15 @@ const s = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 12,
-    marginBottom: 14,
+    marginBottom: 16,
     flexWrap: 'wrap',
+  },
+  historyTitleMain: {
+    color: WEB.text,
+    fontFamily: F.disp,
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.3,
   },
   historyActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   proBadge: {
@@ -1204,42 +1414,43 @@ const s = StyleSheet.create({
     borderRadius: 6,
     borderWidth: 1,
     borderColor: 'rgba(225, 29, 72, 0.35)',
-    backgroundColor: WEB.card,
+    backgroundColor: 'rgba(225, 29, 72, 0.1)',
   },
   proBadgeLabel: { color: WEB.redSoft, fontFamily: F.bodyB, fontSize: 9.5, letterSpacing: 0.4 },
-  historyGroup: { marginBottom: 14 },
+  historyGroup: { marginBottom: 18 },
   historyGroupLabel: {
     color: WEB.dim,
     fontFamily: F.bodyB,
     fontSize: 10.5,
-    letterSpacing: 1,
+    letterSpacing: 1.2,
     marginBottom: 8,
     paddingHorizontal: 4,
   },
+  historyCard: { padding: 0, overflow: 'hidden' },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 13,
+    paddingVertical: 14,
     paddingHorizontal: 16,
   },
   historyDivider: { borderTopWidth: 1, borderTopColor: WEB.divider },
   historyRowHover: { backgroundColor: WEB.hover },
   historyDate: {
-    width: 42,
-    height: 46,
-    borderRadius: 9,
+    width: 44,
+    height: 50,
+    borderRadius: 10,
     backgroundColor: WEB.bg,
     borderWidth: 1,
     borderColor: WEB.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  historyDay: { color: WEB.text, fontFamily: F.disp, fontSize: 15, fontWeight: '700' },
+  historyDay: { color: WEB.text, fontFamily: F.disp, fontSize: 16, fontWeight: '700' },
   historyMonth: { color: WEB.dim, fontFamily: F.bodyM, fontSize: 9.5, textTransform: 'uppercase' },
   historyCopy: { flex: 1, minWidth: 0 },
-  historyTitle: { color: WEB.text, fontFamily: F.bodyS, fontSize: 13.5 },
-  historyMeta: { color: WEB.dim, fontFamily: F.body, fontSize: 12, marginTop: 3 },
+  historyTitle: { color: WEB.text, fontFamily: F.bodyS, fontSize: 14 },
+  historyMeta: { color: WEB.muted, fontFamily: F.body, fontSize: 12, marginTop: 3 },
   sessionBadge: {
     paddingHorizontal: 9,
     paddingVertical: 4,
