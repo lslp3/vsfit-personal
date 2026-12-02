@@ -12,6 +12,12 @@ async function persist() {
   try { await AsyncStorage.setItem(KEY, JSON.stringify(mem)); } catch {}
 }
 
+export async function replaceLocalDemoData(data: AppData) {
+  const next = { ...emptyData(), ...data };
+  await AsyncStorage.setItem(KEY, JSON.stringify(next));
+  mem = next;
+}
+
 export const localRepo: Repo = {
   mode: 'demo',
   async load() {
