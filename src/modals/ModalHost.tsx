@@ -44,6 +44,7 @@ export default function ModalHost() {
   const isExercisePicker = modal.type === 'picker' || modal.type === 'partnerPicker';
   const isPlanManager = modal.type === 'plans';
   const isWebPlanManager = isPlanManager && Platform.OS === 'web';
+  const isWebProgramForm = modal.type === 'programForm' && Platform.OS === 'web';
   const isSubscription = modal.type === 'subscription';
   const isFullScreen = isPlanManager || isSubscription;
 
@@ -57,6 +58,7 @@ export default function ModalHost() {
       <View style={[
         ms.scrim,
         isExercisePicker && ms.centeredScrim,
+        isWebProgramForm && ms.centeredScrim,
         isWebPlanManager && ms.webPlanScrim,
       ]}>
         {/* Backdrop separado: o sheet nao intercepta o gesto do ScrollView. */}
@@ -74,6 +76,15 @@ export default function ModalHost() {
               paddingBottom: bottomPad,
             },
             isExercisePicker && { height: Math.min(sheetMaxHeight, 760), borderRadius: R.xl, backgroundColor: '#0A0B0E' },
+            isWebProgramForm && {
+              width: Math.min(windowWidth - 32, 760),
+              maxWidth: 760,
+              borderRadius: 18,
+              backgroundColor: '#13151A',
+              borderColor: '#1E2128',
+              padding: windowWidth < 640 ? 16 : 24,
+              paddingBottom: windowWidth < 640 ? 16 : 24,
+            },
             // Tela cheia de verdade: nao depende de measure nem de teclado.
             isFullScreen && {
               position: 'absolute',
