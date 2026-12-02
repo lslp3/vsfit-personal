@@ -97,7 +97,7 @@ function FilterSelect({ label, value, options, onChange }: {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Linha da biblioteca                                                         */
+/* Card da biblioteca                                                          */
 /* -------------------------------------------------------------------------- */
 
 function LibraryRow({ exercise, selected, added, onToggle }: {
@@ -114,6 +114,7 @@ function LibraryRow({ exercise, selected, added, onToggle }: {
   return (
     <Pressable
       onPress={onToggle}
+      disabled={added}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       accessibilityRole="checkbox"
@@ -140,13 +141,9 @@ function LibraryRow({ exercise, selected, added, onToggle }: {
             <Ionicons name="image-outline" size={18} color={WEB.dim} />
           )}
         </View>
-        {hasVideo ? (
+        {hasVideo && (
           <View style={s.playBadge}>
-            <Ionicons name="play" size={8} color="#FFFFFF" />
-          </View>
-        ) : (
-          <View style={s.imageBadge}>
-            <Ionicons name="image-outline" size={8} color="#9CA3AF" />
+            <Ionicons name="play-circle" size={18} color="#E11D48" />
           </View>
         )}
       </View>
@@ -178,7 +175,6 @@ export default function ExerciseLibraryModal({ visible, onClose, catalog }: {
 }) {
   const { width, height } = useWindowDimensions();
   const compact = width < 640;
-  const stackFilters = width < 480;
 
   const draft = useBuilder((state) => state.draft);
   const addExercise = useBuilder((state) => state.addExercise);
@@ -249,8 +245,8 @@ export default function ExerciseLibraryModal({ visible, onClose, catalog }: {
   };
 
   const count = selected.size;
-  const cardWidth = Math.min(560, width - 24);
-  const cardMaxHeight = Math.round(height * (compact ? 0.9 : 0.8));
+  const cardWidth = Math.min(720, width - 32);
+  const cardMaxHeight = Math.round(height * 0.85);
   const listMaxHeight = Math.round(height * 0.55);
 
   return (
@@ -284,15 +280,15 @@ export default function ExerciseLibraryModal({ visible, onClose, catalog }: {
           </View>
 
           {/* Busca e filtros ---------------------------------------------- */}
-          <View style={[s.controls, stackFilters && s.controlsCompact]}>
+          <View style={s.controls}>
             <View style={[s.searchBox, searchFocused && s.searchBoxFocused]}>
-              <Ionicons name="search-outline" size={16} color={searchFocused ? WEB.redSoft : WEB.muted} />
+              <Ionicons name="search-outline" size={18} color="#6B7280" />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
                 onFocus={() => setSearchFocused(true)}
                 onBlur={() => setSearchFocused(false)}
-                placeholder="Buscar exercício"
+                placeholder="Buscar exercício..."
                 placeholderTextColor={WEB.dim}
                 accessibilityLabel="Buscar exercício"
                 style={s.searchInput}
@@ -309,7 +305,7 @@ export default function ExerciseLibraryModal({ visible, onClose, catalog }: {
               )}
             </View>
 
-            <View style={[s.filters, stackFilters && s.filtersCompact]}>
+            <View style={s.filters}>
               <FilterSelect label="Grupo muscular" value={group} options={GROUPS} onChange={setGroup} />
               <FilterSelect label="Equipamento" value={equipment} options={EQUIPMENTS} onChange={setEquipment} />
             </View>
@@ -317,16 +313,19 @@ export default function ExerciseLibraryModal({ visible, onClose, catalog }: {
 
           {/* Lista -------------------------------------------------------- */}
           <FlatList
+            key={compact ? 'exercise-cards-single' : 'exercise-cards-double'}
             style={[s.list, { maxHeight: listMaxHeight }]}
             contentContainerStyle={s.listContent}
             data={list}
+            numColumns={compact ? 1 : 2}
+            columnWrapperStyle={compact ? undefined : s.gridRow}
             extraData={[draft?.items, selected]}
             keyExtractor={(exercise) => exercise.id}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator
             ListEmptyComponent={(
               <View style={s.empty}>
-                <Ionicons name="search-outline" size={36} color={WEB.dim} />
+                <Ionicons name="search-outline" size={48} color="#4B5563" />
                 <Text style={s.emptyTitle}>Nenhum exercício encontrado</Text>
                 <Text style={s.emptyBody}>Tente outro termo ou ajuste os filtros.</Text>
               </View>
@@ -365,6 +364,7 @@ export default function ExerciseLibraryModal({ visible, onClose, catalog }: {
                 s.addButton,
                 !count && s.addButtonDisabled,
                 count > 0 && addHovered && s.addButtonHover,
+                Platform.select({ web: { cursor: count ? 'pointer' : 'not-allowed' } as any, default: {} }),
               ]}
             >
               <Text style={[s.addButtonLabel, !count && s.addButtonLabelDisabled]}>
@@ -397,14 +397,14 @@ const s = StyleSheet.create({
     backgroundColor: '#13151A',
     borderWidth: 1,
     borderColor: '#1E2128',
-    borderRadius: 18,
+    borderRadius: 20,
     paddingBottom: 0,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 24 },
     shadowOpacity: 0.5,
     shadowRadius: 36,
     elevation: 18,
-    ...Platform.select({ web: { boxShadow: '0 24px 64px rgba(0,0,0,0.55)' } as any, default: {} }),
+    ...Platform.select({ web: { boxShadow: '0 24px 48px rgba(0,0,0,0.4)' } as any, default: {} }),
   },
 
   /* Header ------------------------------------------------------------------ */
@@ -420,34 +420,33 @@ const s = StyleSheet.create({
   title: {
     color: WEB.text,
     fontFamily: F.disp,
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: '700',
     letterSpacing: -0.2,
   },
   subtitle: { color: WEB.muted, fontFamily: F.body, fontSize: 13, marginTop: 4 },
   closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: -4,
     marginRight: -4,
   },
-  closeButtonHover: { backgroundColor: 'rgba(255,255,255,0.05)' },
+  closeButtonHover: { backgroundColor: '#1E2128' },
 
   /* Controles --------------------------------------------------------------- */
   controls: { paddingHorizontal: 20 },
-  controlsCompact: { paddingHorizontal: 16 },
   searchBox: {
-    height: 42,
+    height: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     backgroundColor: WEB.bg,
     borderWidth: 1,
     borderColor: '#1E2128',
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
   },
   searchBoxFocused: { borderColor: 'rgba(225,29,72,0.55)' },
@@ -461,7 +460,6 @@ const s = StyleSheet.create({
     ...Platform.select({ web: { outlineStyle: 'none' } as any, default: {} }),
   },
   filters: { flexDirection: 'row', gap: 12, marginTop: 14, marginBottom: 12, zIndex: 30 },
-  filtersCompact: { flexDirection: 'column', gap: 10 },
   filterItem: { flex: 1, minWidth: 0, zIndex: 1 },
   filterItemOpen: { zIndex: 60 },
   filterLabel: {
@@ -473,7 +471,7 @@ const s = StyleSheet.create({
     marginBottom: 6,
   },
   filterBox: {
-    height: 40,
+    height: 42,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -519,29 +517,41 @@ const s = StyleSheet.create({
   filterOptionLabelActive: { color: WEB.redSoft, fontFamily: F.bodyB },
 
   /* Lista ------------------------------------------------------------------- */
-  list: { flex: 1, minHeight: 120 },
-  listContent: { flexGrow: 1, paddingHorizontal: 12, paddingBottom: 4 },
+  list: {
+    flex: 1,
+    minHeight: 120,
+    ...Platform.select({
+      web: { scrollbarWidth: 'thin', scrollbarColor: '#2A2B30 transparent' } as any,
+      default: {},
+    }),
+  },
+  listContent: { flexGrow: 1, paddingHorizontal: 12, paddingVertical: 8, gap: 12 },
+  gridRow: { gap: 12 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 9,
-    paddingHorizontal: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1E2128',
-    borderLeftWidth: 3,
-    borderLeftColor: 'transparent',
-    borderRadius: 8,
+    flex: 1,
+    minWidth: 0,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#1E2128',
+    backgroundColor: '#13151A',
+    borderRadius: 12,
   },
   rowHover: { backgroundColor: '#1A1D24' },
-  rowSelected: { backgroundColor: 'rgba(225,29,72,0.08)', borderLeftColor: WEB.red },
+  rowSelected: {
+    backgroundColor: 'rgba(225,29,72,0.08)',
+    borderWidth: 2,
+    borderColor: '#E11D48',
+  },
   rowAdded: { opacity: 0.55 },
   rowPressed: { opacity: 0.85 },
-  thumbShell: { position: 'relative', width: 44, height: 44, flexShrink: 0 },
+  thumbShell: { position: 'relative', width: 52, height: 52, flexShrink: 0 },
   thumb: {
-    width: 44,
-    height: 44,
-    borderRadius: 8,
+    width: 52,
+    height: 52,
+    borderRadius: 10,
     backgroundColor: WEB.bg,
     borderWidth: 1,
     borderColor: '#1E2128',
@@ -552,38 +562,17 @@ const s = StyleSheet.create({
   thumbImage: { width: '100%', height: '100%' },
   playBadge: {
     position: 'absolute',
-    right: -3,
-    bottom: -3,
-    width: 17,
-    height: 17,
-    borderRadius: 9,
-    backgroundColor: WEB.red,
-    borderWidth: 2,
-    borderColor: '#13151A',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  imageBadge: {
-    position: 'absolute',
-    right: -3,
-    bottom: -3,
-    width: 17,
-    height: 17,
-    borderRadius: 9,
-    backgroundColor: '#1E2128',
-    borderWidth: 2,
-    borderColor: '#13151A',
-    alignItems: 'center',
-    justifyContent: 'center',
+    right: -4,
+    bottom: -4,
   },
   rowCopy: { flex: 1, minWidth: 0 },
   rowName: { color: WEB.text, fontFamily: F.bodyB, fontSize: 14, fontWeight: '600' },
   rowNameDim: { color: WEB.dim },
   rowMeta: { color: WEB.muted, fontFamily: F.body, fontSize: 12, marginTop: 2 },
   check: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
+    width: 20,
+    height: 20,
+    borderRadius: 5,
     borderWidth: 1,
     borderColor: '#2A2B30',
     backgroundColor: 'transparent',
@@ -591,7 +580,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
-  checkOn: { backgroundColor: WEB.green, borderColor: WEB.green },
+  checkOn: { backgroundColor: '#22C55E', borderColor: '#22C55E' },
   checkAdded: { backgroundColor: '#1E2128', borderColor: '#2A2B30' },
 
   /* Vazio ------------------------------------------------------------------- */
