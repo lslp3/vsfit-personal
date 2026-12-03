@@ -50,16 +50,8 @@ export default function Dashboard() {
   const { width } = useWindowDimensions();
   const { coach, students, workouts, sessions, mode } = useApp();
 
-  const [metricsWidth, setMetricsWidth] = React.useState(0);
-
   // Tablet (768-1024) mantém as seções em 2 colunas; mobile (<768) empilha.
   const isWide = width >= 768;
-  const metricColumns = width >= 1200 ? 4 : width >= 768 ? 2 : 1;
-  const metricGap = 16;
-  const metricWidth = metricsWidth > 0
-    ? Math.floor((metricsWidth - metricGap * (metricColumns - 1)) / metricColumns)
-    : undefined;
-  const metricFallbackBasis = metricColumns === 4 ? '23%' : metricColumns === 2 ? '47%' : '100%';
 
   const activeStudents = students.filter((student) => student.status === 'ativo');
   const active = activeStudents.length;
@@ -70,27 +62,28 @@ export default function Dashboard() {
     ? Math.round(withAdherence.reduce((acc, student) => acc + (student.adherence ?? 0), 0) / withAdherence.length)
     : 0;
 
-  // Consistência: % de alunos ativos que treinaram em algum momento da janela de 7 dias.
+  // Consistência: % de alunos ativos que treinaram em cada dia da semana atual.
   const consistency = React.useMemo(() => {
     const activeIds = new Set(students.filter((student) => student.status === 'ativo').map((student) => student.id));
     const activeCount = activeIds.size;
+    const today = new Date();
+    const todayDay = today.getDay();
+    const startOfWeek = new Date(today);
+    startOfWeek.setDate(today.getDate() - todayDay);
+
     return Array.from({ length: 7 }, (_, index) => {
-      const offset = 6 - index;
-      const end = new Date();
-      end.setDate(end.getDate() - offset);
-      const start = new Date();
-      start.setDate(start.getDate() - offset - 6);
-      const startKey = dateKey(start);
-      const endKey = dateKey(end);
+      const date = new Date(startOfWeek);
+      date.setDate(startOfWeek.getDate() + index);
+      const key = dateKey(date);
       const trained = new Set(
         sessions
-          .filter((session) => activeIds.has(session.studentId) && session.date >= startKey && session.date <= endKey)
+          .filter((session) => activeIds.has(session.studentId) && session.date === key)
           .map((session) => session.studentId),
       );
       return {
-        label: WEEK_SHORT[end.getDay()],
+        label: WEEK_SHORT[index],
         pct: activeCount ? Math.round((trained.size / activeCount) * 100) : 0,
-        isToday: offset === 0,
+        isToday: index === todayDay,
       };
     });
   }, [students, sessions]);
@@ -192,35 +185,32 @@ export default function Dashboard() {
             </View>
 
             {/* 3. Métricas */}
-            <View
-              style={ss.metrics}
-              onLayout={(event) => setMetricsWidth(event.nativeEvent.layout.width)}
-            >
+            <View style={ss.metrics}>
               <MetricCard
                 label="Alunos ativos"
                 value={String(active).padStart(2, '0')}
                 hint={limitHint}
-                style={metricWidth ? { width: metricWidth, flexGrow: 0 } : { flexBasis: metricFallbackBasis, flexGrow: 1 }}
+                style={{ flexBasis: '48%', flexGrow: 1 }}
               />
               <MetricCard
                 label="Treinos / semana"
                 value={String(weekTotal).padStart(2, '0')}
                 hint="Distribuídos na sua agenda"
-                style={metricWidth ? { width: metricWidth, flexGrow: 0 } : { flexBasis: metricFallbackBasis, flexGrow: 1 }}
+                style={{ flexBasis: '48%', flexGrow: 1 }}
               />
               <MetricCard
                 label="Adesão média"
                 value={`${adherence}%`}
                 hint="Consistência dos seus alunos"
                 tone="green"
-                style={metricWidth ? { width: metricWidth, flexGrow: 0 } : { flexBasis: metricFallbackBasis, flexGrow: 1 }}
+                style={{ flexBasis: '48%', flexGrow: 1 }}
               />
               <MetricCard
                 label="Revisões pendentes"
                 value={String(pendingReviews.length).padStart(2, '0')}
                 hint="Treinos precisam da sua atenção"
                 tone="red"
-                style={metricWidth ? { width: metricWidth, flexGrow: 0 } : { flexBasis: metricFallbackBasis, flexGrow: 1 }}
+                style={{ flexBasis: '48%', flexGrow: 1 }}
               />
             </View>
 
@@ -320,7 +310,7 @@ const ss = StyleSheet.create({
   metrics: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 16,
+    gap: 12,
     marginTop: 24,
   },
 

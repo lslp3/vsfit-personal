@@ -3,8 +3,8 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { C, F, S, T, alpha } from '../../theme';
-import { useApp, last7, streakOf } from '../../state/appStore';
-import { daysAgo, estMinutes, fmtDate, fmtVol, mmss, monthShort, timeAgo, weekday } from '../../domain/library';
+import { useApp, streakOf } from '../../state/appStore';
+import { estMinutes, fmtDate, fmtVol, mmss, monthShort, timeAgo } from '../../domain/library';
 import { WORKOUT_DAYS, Session, Workout } from '../../domain/types';
 import { Avatar, Btn, Card, Chip, Empty, Input, Row, Screen, SectionHead } from '../../components/ui';
 import { openModal } from '../../state/uiStore';
@@ -21,6 +21,28 @@ const TABS: { key: Tab; label: string }[] = [
 const STATUS_LABEL: Record<string, string> = {
   ativo: 'Ativo', pendente: 'Pendente', pausado: 'Pausado',
 };
+
+const WEEK_LABELS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'] as const;
+const ASSIGNED_DAY_STYLE: Record<string, { background: string; foreground: string }> = {
+  monday: { background: 'rgba(225,29,72,0.15)', foreground: '#E11D48' },
+  tuesday: { background: 'rgba(59,130,246,0.15)', foreground: '#3B82F6' },
+  wednesday: { background: 'rgba(34,197,94,0.15)', foreground: '#22C55E' },
+  thursday: { background: 'rgba(245,158,11,0.15)', foreground: '#F59E0B' },
+  friday: { background: 'rgba(168,85,247,0.15)', foreground: '#A855F7' },
+  saturday: { background: 'rgba(107,114,128,0.15)', foreground: '#6B7280' },
+  sunday: { background: 'rgba(107,114,128,0.15)', foreground: '#6B7280' },
+  default: { background: 'rgba(107,114,128,0.15)', foreground: '#6B7280' },
+};
+const ASSIGNED_DAY_LABEL: Record<string, string> = {
+  monday: 'Seg', tuesday: 'Ter', wednesday: 'Qua', thursday: 'Qui',
+  friday: 'Sex', saturday: 'Sáb', sunday: 'Dom',
+};
+
+function dateKey(date: Date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
 
 function fmtSince(since: string) {
   const d = new Date(`${since.slice(0, 10)}T00:00:00`);
@@ -46,12 +68,12 @@ function dayLabel(value: Workout['dayOfWeek'] | null | undefined) {
   return WORKOUT_DAYS.find((d) => d.value === value)?.label ?? 'Sem dia definido';
 }
 
-function VolumeBars({ data }: { data: { key: string; n: number; d: Date }[] }) {
+function VolumeBars({ data }: { data: { key: string; label: string; n: number; isToday: boolean }[] }) {
   const max = Math.max(1, ...data.map((d) => d.n));
-  const bars = React.useMemo(() => data.map((d, i) => StyleSheet.create({
+  const bars = React.useMemo(() => data.map((d) => StyleSheet.create({
     bar: {
       height: `${Math.max(4, (d.n / max) * 100)}%`,
-      backgroundColor: i === data.length - 1 ? '#E8112D' : '#2A2B30',
+      backgroundColor: d.isToday ? '#E11D48' : '#262A33',
     },
   }).bar), [data, max]);
 
@@ -62,7 +84,7 @@ function VolumeBars({ data }: { data: { key: string; n: number; d: Date }[] }) {
         {data.map((d, i) => (
           <View key={d.key} style={ss.chartCol}>
             <View style={[ss.chartBar, bars[i]]} />
-            <Text style={ss.chartDay}>{weekday(d.d)}</Text>
+            <Text style={ss.chartDay}>{d.label}</Text>
           </View>
         ))}
       </View>
@@ -176,15 +198,36 @@ export default function StudentDetail() {
       return true;
     })
     .sort((a, b) => b.updatedAt - a.updatedAt);
+  const assignedNameCounts = assigned.reduce((counts, workout) => {
+    const key = workout.title.trim().toLocaleLowerCase('pt-BR');
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    return counts;
+  }, new Map<string, number>());
   const streak = streakOf(st.id, sessions);
-  const week = last7(mine);
-  const weekVolume = week.map((d) => ({
-    ...d,
-    n: mine.filter((s) => s.date === d.key).reduce((a, s) => a + s.volume, 0),
-  }));
+  const today = new Date();
+  const todayIndex = (today.getDay() + 6) % 7;
+  const startOfWeek = new Date(today);
+  startOfWeek.setHours(0, 0, 0, 0);
+  startOfWeek.setDate(today.getDate() - todayIndex);
+  const weekVolume = WEEK_LABELS.map((label, index) => {
+    const dayDate = new Date(startOfWeek);
+    dayDate.setDate(startOfWeek.getDate() + index);
+    const key = dateKey(dayDate);
+    return {
+      key,
+      label,
+      n: mine.filter((session) => session.date === key).reduce((total, session) => total + (session.volume ?? 0), 0),
+      isToday: index === todayIndex,
+    };
+  });
   const currentVolume = weekVolume.reduce((a, d) => a + d.n, 0);
-  const previousVolume = Array.from({ length: 7 }, (_, i) => daysAgo(7 + i)).reduce((total, key) => {
-    return total + mine.filter((s) => s.date === key).reduce((a, s) => a + s.volume, 0);
+  const previousWeekStart = new Date(startOfWeek);
+  previousWeekStart.setDate(startOfWeek.getDate() - 7);
+  const previousVolume = WEEK_LABELS.reduce((total, _, index) => {
+    const date = new Date(previousWeekStart);
+    date.setDate(previousWeekStart.getDate() + index);
+    const key = dateKey(date);
+    return total + mine.filter((session) => session.date === key).reduce((sum, session) => sum + (session.volume ?? 0), 0);
   }, 0);
   const delta = previousVolume > 0 ? ((currentVolume - previousVolume) / previousVolume) * 100 : null;
   const totalVolume = mine.reduce((a, s) => a + s.volume, 0);
@@ -321,7 +364,7 @@ export default function StudentDetail() {
           </View>
           <View style={ss.chartCard}>
             <VolumeBars data={weekVolume} />
-            <Text style={ss.chartCaption}>{fmtVol(currentVolume)} kg nos últimos 7 dias</Text>
+            <Text style={ss.chartCaption}>{fmtVol(currentVolume)} kg nesta semana</Text>
           </View>
 
           <View style={ss.sectionHeader}>
@@ -330,17 +373,41 @@ export default function StudentDetail() {
           </View>
           {assigned.length ? (
             <View>
-              {assigned.map((item) => (
-                <Pressable
-                  key={item.id}
-                  onPress={() => openWorkout(item)}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [ss.assignedCard, pressed && ss.assignedPressed]}
-                >
-                  <Text style={ss.assignedName} numberOfLines={2}>{item.title}</Text>
-                  <Ionicons name="chevron-forward" size={18} color="#6B7280" />
-                </Pressable>
-              ))}
+              {assigned.map((item) => {
+                const dayKey = item.dayOfWeek ?? '';
+                const dayStyle = ASSIGNED_DAY_STYLE[dayKey] ?? ASSIGNED_DAY_STYLE.default;
+                const day = ASSIGNED_DAY_LABEL[dayKey] ?? 'Sem dia definido';
+                const exerciseCount = item.items?.length ?? 0;
+                const titleKey = item.title.trim().toLocaleLowerCase('pt-BR');
+                const isCopy = (assignedNameCounts.get(titleKey) ?? 0) > 1;
+                const meta = exerciseCount
+                  ? `${day} • ${exerciseCount} ${exerciseCount === 1 ? 'exercício' : 'exercícios'}`
+                  : day;
+
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => openWorkout(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Abrir treino ${item.title}`}
+                    style={({ pressed }) => [ss.assignedCard, pressed && ss.assignedPressed]}
+                  >
+                    <View style={[ss.assignedIcon, { backgroundColor: dayStyle.background }]}>
+                      <Ionicons name="barbell" size={20} color={dayStyle.foreground} />
+                    </View>
+                    <View style={[ss.assignedCopy, isCopy && ss.assignedCopyWithBadge]}>
+                      <Text style={ss.assignedName} numberOfLines={1}>{item.title}</Text>
+                      <Text style={ss.assignedMeta} numberOfLines={1}>{meta}</Text>
+                    </View>
+                    {isCopy && (
+                      <View style={ss.assignedCopyBadge}>
+                        <Text style={ss.assignedCopyBadgeLabel}>cópia</Text>
+                      </View>
+                    )}
+                    <Ionicons name="chevron-forward" size={18} color="#6B7280" />
+                  </Pressable>
+                );
+              })}
             </View>
           ) : (
             <View style={[ss.surfaceCard, ss.assignedEmpty]}>
@@ -1000,24 +1067,42 @@ const ss = StyleSheet.create({
   assignedCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    backgroundColor: '#141519',
+    gap: 14,
+    backgroundColor: '#13151A',
     borderWidth: 1,
-    borderColor: '#2A2B30',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 8,
+    borderColor: '#1E2128',
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 10,
+    position: 'relative',
   },
   assignedPressed: { opacity: 0.82 },
+  assignedIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  assignedCopy: { flex: 1, minWidth: 0 },
+  assignedCopyWithBadge: { paddingRight: 50 },
   assignedName: {
-    flex: 1,
-    minWidth: 0,
     color: '#FFFFFF',
     fontFamily: F.bodyB,
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
   },
+  assignedMeta: { color: '#9CA3AF', fontFamily: F.body, fontSize: 12, marginTop: 2 },
+  assignedCopyBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 40,
+    backgroundColor: 'rgba(107,114,128,0.15)',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+  },
+  assignedCopyBadgeLabel: { color: '#9CA3AF', fontFamily: F.body, fontSize: 10 },
   assignedEmpty: { alignItems: 'center', paddingVertical: 20 },
   assignedEmptyText: {
     color: '#8E8E93',
