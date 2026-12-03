@@ -5,6 +5,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import { Btn, Card, Empty, Loader, Row, Screen, Select, Spacer } from '../../components/ui';
 import { useApp, streakOf } from '../../state/appStore';
 import { Student } from '../../domain/types';
@@ -53,6 +55,12 @@ const SORTS: { value: Sort; label: string }[] = [
 const normalize = (value: string) =>
   value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
 
+function csvCell(value: string | number) {
+  let text = String(value).replace(/[\r\n]+/g, ' ');
+  if (/^\s*[=+\-@]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
 export default function Students() {
   const nav = useNavigation<any>();
   const ready = useApp((s) => s.ready);
@@ -65,6 +73,7 @@ export default function Students() {
   const isDesktop = useIsDesktop();
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
+  const metricsInline = isWide || Platform.OS === 'android';
 
   const [q, setQ] = React.useState('');
   const [filter, setFilter] = React.useState<Filter>('todos');
@@ -73,6 +82,7 @@ export default function Students() {
   const [page, setPage] = React.useState(1);
   const [sel, setSel] = React.useState<Set<string>>(new Set());
   const [selectMode, setSelectMode] = React.useState(false);
+  const [exporting, setExporting] = React.useState(false);
 
   const list = React.useMemo(() => {
     let arr = [...students];
@@ -118,12 +128,14 @@ export default function Students() {
     : 0;
 
   const tier = subscriptionTier ?? (mode === 'demo' ? 'pro' : 'free');
+  const canExport = tier !== 'free';
   const studentLimit = SUBSCRIPTION_LIMITS[tier];
   const unlimited = isUnlimitedStudents(studentLimit);
-  const atLimit = activeCount >= studentLimit;
+  const studentCount = students.length;
+  const atLimit = studentCount >= studentLimit;
   const planHint = unlimited
     ? 'sem limite de vagas no seu plano'
-    : `de ${studentLimit} ${studentLimit > 1 ? 'vagas' : 'vaga'} no seu plano`;
+    : `${studentCount} de ${studentLimit} vagas ocupadas`;
 
   const openAddStudent = () => {
     haptic.tap();
@@ -186,7 +198,72 @@ export default function Students() {
     { key: 'pausado', label: 'Pausados', count: count('pausado') },
   ];
 
-  const exportComingSoon = () => toast('Exportação da lista: em breve.');
+  const exportStudents = async () => {
+    if (!canExport) {
+      haptic.tap();
+      openModal({ type: 'subscription' });
+      return;
+    }
+    if (exporting) return;
+    if (!list.length) {
+      toast('Não há alunos para exportar com os filtros atuais.', 'info');
+      return;
+    }
+
+    setExporting(true);
+    let temporaryUri: string | null = null;
+    try {
+      const headers = ['Nome', 'E-mail', 'Objetivo', 'Status', 'Adesão', 'Cadastro', 'Último treino'];
+      const rows = list.map((student) => {
+        const lastSessionTs = lastSession.get(student.id);
+        const statusLabel = student.status === 'ativo' ? 'Ativo'
+          : student.status === 'pendente' ? 'Pendente' : 'Pausado';
+        return [
+          student.name,
+          student.email,
+          student.goal,
+          statusLabel,
+          `${adherencePct(student)}%`,
+          student.since,
+          lastSessionTs ? new Date(lastSessionTs).toLocaleDateString('pt-BR') : 'Ainda não treinou',
+        ];
+      });
+      const csv = `\uFEFF${[headers, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n')}`;
+      const fileName = `vsfit-alunos-${new Date().toISOString().slice(0, 10)}.csv`;
+
+      if (Platform.OS === 'web') {
+        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } else {
+        if (!FileSystem.cacheDirectory) throw new Error('O armazenamento temporário não está disponível.');
+        temporaryUri = `${FileSystem.cacheDirectory}${fileName}`;
+        await FileSystem.writeAsStringAsync(temporaryUri, csv, { encoding: FileSystem.EncodingType.UTF8 });
+        const sharingAvailable = await Sharing.isAvailableAsync();
+        if (!sharingAvailable) throw new Error('O compartilhamento de arquivos não está disponível neste dispositivo.');
+        await Sharing.shareAsync(temporaryUri, {
+          mimeType: 'text/csv',
+          dialogTitle: 'Exportar lista de alunos',
+          UTI: 'public.comma-separated-values-text',
+        });
+      }
+      toast(`Lista de ${list.length} alunos exportada.`, 'ok');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Não foi possível exportar a lista de alunos.', 'err');
+    } finally {
+      if (temporaryUri) {
+        await FileSystem.deleteAsync(temporaryUri, { idempotent: true }).catch((error) => {
+          console.warn('Não foi possível remover o arquivo CSV temporário:', error);
+        });
+      }
+      setExporting(false);
+    }
+  };
 
   return (
     <View style={ss.root}>
@@ -229,36 +306,36 @@ export default function Students() {
               >
                 <Ionicons name="alert-circle-outline" size={16} color={WEB.amber} />
                 <Text style={ss.limitNoticeText}>
-                  Limite do plano atingido ({activeCount}/{studentLimit}). Faça upgrade para convidar mais alunos.
+                  Limite do plano atingido ({studentCount}/{studentLimit}). Faça upgrade para convidar mais alunos.
                 </Text>
                 <Text style={ss.limitNoticeLink}>Ver planos →</Text>
               </Pressable>
             )}
 
             {/* Metricas */}
-            <View style={[ss.metrics, isWide ? ss.metricsRow : ss.metricsColumn]}>
+            <View style={[ss.metrics, metricsInline ? ss.metricsRow : ss.metricsColumn]}>
               <MetricCard
-                label="Alunos ativos"
+                label="Ativos"
                 value={String(activeCount)}
                 hint={planHint}
                 tone="green"
                 compact={!isDesktop}
-                style={isWide ? ss.metricWide : undefined}
+                style={metricsInline ? [ss.metricWide, Platform.OS === 'android' && ss.metricAndroid] : undefined}
               />
               <MetricCard
-                label="Convites pendentes"
+                label="Pendentes"
                 value={String(pendingCount)}
                 hint="aguardando aceite"
                 tone="amber"
                 compact={!isDesktop}
-                style={isWide ? ss.metricWide : undefined}
+                style={metricsInline ? [ss.metricWide, Platform.OS === 'android' && ss.metricAndroid] : undefined}
               />
               <MetricCard
-                label="Adesão média"
+                label="Adesão"
                 value={`${averageAdherence}%`}
                 hint="consistência da base"
                 compact={!isDesktop}
-                style={isWide ? ss.metricWide : undefined}
+                style={metricsInline ? [ss.metricWide, Platform.OS === 'android' && ss.metricAndroid] : undefined}
               />
             </View>
 
@@ -300,18 +377,29 @@ export default function Students() {
                   </View>
                 )}
 
-                <View {...({ title: 'Em breve' } as any)}>
+                <View>
                   <Pressable
-                    onPress={exportComingSoon}
+                    onPress={() => { void exportStudents(); }}
+                    disabled={exporting}
                     accessibilityRole="button"
-                    accessibilityLabel="Exportar lista (em breve)"
-                    style={({ pressed, hovered }: any) => [ss.exportButton, (hovered || pressed) && ss.exportButtonHover]}
+                    accessibilityLabel={canExport
+                      ? 'Exportar lista de alunos em CSV'
+                      : 'Exportar lista de alunos em CSV, bloqueado no plano Free. Toque para conhecer os planos'}
+                    style={({ pressed, hovered }: any) => [
+                      ss.exportButton,
+                      !canExport && ss.exportButtonLocked,
+                      (hovered || pressed) && !exporting && ss.exportButtonHover,
+                      exporting && ss.exportButtonDisabled,
+                    ]}
                   >
-                    <Ionicons name="download-outline" size={16} color={WEB.muted} />
-                    <Text style={ss.exportLabel}>Exportar lista</Text>
-                    <View style={ss.soonTag}>
-                      <Text style={ss.soonLabel}>EM BREVE</Text>
-                    </View>
+                    <Ionicons
+                      name={exporting ? 'hourglass-outline' : canExport ? 'download-outline' : 'lock-closed'}
+                      size={16}
+                      color={!canExport ? WEB.redSoft : WEB.muted}
+                    />
+                    <Text style={[ss.exportLabel, !canExport && ss.exportLabelLocked]}>
+                      {exporting ? 'Exportando...' : canExport ? 'Exportar lista' : 'Bloqueado no Free'}
+                    </Text>
                   </Pressable>
                 </View>
               </View>
@@ -627,9 +715,10 @@ const ss = StyleSheet.create({
 
   /* Metricas ---------------------------------------------------------------- */
   metrics: { gap: 16, marginTop: 24 },
-  metricsRow: { flexDirection: 'row', alignItems: 'stretch' },
+  metricsRow: { flexDirection: 'row', alignItems: 'stretch', gap: 12 },
   metricsColumn: { flexDirection: 'column' },
   metricWide: { flex: 1, minWidth: 0 },
+  metricAndroid: { padding: 12 },
 
   /* Toolbar ----------------------------------------------------------------- */
   toolbar: { gap: 12, marginTop: 22, zIndex: 20 },
@@ -659,7 +748,7 @@ const ss = StyleSheet.create({
   },
   toolbarFilters: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   toolbarFiltersWrap: { flexWrap: 'wrap' },
-  goalMobile: { flex: 1, width: 'auto', minWidth: 0 },
+  goalMobile: { flexGrow: 1, flexShrink: 0, width: 160, minWidth: 140 },
   sortMobile: { width: 140 },
   exportButton: {
     flexDirection: 'row',
@@ -673,18 +762,11 @@ const ss = StyleSheet.create({
     borderColor: WEB.border,
     backgroundColor: 'transparent',
   },
+  exportButtonLocked: { backgroundColor: 'rgba(225,29,72,0.08)', borderColor: 'rgba(225,29,72,0.35)' },
   exportButtonHover: { backgroundColor: WEB.hover, borderColor: '#333741' },
+  exportButtonDisabled: { opacity: 0.6 },
   exportLabel: { color: WEB.muted, fontFamily: F.bodyM, fontSize: 13 },
-  soonTag: {
-    marginLeft: 2,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.3)',
-  },
-  soonLabel: { color: WEB.amber, fontFamily: F.bodyB, fontSize: 8, letterSpacing: 0.6 },
+  exportLabelLocked: { color: WEB.redSoft },
 
   /* Lista ------------------------------------------------------------------- */
   listSummary: { justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 10 },

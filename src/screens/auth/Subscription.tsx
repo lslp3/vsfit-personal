@@ -18,7 +18,7 @@ import { supabase } from '../../data/client';
 export default function Subscription({ onDone }: { onDone: () => void }) {
   const chooseSubscriptionPlan = useApp((s) => s.chooseSubscriptionPlan);
   const beginSubscriptionCheckout = useApp((s) => s.beginSubscriptionCheckout);
-  const [cycle, setCycle] = React.useState<BillingCycle>('monthly');
+  const cycle: BillingCycle = 'monthly';
   const [busy, setBusy] = React.useState<SubscriptionTier | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [paymentMessage, setPaymentMessage] = React.useState<string | null>(null);
@@ -200,22 +200,10 @@ export default function Subscription({ onDone }: { onDone: () => void }) {
         {error && <Text style={styles.error}>{error}</Text>}
 
         <View style={styles.toggle}>
-          <Pressable
-            onPress={() => setCycle('monthly')}
-            accessibilityRole="button"
-            style={[styles.segment, cycle === 'monthly' && styles.segmentActive]}
-          >
-            <Text style={[styles.segmentText, cycle === 'monthly' && styles.segmentTextActive]}>Mensal</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setCycle('yearly')}
-            accessibilityRole="button"
-            style={[styles.segment, cycle === 'yearly' && styles.segmentActive]}
-          >
-            <Text style={[styles.segmentText, cycle === 'yearly' && styles.segmentTextActive]}>Anual</Text>
-          </Pressable>
+          <View style={[styles.segment, styles.segmentActive]}>
+            <Text style={[styles.segmentText, styles.segmentTextActive]}>Mensal</Text>
+          </View>
         </View>
-        {cycle === 'yearly' && <Text style={styles.savings}>Economize 20%</Text>}
 
         <View style={styles.plans}>
           {SUBSCRIPTION_PLANS.map((plan) => {
@@ -249,10 +237,6 @@ export default function Subscription({ onDone }: { onDone: () => void }) {
                   <Text style={styles.price}>{formatBRL(price)}</Text>
                   <Text style={styles.period}>/mês</Text>
                 </View>
-                {cycle === 'yearly' && !isFree && (
-                  <Text style={styles.yearlyNote}>{formatBRL(price * 12)} cobrados anualmente</Text>
-                )}
-
                 <View style={styles.limitRow}>
                   <Ionicons name="people-outline" size={20} color="#22C55E" />
                   <Text style={styles.limit}>{studentLimitLabel(plan.studentLimit)}</Text>
@@ -323,9 +307,6 @@ const styles = StyleSheet.create({
   segmentActive: { backgroundColor: '#2A2B30' },
   segmentText: { color: '#8E8E93', fontFamily: F.bodyS, fontSize: 13 },
   segmentTextActive: { color: '#FFFFFF' },
-  savings: {
-    color: '#22C55E', fontFamily: F.bodyB, fontSize: 12, textAlign: 'right', marginTop: 8,
-  },
   plans: { gap: 16, marginTop: 16 },
   card: {
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
@@ -347,7 +328,6 @@ const styles = StyleSheet.create({
   priceRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginTop: 6 },
   price: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 32, fontWeight: '800', lineHeight: 38 },
   period: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, marginBottom: 5 },
-  yearlyNote: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, marginTop: 4 },
   limitRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 18 },
   limit: { color: '#22C55E', fontFamily: F.bodyB, fontSize: 18 },
   benefits: { gap: 10, marginTop: 18 },

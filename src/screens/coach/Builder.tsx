@@ -7,7 +7,7 @@ import { F, alpha } from '../../theme';
 import { generateUUID, useApp } from '../../state/appStore';
 import { useExec } from '../../state/execStore';
 import { openModal, toast } from '../../state/uiStore';
-import { GOALS, TECHS, TECH_KEYS, estMinutes, exById, flowText, setExerciseCatalog } from '../../domain/library';
+import { DEFAULT_TEMPO, GOALS, TECHS, TECH_KEYS, estMinutes, exById, flowText, setExerciseCatalog } from '../../domain/library';
 import { loadExerciseCatalog, loadExerciseIds } from '../../data/exerciseCatalog';
 import { Technique, Workout, WorkoutItem, WORKOUT_DAYS } from '../../domain/types';
 import { VIDEO_MAP, getImageUrl } from '../../data/videoMap';
@@ -21,7 +21,16 @@ const RANGE: Record<string, [number, number, number]> = {
 
 export function makeDraft(id?: string, studentId?: string, programId?: string | null): Workout {
   const existing = id ? useApp.getState().workouts.find((w) => w.id === id) : null;
-  if (existing) return JSON.parse(JSON.stringify(existing));
+  if (existing) {
+    const copy = JSON.parse(JSON.stringify(existing)) as Workout;
+    return {
+      ...copy,
+      items: copy.items.map((item) => {
+        const technique = TECHS[item.tech] && (item.tech !== 'bi' || item.partnerId) ? item.tech : 'normal';
+        return { ...item, tech: technique, tempo: item.tempo ?? DEFAULT_TEMPO };
+      }),
+    };
+  }
   return {
     id: generateUUID(), title: '', focus: 'Hipertrofia', studentId: studentId ?? null,
     programId: programId ?? null, dayOfWeek: null, desc: '', updatedAt: Date.now(), items: [],
@@ -394,7 +403,10 @@ function ExerciseItem({ item, idx, patch, expanded, canUseAdvanced, onUpgrade, o
 }) {
   const ex = exById(item.exId);
   const hasVideo = !!(VIDEO_MAP[item.exId] || item.video);
-  const techColor = TECHS[item.tech].color;
+  const technique = TECHS[item.tech] && (item.tech !== 'bi' || item.partnerId) ? item.tech : 'normal';
+  const tech = TECHS[technique];
+  const safeItem: WorkoutItem = { ...item, tech: technique, tempo: item.tempo ?? DEFAULT_TEMPO };
+  const techColor = tech.color;
 
   return (
     <View style={bs.itemCard}>
@@ -420,7 +432,7 @@ function ExerciseItem({ item, idx, patch, expanded, canUseAdvanced, onUpgrade, o
               <Text style={bs.techniqueLabel} numberOfLines={1}>Técnica: </Text>
               <View style={[bs.techniqueValuePill, { backgroundColor: alpha(techColor, 0.14) }]}>
                 <Text style={[bs.techniqueValue, { color: techColor }]} numberOfLines={1}>
-                  {TECHS[item.tech].name}
+                  {tech.name}
                 </Text>
               </View>
             </Pressable>
@@ -461,7 +473,7 @@ function ExerciseItem({ item, idx, patch, expanded, canUseAdvanced, onUpgrade, o
         </View>
       </View>
 
-      {item.tech === 'bi' && (
+      {technique === 'bi' && (
         <View style={bs.nestedExercise}>
           <ExerciseThumb exId={item.partnerId} size={30} />
           <View style={bs.nestedCopy}>
@@ -490,7 +502,7 @@ function ExerciseItem({ item, idx, patch, expanded, canUseAdvanced, onUpgrade, o
             )}
           </View>
           <Dropdown<Technique>
-            value={item.tech}
+            value={technique}
             onChange={(v) => patch(idx, { tech: v })}
             options={TECH_KEYS.map((tech) => ({
               value: tech,
@@ -504,13 +516,13 @@ function ExerciseItem({ item, idx, patch, expanded, canUseAdvanced, onUpgrade, o
             {(['EXC', 'PAUSA', 'CON', 'DESC'] as const).map((label, position) => (
               <View key={`${label}-${position}`} style={bs.tempoBox}>
                 <Text style={[bs.tempoValue, position === 0 && bs.tempoExc, position === 1 && bs.tempoPauseA, position === 2 && bs.tempoCon, position === 3 && bs.tempoPauseB]}>
-                  {item.tempo[position]}s
+                  {safeItem.tempo[position]}s
                 </Text>
                 <Text style={bs.tempoLabel}>{label}</Text>
               </View>
             ))}
           </View>
-          <Text style={bs.flowText}>{flowText(item)}</Text>
+          <Text style={bs.flowText}>{flowText(safeItem)}</Text>
         </View>
       )}
     </View>

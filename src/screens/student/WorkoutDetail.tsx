@@ -2,7 +2,7 @@ import React from 'react';
 import { Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { ImageSourcePropType } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRoute } from '@react-navigation/native';
+import { useFocusEffect, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F, alpha } from '../../theme';
 import { useApp } from '../../state/appStore';
@@ -57,14 +57,31 @@ export default function WorkoutDetail() {
   const route = useRoute<any>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { workouts } = useApp();
+  const { workouts, role } = useApp();
+  const syncStudentUpdates = useApp((state) => state.syncStudentUpdates);
   const start = useExec((s) => s.start);
   const w = workouts.find((item) => item.id === route.params?.workoutId);
+  const [updatesLoaded, setUpdatesLoaded] = React.useState(role !== 'student');
+
+  useFocusEffect(React.useCallback(() => {
+    if (role !== 'student') return undefined;
+    let active = true;
+    void syncStudentUpdates().finally(() => {
+      if (active) setUpdatesLoaded(true);
+    });
+    return () => { active = false; };
+  }, [role, syncStudentUpdates]));
 
   if (!w) {
     return (
       <Screen>
-        <Empty icon="barbell-outline" title="Treino não encontrado" body="Volte para Meus treinos e selecione um treino disponível." />
+        <Empty
+          icon="barbell-outline"
+          title={role === 'student' && !updatesLoaded ? 'Carregando treino' : 'Treino não encontrado'}
+          body={role === 'student' && !updatesLoaded
+            ? 'Buscando as atualizações do seu personal.'
+            : 'Volte para Meus treinos e selecione um treino disponível.'}
+        />
       </Screen>
     );
   }

@@ -27,7 +27,7 @@ export default function ManageSubscription() {
   const chooseSubscriptionPlan = useApp((s) => s.chooseSubscriptionPlan);
   const beginSubscriptionCheckout = useApp((s) => s.beginSubscriptionCheckout);
   const [profile, setProfile] = React.useState<SubscriptionProfile | null>(null);
-  const [cycle, setCycle] = React.useState<BillingCycle>('monthly');
+  const cycle: BillingCycle = 'monthly';
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState<SubscriptionTier | null>(null);
   const [cancelling, setCancelling] = React.useState(false);
@@ -236,27 +236,9 @@ export default function ManageSubscription() {
             <Text style={webStyles.sectionSubtitle}>Mais estrutura para cada etapa do seu negócio.</Text>
           </View>
           <View style={[webStyles.billingToggle, windowWidth < 640 && webStyles.billingToggleMobile]}>
-            {(['monthly', 'yearly'] as const).map((value) => {
-              const active = cycle === value;
-              return (
-                <Pressable
-                  key={value}
-                  onPress={() => setCycle(value)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  style={({ hovered, pressed }: any) => [
-                    webStyles.billingOption,
-                    active && webStyles.billingOptionActive,
-                    (hovered || pressed) && !active && webStyles.billingOptionHover,
-                  ]}
-                >
-                  <Text style={[webStyles.billingOptionText, active && webStyles.billingOptionTextActive]}>
-                    {value === 'monthly' ? 'Mensal' : 'Anual'}
-                  </Text>
-                  {value === 'yearly' && <Text style={webStyles.billingDiscount}>-20%</Text>}
-                </Pressable>
-              );
-            })}
+            <View style={[webStyles.billingOption, webStyles.billingOptionActive]}>
+              <Text style={[webStyles.billingOptionText, webStyles.billingOptionTextActive]}>Mensal</Text>
+            </View>
           </View>
         </View>
 
@@ -370,20 +352,12 @@ export default function ManageSubscription() {
                   <Text style={webStyles.price}>{formatBRL(price)}</Text>
                   <Text style={webStyles.period}>/ mês</Text>
                 </View>
-                {cycle === 'yearly' && plan.tier !== 'free' && (
-                  <Text style={webStyles.yearlyNote}>
-                    {formatBRL(price * 12)} cobrados anualmente
-                  </Text>
-                )}
-
                 <View style={webStyles.planMetaRow}>
                   <View style={webStyles.limitPill}>
                     <Ionicons name="people-outline" size={14} color="#22C55E" />
                     <Text style={webStyles.limitText}>{studentLimitLabel(plan.studentLimit)}</Text>
                   </View>
-                  <Text style={webStyles.billingCaption}>
-                    {cycle === 'yearly' && plan.tier !== 'free' ? 'cobrança anual' : 'sem fidelidade'}
-                  </Text>
+                  <Text style={webStyles.billingCaption}>sem fidelidade</Text>
                 </View>
 
                 <View style={webStyles.benefits}>
@@ -463,22 +437,10 @@ export default function ManageSubscription() {
       </View>
 
       <View style={styles.toggle}>
-        <Pressable
-          onPress={() => setCycle('monthly')}
-          accessibilityRole="button"
-          style={[styles.segment, cycle === 'monthly' && styles.segmentActive]}
-        >
-          <Text style={[styles.segmentText, cycle === 'monthly' && styles.segmentTextActive]}>Mensal</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setCycle('yearly')}
-          accessibilityRole="button"
-          style={[styles.segment, cycle === 'yearly' && styles.segmentActive]}
-        >
-          <Text style={[styles.segmentText, cycle === 'yearly' && styles.segmentTextActive]}>Anual</Text>
-        </Pressable>
+        <View style={[styles.segment, styles.segmentActive]}>
+          <Text style={[styles.segmentText, styles.segmentTextActive]}>Mensal</Text>
+        </View>
       </View>
-      {cycle === 'yearly' && <Text style={styles.savings}>Economize 20%</Text>}
       {!!message && <Text style={styles.message}>{message}</Text>}
 
       {confirmCancel && (
@@ -551,10 +513,6 @@ export default function ManageSubscription() {
                 <Text style={styles.price}>{formatBRL(price)}</Text>
                 <Text style={styles.period}>/mês</Text>
               </View>
-              {cycle === 'yearly' && plan.tier !== 'free' && (
-                <Text style={styles.yearlyNote}>{formatBRL(price * 12)} cobrados anualmente</Text>
-              )}
-
               <View style={styles.limitRow}>
                 <Ionicons name="people-outline" size={18} color="#22C55E" />
                 <Text style={styles.limit}>{studentLimitLabel(plan.studentLimit)}</Text>
@@ -628,9 +586,6 @@ const styles = StyleSheet.create({
   segmentActive: { backgroundColor: '#2A2B30' },
   segmentText: { color: '#8E8E93', fontFamily: F.bodyS, fontSize: 13 },
   segmentTextActive: { color: '#FFFFFF' },
-  savings: {
-    color: '#22C55E', fontFamily: F.bodyB, fontSize: 12, textAlign: 'right', marginTop: 8,
-  },
   message: { color: '#22C55E', fontFamily: F.bodyB, fontSize: 12, marginTop: 10 },
   confirmBox: {
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#E8112D',
@@ -662,7 +617,6 @@ const styles = StyleSheet.create({
   priceRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginTop: 6 },
   price: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 30, fontWeight: '800', lineHeight: 36 },
   period: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, marginBottom: 5 },
-  yearlyNote: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, marginTop: 4 },
   limitRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   limit: { color: '#22C55E', fontFamily: F.bodyB, fontSize: 16 },
   benefits: { gap: 8, marginTop: 14 },
@@ -729,10 +683,8 @@ const webStyles = StyleSheet.create({
     justifyContent: 'center', gap: 7, borderRadius: 8,
   },
   billingOptionActive: { backgroundColor: '#272B34' },
-  billingOptionHover: { backgroundColor: '#1C2028' },
   billingOptionText: { color: '#89909D', fontFamily: F.bodyM, fontSize: 11 },
   billingOptionTextActive: { color: '#FFFFFF', fontFamily: F.bodyB },
-  billingDiscount: { color: '#4ADE80', fontFamily: F.bodyB, fontSize: 8 },
   messageBox: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: 'rgba(34, 197, 94, 0.07)', borderWidth: 1,
@@ -790,7 +742,6 @@ const webStyles = StyleSheet.create({
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 11 },
   price: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 27, lineHeight: 33 },
   period: { color: '#9CA3AF', fontFamily: F.body, fontSize: 10 },
-  yearlyNote: { color: '#7C8492', fontFamily: F.body, fontSize: 9, marginTop: 1 },
   planMetaRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     gap: 8, marginTop: 8,

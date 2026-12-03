@@ -3,12 +3,15 @@
 Envia notificação de sistema mesmo com o app fechado para:
 
 - nova mensagem (aluno → personal e personal → aluno);
-- treino finalizado (aluno → personal).
+- treino finalizado (aluno → personal);
+- novo treino avulso ou programa atribuído (personal → aluno).
 
 ## 1. Banco de dados
 
-Execute `supabase/migrations/20261128000000_push_notifications.sql` no SQL Editor (ou `supabase db push`).
-Ele cria `push_tokens`, as RPCs de token e os triggers em `messages`/`sessions`.
+Execute `supabase/migrations/20261128000000_push_notifications.sql` e
+`supabase/migrations/20261203000001_student_publication_push.sql` no SQL Editor
+(ou `supabase db push`). Eles criam `push_tokens`, as RPCs de token e os triggers
+em `messages`, `sessions`, `workouts` e `programs`.
 
 Enquanto `function_url` ou `webhook_secret` estiverem vazios em `push_webhook_config`, os triggers simplesmente não disparam nada.
 
@@ -60,8 +63,9 @@ O app pede permissão ao abrir e salva o token do Expo em `push_tokens` para o p
 ## 4. Teste
 
 - Feche o app no dispositivo do aluno e envie uma mensagem: o personal deve receber o push.
+- Atribua um treino avulso ou programa ao aluno: ele deve receber o push no celular.
 - Feche o app no dispositivo do personal e finalize um treino no aluno: o personal deve receber “<aluno> finalizou o treino”.
-- Toque na notificação: o app abre direto a conversa do aluno.
+- Toque na notificação: o app abre a conversa, o treino ou a lista de programas.
 
 Se nada chegar, verifique:
 

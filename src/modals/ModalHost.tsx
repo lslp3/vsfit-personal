@@ -9,7 +9,7 @@ import { useUI, closeModal, openModal, toast } from '../state/uiStore';
 import { useApp, sessionsOf, streakOf, workoutsOf } from '../state/appStore';
 import { useExec } from '../state/execStore';
 import { GOALS, GROUPS, TECHS, TECH_KEYS, allExercises, estMinutes, exById, flowText, fmtDate, fmtKg, fmtVol, mmss, newItem, setExerciseCatalog, timeAgo, todayKey } from '../domain/library';
-import { Student, StudentStatus, Technique, WORKOUT_DAYS } from '../domain/types';
+import { Student, Technique, WORKOUT_DAYS } from '../domain/types';
 import { Avatar, Btn, Card, Chip, Empty, Field, IconBtn, Input, Kicker, Row, Select, Spacer, TechBadge, TechSig } from '../components/ui';
 import { DemoPlayer } from '../components/DemoPlayer';
 import { TempoStrip } from '../components/TempoStrip';
@@ -17,6 +17,7 @@ import CreateProgramModal from './CreateProgramModal';
 import ManageSubscription from '../components/ManageSubscription';
 import Subscription from '../screens/auth/Subscription';
 import { PhaseKey } from '../domain/rigs';
+import { buildStudentPublicationNotifications } from '../domain/studentNotifications';
 import { useBuilder } from '../state/builderStore';
 import { haptic } from '../services/native';
 import { getVideoUrl, getImageUrl } from '../data/videoMap';
@@ -149,8 +150,8 @@ export default function ModalHost() {
                   body="Registre observações personalizadas para cada aluno e transforme cada treino em um plano realmente individual."
                 />}
                 {modal.type === 'loadHistoryPaywall' && <FeaturePaywall
-                  title="Histórico de cargas Pro"
-                  body="Desbloqueie o histórico de cargas para acompanhar a evolução dos seus alunos."
+                  title="Histórico completo Pro"
+                  body="Desbloqueie o histórico completo de treinos e acompanhe a evolução dos seus alunos."
                 />}
                 {modal.type === 'session' && <SessionDetail id={modal.id} />}
                 {modal.type === 'message' && <Message />}
@@ -186,7 +187,6 @@ function StudentForm({ id }: { id?: string }) {
   const [name, setName] = React.useState(existing?.name ?? '');
   const [email, setEmail] = React.useState(existing?.email ?? '');
   const [goal, setGoal] = React.useState(existing?.goal ?? GOALS[0]);
-  const [status, setStatus] = React.useState<StudentStatus>(existing?.status ?? 'pendente');
   const [notes, setNotes] = React.useState(existing?.notes ?? '');
   const [guardianConfirmed, setGuardianConfirmed] = React.useState(Boolean(existing?.guardianConsentAt));
 
@@ -199,7 +199,7 @@ function StudentForm({ id }: { id?: string }) {
     let s: Student;
     try {
       s = await upsert({
-        id, name: name.trim(), email, goal, status, notes,
+        id, name: name.trim(), email, goal, notes,
         guardianConsentAt: existing?.guardianConsentAt ?? (guardianConfirmed ? new Date().toISOString() : null),
       });
     } catch (e: any) {
@@ -224,7 +224,6 @@ function StudentForm({ id }: { id?: string }) {
         <Field label="Nome completo *"><Input value={name} onChangeText={setName} placeholder="Ex.: Paula Ribeiro" /></Field>
         <Field label="E-mail"><Input value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="aluno@email.com" /></Field>
         <Field label="Objetivo"><Select value={goal} onChange={setGoal} options={GOALS.map((g) => ({ value: g, label: g }))} /></Field>
-        <Field label="Status"><Select<StudentStatus> value={status} onChange={setStatus} options={[{ value: 'pendente', label: 'Convite pendente' }, { value: 'ativo', label: 'Ativo' }, { value: 'pausado', label: 'Pausado' }]} /></Field>
         <Field label="Notas do coach">
           {canUseNotes ? (
             <Input value={notes} onChangeText={setNotes} multiline placeholder="Lesões, preferências, restrições…" style={{ minHeight: 76, textAlignVertical: 'top' }} />
@@ -367,20 +366,22 @@ function StudentDetail({ id }: { id: string }) {
       <Row gap={8} style={{ marginTop: 20, flexWrap: 'wrap' }}>
         <Btn label="Visão geral" icon="stats-chart-outline" size="sm" variant="quiet" onPress={() => { closeModal(); setTimeout(() => navigate('StudentDetail', { studentId: id }), 240); }} />
         <Btn label="Editar" icon="create-outline" size="sm" onPress={() => useUI.getState().open({ type: 'studentForm', id })} />
-        <Btn
-          label={s.status === 'pausado' ? 'Reativar' : 'Pausar'}
-          icon={s.status === 'pausado' ? 'play' : 'pause'}
-          size="sm"
-          onPress={() => useUI.getState().open({
-            type: 'confirm',
-            title: s.status === 'pausado' ? 'Reativar aluno?' : 'Pausar aluno?',
-            body: s.status === 'pausado'
-              ? `${s.name} voltará a constar como ativo no acompanhamento.`
-              : `${s.name} ficará marcado como pausado.`,
-            confirmLabel: s.status === 'pausado' ? 'Reativar' : 'Pausar',
-            onConfirm: () => toggleStudentStatus(id),
-          })}
-        />
+        {s.status !== 'pendente' && (
+          <Btn
+            label={s.status === 'pausado' ? 'Reativar' : 'Pausar'}
+            icon={s.status === 'pausado' ? 'play' : 'pause'}
+            size="sm"
+            onPress={() => useUI.getState().open({
+              type: 'confirm',
+              title: s.status === 'pausado' ? 'Reativar aluno?' : 'Pausar aluno?',
+              body: s.status === 'pausado'
+                ? `${s.name} voltará a constar como ativo no acompanhamento.`
+                : `${s.name} ficará marcado como pausado.`,
+              confirmLabel: s.status === 'pausado' ? 'Reativar' : 'Pausar',
+              onConfirm: () => toggleStudentStatus(id),
+            })}
+          />
+        )}
         <Spacer />
         <Btn
           label="Excluir"
@@ -859,7 +860,7 @@ function StudentLimitPaywall() {
         <View style={sl.benefits}>
           <View style={sl.benefitRow}>
             <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
-            <Text style={sl.benefitLabel}>Pro: até 50 alunos ativos</Text>
+            <Text style={sl.benefitLabel}>Pro: até 10 alunos ativos</Text>
           </View>
           <View style={sl.benefitRow}>
             <Ionicons name="checkmark-circle" size={16} color="#22C55E" />
@@ -964,8 +965,27 @@ function SessionDetail({ id }: { id: string }) {
 
 /** Centro de notificacoes com eventos reais: mensagens, treinos finalizados e pendencias do dia. */
 function NotificationCenter() {
-  const { role, students, workouts, sessions, messages, notificationSeenAt } = useApp();
+  const {
+    role,
+    students,
+    workouts,
+    programs,
+    sessions,
+    messages,
+    activeStudentId,
+    notificationSeenAt,
+    readSessionAlertIds,
+    dismissedNotificationIds,
+  } = useApp();
+  const markMessagesRead = useApp((state) => state.markMessagesRead);
+  const markSessionAlertsSeen = useApp((state) => state.markSessionAlertsSeen);
+  const markSessionAlertRead = useApp((state) => state.markSessionAlertRead);
+  const dismissNotifications = useApp((state) => state.dismissNotifications);
+  const [busyAction, setBusyAction] = React.useState<'read' | 'clear' | null>(null);
   const today = WORKOUT_DAYS[(new Date().getDay() + 6) % 7];
+  const todayDateKey = todayKey();
+  const todayTimestamp = new Date().setHours(0, 0, 0, 0);
+  const dismissedIds = new Set(dismissedNotificationIds);
   const studentName = (studentId?: string) => students.find((student) => student.id === studentId)?.name ?? 'Aluno';
 
   const workoutAlerts = students
@@ -974,26 +994,52 @@ function NotificationCenter() {
       .filter((workout) => workout.dayOfWeek === today.value
         && !sessions.some((session) => session.studentId === student.id
           && session.workoutId === workout.id
-          && session.date === todayKey()))
+          && session.date === todayDateKey))
       .map((workout) => ({
-        id: `w-${student.id}-${workout.id}`,
+        id: `w-${todayDateKey}-${student.id}-${workout.id}`,
+        type: 'workout' as const,
         icon: 'calendar-outline' as const,
         color: C.brand,
         title: `${student.name} • ${workout.title}`,
         sub: 'Treino de hoje aguardando execução',
-        ts: workout.updatedAt,
+        ts: todayTimestamp,
         studentId: student.id,
         screen: 'StudentDetail' as const,
         unread: false,
       })));
 
+  const activeStudent = students.find((student) => student.id === activeStudentId) ?? students[0];
+  const publicationAlerts = role === 'student' && activeStudent
+    ? buildStudentPublicationNotifications(
+      activeStudent,
+      workouts,
+      programs,
+      notificationSeenAt,
+      readSessionAlertIds,
+      dismissedNotificationIds,
+    ).map((notification) => ({
+      id: notification.id,
+      type: 'publication' as const,
+      icon: notification.kind === 'program' ? 'layers-outline' as const : 'barbell-outline' as const,
+      color: C.brand,
+      title: notification.title,
+      sub: notification.sub,
+      ts: notification.ts,
+      studentId: undefined,
+      workoutId: notification.workoutId,
+      programId: notification.programId,
+      screen: notification.kind === 'program' ? 'Plans' as const : 'WorkoutDetail' as const,
+      unread: notification.unread,
+    }))
+    : [];
+
   const messageAlerts = messages
-    .filter((message) => message.senderRole !== role && !message.readAt)
+    .filter((message) => message.senderRole !== role)
     .slice()
     .sort((a, b) => b.ts - a.ts)
-    .slice(0, 5)
     .map((message) => ({
       id: `m-${message.id}`,
+      type: 'message' as const,
       icon: 'chatbubble-ellipses-outline' as const,
       color: C.info,
       title: studentName(message.studentId),
@@ -1001,33 +1047,105 @@ function NotificationCenter() {
       ts: message.ts,
       studentId: message.studentId,
       screen: 'ChatRoom' as const,
-      unread: true,
+      unread: !message.readAt,
     }));
 
   const sessionAlerts = sessions
     .slice()
     .sort((a, b) => b.ts - a.ts)
-    .slice(0, 5)
     .map((session) => ({
       id: `s-${session.id}`,
+      type: 'session' as const,
       icon: 'checkmark-circle-outline' as const,
       color: C.success,
       title: `${studentName(session.studentId)} finalizou o treino`,
       sub: `${session.title} · ${fmtVol(session.volume)} · ${mmss(session.duration)}`,
       ts: session.ts,
+      sessionId: session.id,
       studentId: session.studentId,
       screen: 'ChatRoom' as const,
-      unread: session.ts > notificationSeenAt,
+      unread: session.ts > notificationSeenAt && !readSessionAlertIds.includes(session.id),
     }));
 
-  const alerts = [...messageAlerts, ...sessionAlerts, ...workoutAlerts]
-    .sort((a, b) => b.ts - a.ts)
-    .slice(0, 10);
+  const allAlerts = [...messageAlerts, ...sessionAlerts, ...workoutAlerts, ...publicationAlerts]
+    .sort((a, b) => b.ts - a.ts);
+  const alerts = allAlerts.filter((alert) => !dismissedIds.has(alert.id)).slice(0, 10);
+  const unreadCount = allAlerts.filter((alert) => alert.unread && !dismissedIds.has(alert.id)).length;
 
-  const openAlert = (alert: typeof alerts[number]) => {
+  const markAllAsRead = async () => {
+    const unreadStudentIds = Array.from(new Set(messages
+      .filter((message) => message.senderRole !== role && !message.readAt)
+      .map((message) => message.studentId)));
+    await Promise.all(unreadStudentIds.map((studentId) => markMessagesRead(studentId)));
+    if (allAlerts.some((alert) => alert.unread && !dismissedIds.has(alert.id))) {
+      await markSessionAlertsSeen();
+    }
+  };
+
+  const showActionError = (action: string, error: unknown) => {
+    console.warn(`Não foi possível ${action}:`, error);
+    toast(error instanceof Error ? error.message : `Não foi possível ${action}.`, 'err');
+  };
+
+  const handleMarkAllAsRead = async () => {
+    if (busyAction || unreadCount === 0) return;
+    setBusyAction('read');
+    try {
+      await markAllAsRead();
+      toast('Todas as notificações foram marcadas como lidas.', 'ok');
+    } catch (error) {
+      showActionError('marcar as notificações como lidas', error);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleClearAll = async () => {
+    if (busyAction || alerts.length === 0) return;
+    setBusyAction('clear');
+    try {
+      await markAllAsRead();
+      await dismissNotifications(allAlerts.map((alert) => alert.id));
+      toast('Notificações limpas.', 'ok');
+    } catch (error) {
+      showActionError('limpar as notificações', error);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const markAlertAsRead = async (alert: typeof allAlerts[number]) => {
+    if (!alert.unread) return true;
+    setBusyAction('read');
+    try {
+      if (alert.type === 'message' && alert.studentId) {
+        await markMessagesRead(alert.studentId);
+      } else if (alert.type === 'session' || alert.type === 'publication') {
+        await markSessionAlertRead(alert.type === 'session' ? alert.sessionId : alert.id);
+      }
+      toast('Notificação marcada como lida.', 'ok');
+      return true;
+    } catch (error) {
+      showActionError('marcar a notificação como lida', error);
+      return false;
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const openAlert = async (alert: typeof allAlerts[number]) => {
+    if (!(await markAlertAsRead(alert))) return;
     closeModal();
     if (alert.screen === 'StudentDetail' && alert.studentId) {
       navigate('StudentDetail', { studentId: alert.studentId, tab: 'overview' });
+      return;
+    }
+    if (alert.screen === 'WorkoutDetail' && alert.workoutId) {
+      navigate('WorkoutDetail', { workoutId: alert.workoutId });
+      return;
+    }
+    if (alert.screen === 'Plans') {
+      navigate('Tabs', { screen: 'Plans' });
       return;
     }
     if (alert.studentId) navigate('ChatRoom', { studentId: alert.studentId });
@@ -1036,35 +1154,86 @@ function NotificationCenter() {
 
   return (
     <View>
-      <Head title="Notificações" sub="Mensagens, treinos finalizados e pendências do dia." />
+      <Head title="Notificações" sub="Mensagens, novos treinos e avisos importantes." />
+      <View style={nc.toolbar}>
+        <Text style={nc.unreadCount}>
+          {unreadCount ? `${unreadCount} não lida${unreadCount === 1 ? '' : 's'}` : 'Tudo em dia'}
+        </Text>
+        <View style={nc.actions}>
+          {unreadCount > 0 && (
+            <Pressable
+              onPress={() => { void handleMarkAllAsRead(); }}
+              disabled={busyAction !== null}
+              accessibilityRole="button"
+              accessibilityLabel="Marcar todas as notificações como lidas"
+              style={({ pressed }) => [nc.actionButton, pressed && nc.actionPressed, busyAction !== null && nc.disabled]}
+            >
+              <Ionicons name="checkmark-done-outline" size={15} color={C.info} />
+              <Text style={[nc.actionLabel, { color: C.info }]}>Marcar lidas</Text>
+            </Pressable>
+          )}
+          {alerts.length > 0 && (
+            <Pressable
+              onPress={() => { void handleClearAll(); }}
+              disabled={busyAction !== null}
+              accessibilityRole="button"
+              accessibilityLabel="Limpar notificações"
+              style={({ pressed }) => [nc.actionButton, pressed && nc.actionPressed, busyAction !== null && nc.disabled]}
+            >
+              <Ionicons name="trash-outline" size={14} color={C.danger} />
+              <Text style={[nc.actionLabel, { color: C.danger }]}>Limpar</Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
       {alerts.length ? (
         <View style={nc.list}>
           {alerts.map((alert) => (
-            <Pressable
+            <View
               key={alert.id}
-              onPress={() => openAlert(alert)}
-              accessibilityRole="button"
-              style={({ pressed }) => [nc.row, pressed && nc.pressed]}
+              style={nc.row}
             >
-              <View style={[nc.iconBox, { backgroundColor: alpha(alert.color, 0.12) }]}>
-                <Ionicons name={alert.icon} size={16} color={alert.color} />
-              </View>
-              <View style={nc.body}>
-                <View style={nc.titleRow}>
-                  <Text style={nc.title} numberOfLines={1}>{alert.title}</Text>
-                  {alert.unread && <View style={nc.unreadDot} />}
+              <Pressable
+                onPress={() => { void openAlert(alert); }}
+                disabled={busyAction !== null}
+                accessibilityRole="button"
+                accessibilityLabel={`Abrir notificação: ${alert.title}`}
+                style={({ pressed }) => [nc.openButton, pressed && nc.openPressed, busyAction !== null && nc.disabled]}
+              >
+                <View style={[nc.iconBox, { backgroundColor: alpha(alert.color, 0.12) }]}>
+                  <Ionicons name={alert.icon} size={16} color={alert.color} />
                 </View>
-                <Text style={nc.sub} numberOfLines={2}>{alert.sub}</Text>
-              </View>
-              <Text style={nc.time}>{timeAgo(alert.ts)}</Text>
-            </Pressable>
+                <View style={nc.body}>
+                  <View style={nc.titleRow}>
+                    <Text style={nc.title} numberOfLines={1}>{alert.title}</Text>
+                    {alert.unread && <View style={nc.unreadDot} />}
+                  </View>
+                  <Text style={nc.sub} numberOfLines={2}>{alert.sub}</Text>
+                </View>
+                <Text style={nc.time}>{timeAgo(alert.ts)}</Text>
+              </Pressable>
+              {alert.unread ? (
+                <Pressable
+                  onPress={() => { void markAlertAsRead(alert); }}
+                  disabled={busyAction !== null}
+                  accessibilityRole="button"
+                  accessibilityLabel="Marcar notificação como lida"
+                  hitSlop={6}
+                  style={({ pressed }) => [nc.readButton, pressed && nc.actionPressed, busyAction !== null && nc.disabled]}
+                >
+                  <Ionicons name="checkmark-done" size={16} color={C.info} />
+                </Pressable>
+              ) : (
+                <Ionicons name="chevron-forward" size={15} color={C.dim} />
+              )}
+            </View>
           ))}
         </View>
       ) : (
         <Empty
           icon="notifications-outline"
           title="Tudo em dia por aqui"
-          body="Novas mensagens, treinos finalizados e pendências aparecem neste painel."
+          body="Mensagens e publicações do seu personal aparecem neste painel."
         />
       )}
       <Btn label="Fechar" variant="quiet" full style={{ marginTop: 14 }} onPress={closeModal} />
@@ -1209,6 +1378,30 @@ const ms = StyleSheet.create({
 
 const nc = StyleSheet.create({
   list: { gap: 8 },
+  toolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 12,
+  },
+  unreadCount: { color: C.mut, fontFamily: F.bodyS, fontSize: 12 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  actionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 34,
+    paddingHorizontal: 10,
+    borderRadius: R.sm,
+    backgroundColor: C.s2,
+    borderWidth: 1,
+    borderColor: C.line,
+  },
+  actionPressed: { opacity: 0.72 },
+  actionLabel: { fontFamily: F.bodyS, fontSize: 11 },
+  disabled: { opacity: 0.5 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1219,7 +1412,18 @@ const nc = StyleSheet.create({
     borderRadius: R.md,
     padding: 12,
   },
-  pressed: { opacity: 0.82 },
+  openButton: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  openPressed: { opacity: 0.78 },
+  readButton: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: R.sm,
+    backgroundColor: C.s1,
+    borderWidth: 1,
+    borderColor: C.line,
+  },
   iconBox: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1, minWidth: 0 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

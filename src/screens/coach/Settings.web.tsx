@@ -87,13 +87,13 @@ export default function SettingsWeb() {
   const tier = coach.subscriptionTier ?? (mode === 'demo' ? 'pro' : 'free');
   const plan = SUBSCRIPTION_PLANS.find((item) => item.tier === tier) ?? SUBSCRIPTION_PLANS[0];
   const studentLimit = SUBSCRIPTION_LIMITS[tier];
-  const activeCount = students.filter((student) => student.status === 'ativo').length;
+  const studentCount = students.length;
   const limitLabel = isUnlimitedStudents(studentLimit)
-    ? `${activeCount} alunos · ilimitados`
-    : `${activeCount} de ${studentLimit} alunos`;
+    ? `${studentCount} alunos cadastrados · ilimitados`
+    : `${studentCount} de ${studentLimit} vagas ocupadas`;
   const usage = isUnlimitedStudents(studentLimit)
     ? 100
-    : Math.max(0, Math.min(100, Math.round((activeCount / studentLimit) * 100)));
+    : Math.max(0, Math.min(100, Math.round((studentCount / studentLimit) * 100)));
   const planValidity = coach.subscriptionExpiresAt
     ? `Válido até ${new Date(coach.subscriptionExpiresAt).toLocaleDateString('pt-BR')}`
     : mode === 'demo' ? 'Plano ativo na demonstração' : 'Sem data de expiração';

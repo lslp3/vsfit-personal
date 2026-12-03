@@ -21,7 +21,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     tier: 'pro',
     name: 'Pro',
     monthlyPrice: 49.9,
-    studentLimit: 50,
+    studentLimit: 10,
     recommended: true,
     benefits: ['Treinos ilimitados', 'Exportação em PDF', 'Histórico completo', 'Vídeos HD'],
   },
@@ -36,7 +36,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
 
 export const SUBSCRIPTION_LIMITS: Record<SubscriptionTier, number> = {
   free: 1,
-  pro: 50,
+  pro: 10,
   premium: 9999,
 };
 

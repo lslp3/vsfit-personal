@@ -30,9 +30,10 @@ const PUSH_PROJECT_ID = (
 ).trim();
 
 type PushData = {
-  screen?: 'ChatRoom' | 'Messages' | 'StudentDetail';
+  screen?: 'ChatRoom' | 'Messages' | 'StudentDetail' | 'Plans' | 'WorkoutDetail';
   studentId?: string;
   sessionId?: string;
+  workoutId?: string;
 };
 
 let pushListenerStarted = false;
@@ -52,6 +53,10 @@ function openPush(data: PushData) {
     navigate('StudentDetail', { studentId: data.studentId, tab: 'overview' });
   } else if (data.screen === 'Messages') {
     navigate('Messages');
+  } else if (data.screen === 'Plans') {
+    navigate('Tabs', { screen: 'Plans' });
+  } else if (data.screen === 'WorkoutDetail' && data.workoutId) {
+    navigate('WorkoutDetail', { workoutId: data.workoutId });
   }
 }
 
@@ -91,7 +96,7 @@ export async function initNotifications() {
       const channels = [
         { id: 'timers', name: 'Cronômetros de treino', importance: Notifications.AndroidImportance.HIGH },
         { id: 'messages', name: 'Mensagens', importance: Notifications.AndroidImportance.HIGH },
-        { id: 'workouts', name: 'Treinos finalizados', importance: Notifications.AndroidImportance.DEFAULT },
+        { id: 'workouts', name: 'Treinos e programas', importance: Notifications.AndroidImportance.DEFAULT },
       ];
       await Promise.all(channels.map((channel) => Notifications.setNotificationChannelAsync(channel.id, {
         name: channel.name,

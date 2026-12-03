@@ -43,6 +43,7 @@ const rowToProgram = (r: any): Program => ({
   startDate: (r.start_date ?? '').slice(0, 10), endDate: (r.end_date ?? '').slice(0, 10),
   settings: { ...DEFAULT_PROGRAM_SETTINGS, ...((r.settings as ProgramSettings | null) ?? {}) },
   createdAt: new Date(r.created_at ?? Date.now()).getTime(),
+  publishedAt: r.published_at ? new Date(r.published_at).getTime() : null,
 });
 const rowToSession = (r: any): Session => {
   const logs: SetLog[] = (r.set_logs ?? []).map((l: any) => ({
@@ -269,6 +270,39 @@ export const remoteRepo: Repo = {
     };
   },
 
+  async loadStudentUpdates() {
+    const profileId = await coachId();
+    const { data: studentRow, error: studentError } = await sb()
+      .from('students').select('id').eq('profile_id', profileId).maybeSingle();
+    if (studentError) throw studentError;
+    if (!studentRow) throw new Error('Esta conta de aluno ainda não está vinculada a um personal.');
+
+    const [workoutResult, programResult] = await Promise.all([
+      sb().from('workouts').select('*, workout_items(*)')
+        .eq('student_id', studentRow.id).order('updated_at', { ascending: false }),
+      sb().from('programs').select('*')
+        .eq('student_id', profileId).order('created_at', { ascending: false }),
+    ]);
+    if (workoutResult.error) throw workoutResult.error;
+    if (programResult.error) throw programResult.error;
+
+    const programRows = programResult.data ?? [];
+    const programIds = programRows.map((program: any) => program.id).filter(Boolean);
+    let linkedWorkoutRows: any[] = [];
+    if (programIds.length) {
+      const { data, error } = await sb().from('workouts').select('*, workout_items(*)').in('program_id', programIds);
+      if (error) throw error;
+      linkedWorkoutRows = data ?? [];
+    }
+
+    const byId = new Map<string, any>();
+    [...(workoutResult.data ?? []), ...linkedWorkoutRows].forEach((row: any) => byId.set(row.id, row));
+    return {
+      programs: programRows.map(rowToProgram),
+      workouts: Array.from(byId.values()).map(rowToWorkout),
+    };
+  },
+
   async saveStudent(s) {
     console.log('💾 [remoteRepo] Salvando aluno:', s.name, 'ID:', s.id);
     try {
@@ -319,6 +353,9 @@ export const remoteRepo: Repo = {
       end_date: p.endDate,
       settings: p.settings,
       created_at: new Date(p.createdAt).toISOString(),
+      published_at: p.studentId
+        ? new Date(p.publishedAt ?? p.createdAt).toISOString()
+        : null,
     }, { onConflict: 'id' });
     if (error) throw error;
   },

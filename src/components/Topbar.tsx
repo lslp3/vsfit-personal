@@ -50,8 +50,9 @@ export function Topbar({ current, style }: { current: string; style?: StyleProp<
   const messages = useApp((s) => s.messages);
   const sessions = useApp((s) => s.sessions);
   const notificationSeenAt = useApp((s) => s.notificationSeenAt);
+  const readSessionAlertIds = useApp((s) => s.readSessionAlertIds);
+  const dismissedNotificationIds = useApp((s) => s.dismissedNotificationIds);
   const mode = useApp((s) => s.mode);
-  const markSessionAlertsSeen = useApp((s) => s.markSessionAlertsSeen);
 
   const [query, setQuery] = React.useState('');
   const [searchFocused, setSearchFocused] = React.useState(false);
@@ -61,13 +62,16 @@ export function Topbar({ current, style }: { current: string; style?: StyleProp<
   const tier = coach.subscriptionTier ?? (mode === 'demo' ? 'pro' : 'free');
   const planLabel = tier === 'premium' ? 'PREMIUM' : tier === 'pro' ? 'PRO' : 'FREE';
 
-  const unreadMessages = messages.filter((message) => message.senderRole === 'student' && !message.readAt).length;
-  const newSessions = sessions.filter((session) => session.ts > notificationSeenAt).length;
+  const unreadMessages = messages.filter((message) => message.senderRole === 'student'
+    && !message.readAt && !dismissedNotificationIds.includes(`m-${message.id}`)).length;
+  const newSessions = sessions.filter((session) => session.ts > notificationSeenAt
+    && !readSessionAlertIds.includes(session.id)
+    && !dismissedNotificationIds.includes(`s-${session.id}`)).length;
   const notificationCount = unreadMessages + newSessions;
 
   const openNotifications = () => {
-    void useApp.getState().syncInbox().finally(() => { void markSessionAlertsSeen(); });
     openModal({ type: 'notifications' });
+    void useApp.getState().syncInbox();
   };
 
   return (

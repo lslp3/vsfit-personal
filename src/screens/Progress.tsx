@@ -244,12 +244,41 @@ export default function Progress() {
           <Row gap={5} style={{ marginTop: S.md, padding: 4, borderRadius: 14, backgroundColor: C.s1, borderWidth: 1, borderColor: C.line }}>
             <TabButton label="Medidas" icon="body-outline" selected={tab === 'measures'} onPress={() => setTab('measures')} />
             <TabButton label="Fotos" icon="images-outline" selected={tab === 'photos'} onPress={() => setTab('photos')} />
-            <TabButton label="Performance" icon="stats-chart-outline" selected={tab === 'performance'} onPress={() => setTab('performance')} />
+            <TabButton
+              label="Performance"
+              icon="stats-chart-outline"
+              locked={!canSeeLoadHistory}
+              selected={tab === 'performance'}
+              onPress={() => {
+                if (!canSeeLoadHistory) {
+                  openModal({ type: 'loadHistoryPaywall' });
+                  return;
+                }
+                setTab('performance');
+              }}
+            />
           </Row>
 
           {tab === 'measures' && (
             <>
-              <SectionTitle icon="fitness-outline" title="Medidas Corporais" />
+              <Row style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: S.lg, marginBottom: 9 }}>
+                <Row gap={7} style={{ flexShrink: 1 }}>
+                  <Ionicons name="fitness-outline" size={17} color={C.orange} />
+                  <Text style={[T.h3, { fontSize: 13.5, flexShrink: 1 }]} numberOfLines={1}>Medidas Corporais</Text>
+                </Row>
+                <Btn
+                  label={formOpen ? 'Fechar avaliação' : 'Registrar medidas'}
+                  icon={formOpen ? 'close' : 'add'}
+                  size="sm"
+                  variant={formOpen ? 'quiet' : 'orange'}
+                  onPress={() => setFormOpen((open) => !open)}
+                />
+              </Row>
+              {formOpen && <MeasurementForm
+                weight={weightInput} waist={waistInput} hip={hipInput} target={targetInput}
+                onWeight={setWeightInput} onWaist={setWaistInput} onHip={setHipInput} onTarget={setTargetInput}
+                onSave={() => { void saveMeasurement(); }} saving={saving}
+              />}
               {currentMeasure ? (
                 <>
                   <Row gap={8} style={{ alignItems: 'stretch' }}>
@@ -297,37 +326,25 @@ export default function Progress() {
                   />
                 </Card>
               )}
-              <Btn
-                label={formOpen ? 'Fechar avaliação' : 'Registrar medidas'}
-                icon={formOpen ? 'close' : 'add'}
-                variant={formOpen ? 'quiet' : 'orange'}
-                style={{ marginTop: S.md }}
-                onPress={() => setFormOpen((open) => !open)}
-              />
-              {formOpen && <MeasurementForm
-                weight={weightInput} waist={waistInput} hip={hipInput} target={targetInput}
-                onWeight={setWeightInput} onWaist={setWaistInput} onHip={setHipInput} onTarget={setTargetInput}
-                onSave={() => { void saveMeasurement(); }} saving={saving}
-              />}
             </>
           )}
 
           {tab === 'photos' && (
             <>
-              <Row style={{ justifyContent: 'space-between', marginTop: S.lg, marginBottom: 9 }}>
+              <Row style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: S.lg, marginBottom: 9 }}>
                 <Row gap={7}>
                   <Ionicons name="images-outline" size={17} color={C.orange} />
                   <Text style={[T.h3, { fontSize: 13.5 }]}>Fotos de Evolução</Text>
                 </Row>
-                <Text style={[T.tiny, { fontSize: 9.5 }]}>Privadas · só você e seu personal</Text>
+                <Btn
+                  label={photoSaving ? 'Enviando...' : 'Adicionar foto'}
+                  icon={photoSaving ? 'hourglass-outline' : 'camera-outline'}
+                  size="sm"
+                  variant="orange"
+                  disabled={photoSaving}
+                  onPress={() => { void choosePhoto(); }}
+                />
               </Row>
-              <Btn
-                label={photoSaving ? 'Enviando foto...' : 'Adicionar foto'}
-                icon={photoSaving ? 'hourglass-outline' : 'camera-outline'}
-                variant="orange"
-                disabled={photoSaving}
-                onPress={() => { void choosePhoto(); }}
-              />
               {studentPhotos.length ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: S.md }}>
                   {studentPhotos.map((photo) => (
@@ -339,13 +356,13 @@ export default function Progress() {
                 </View>
               ) : (
                 <Card style={{ marginTop: S.md }}>
-                  <Empty icon="camera-outline" title="Nenhuma foto registrada" body="Adicione uma foto para acompanhar a evolução visual do aluno. As imagens ficam privadas e acessíveis apenas ao aluno e ao personal vinculado." />
+                  <Empty icon="camera-outline" title="Nenhuma foto registrada" body="Adicione uma foto para acompanhar a evolução visual do aluno." />
                 </Card>
               )}
             </>
           )}
 
-          {tab === 'performance' && (
+          {tab === 'performance' && canSeeLoadHistory && (
             <>
               <SectionTitle icon="bar-chart-outline" title="Performance nos Treinos" />
               <Row gap={9} style={{ marginTop: 8 }}>
@@ -367,35 +384,7 @@ export default function Progress() {
                   ))}
                 </Row>
               </Card>
-              {!canSeeLoadHistory ? (
-                <Card style={lhp.card}>
-                  <View style={lhp.iconBox}>
-                    <Ionicons name="lock-closed" size={23} color="#E8112D" />
-                  </View>
-                  <Text style={lhp.title}>Histórico de cargas</Text>
-                  <Text style={lhp.body}>
-                    Desbloqueie o histórico de cargas para acompanhar a evolução dos seus alunos.
-                  </Text>
-                  <Row gap={8} style={{ marginTop: 14, flexWrap: 'wrap' }}>
-                    <View style={lhp.benefit}>
-                      <Ionicons name="checkmark-circle" size={14} color="#22C55E" />
-                      <Text style={lhp.benefitLabel}>Progressão por exercício</Text>
-                    </View>
-                    <View style={lhp.benefit}>
-                      <Ionicons name="checkmark-circle" size={14} color="#22C55E" />
-                      <Text style={lhp.benefitLabel}>Volume por sessão</Text>
-                    </View>
-                  </Row>
-                  <Pressable
-                    onPress={() => openModal({ type: 'loadHistoryPaywall' })}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [lhp.button, pressed && lhp.buttonPressed]}
-                  >
-                    <Text style={lhp.buttonLabel}>Fazer Upgrade</Text>
-                    <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
-                  </Pressable>
-                </Card>
-              ) : exerciseOptions.length > 0 ? (
+              {exerciseOptions.length > 0 ? (
                 <Card style={{ marginTop: 9 }}>
                   <Text style={T.h3}>Progressão por exercício</Text>
                   <View style={{ marginTop: 10 }}>
@@ -478,35 +467,30 @@ const lhp = StyleSheet.create({
   historyButton: { marginTop: 7, alignSelf: 'flex-start' },
   historyLabel: { color: '#E8112D', fontFamily: F.bodyS, fontSize: 10.5 },
   historyLabelLocked: { color: '#E8112D' },
-  card: {
-    marginTop: 9, padding: 16, borderRadius: 16,
-    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
-  },
-  iconBox: {
-    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(232, 17, 45, 0.12)', borderWidth: 1, borderColor: '#E8112D',
-  },
-  title: { color: '#FFFFFF', fontFamily: F.disp, fontSize: 17, fontWeight: '700', marginTop: 12 },
-  body: { color: '#8E8E93', fontFamily: F.body, fontSize: 13, lineHeight: 19, marginTop: 7 },
-  benefit: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  benefitLabel: { color: '#FFFFFF', fontFamily: F.body, fontSize: 11 },
-  button: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
-    alignSelf: 'flex-start', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10,
-    backgroundColor: '#E8112D',
-  },
-  buttonPressed: { opacity: 0.85 },
-  buttonLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 12, fontWeight: '600' },
 });
 
-function TabButton({ label, icon, selected, onPress }: { label: string; icon: keyof typeof Ionicons.glyphMap; selected: boolean; onPress: () => void }) {
+function TabButton({
+  label, icon, locked = false, selected, onPress,
+}: {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  locked?: boolean;
+  selected: boolean;
+  onPress: () => void;
+}) {
   return (
-    <Pressable onPress={onPress} style={{
-      flex: 1, minHeight: 38, borderRadius: 11, backgroundColor: selected ? C.orange : 'transparent',
-      alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4, paddingHorizontal: 3,
-    }}>
-      <Ionicons name={icon} size={13} color={selected ? '#fff' : C.mut} />
-      <Text numberOfLines={1} style={{ color: selected ? '#fff' : C.mut, fontFamily: F.bodyS, fontSize: 10.5 }}>{label}</Text>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={locked ? `${label}, exclusivo do Pro` : label}
+      accessibilityState={{ selected }}
+      style={{
+        flex: 1, minHeight: 38, borderRadius: 11, backgroundColor: selected ? C.orange : 'transparent',
+        alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4, paddingHorizontal: 3,
+      }}
+    >
+      <Ionicons name={locked ? 'lock-closed' : icon} size={13} color={selected ? '#fff' : locked ? C.brand : C.mut} />
+      <Text numberOfLines={1} style={{ color: selected ? '#fff' : locked ? C.brand : C.mut, fontFamily: F.bodyS, fontSize: 10.5 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -670,7 +654,7 @@ function MeasurementForm({
 }) {
   return (
     <Card style={{ marginTop: S.md }}>
-      <Text style={T.h3}>Nova avaliação · {dateLabel(todayKey())}</Text>
+      <Text style={[T.h3, { fontFamily: F.bodyB }]}>Nova avaliação · {dateLabel(todayKey())}</Text>
       <Text style={[T.tiny, { marginTop: 4 }]}>Preencha as medidas disponíveis. Pelo menos uma é necessária.</Text>
       <Row gap={9} style={{ marginTop: 14 }}>
         <Field label="Peso (kg)"><Input value={weight} onChangeText={onWeight} keyboardType="decimal-pad" placeholder="Ex.: 72,8" /></Field>

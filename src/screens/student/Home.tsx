@@ -2,7 +2,7 @@ import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ImageSourcePropType, ImageStyle, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, F, S, alpha } from '../../theme';
 import { useApp, workoutForToday, streakOf, workoutsOf, last7 } from '../../state/appStore';
@@ -12,6 +12,8 @@ import { WORKOUT_DAYS, Workout } from '../../domain/types';
 import { VIDEO_MAP } from '../../data/videoMap';
 import { Avatar, Screen } from '../../components/ui';
 import { LinearGradient } from '../../components/LinearGradient';
+import { openModal } from '../../state/uiStore';
+import { buildStudentPublicationNotifications } from '../../domain/studentNotifications';
 
 function fmtTon(kg: number) {
   return `${(kg / 1000).toLocaleString('pt-BR', {
@@ -81,8 +83,27 @@ function MuscleImage({ focus, title, style, iconSize = 20 }: {
 export default function StudentHome() {
   const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
-  const { students, workouts, sessions, messages, coach, coachAvatarUri, activeStudentId } = useApp();
+  const {
+    students, workouts, programs, sessions, messages, coach, coachAvatarUri, activeStudentId,
+    notificationSeenAt, readSessionAlertIds, dismissedNotificationIds,
+  } = useApp();
+  const syncStudentUpdates = useApp((state) => state.syncStudentUpdates);
+  const syncThread = useApp((state) => state.syncThread);
   const st = students.find((item) => item.id === activeStudentId) ?? students[0];
+  const studentId = st?.id ?? null;
+
+  useFocusEffect(React.useCallback(() => {
+    if (!studentId) return undefined;
+    const refresh = () => {
+      void syncStudentUpdates();
+      void syncThread(studentId).catch((error) => {
+        console.warn('Não foi possível atualizar as mensagens do aluno:', error);
+      });
+    };
+    refresh();
+    const timer = setInterval(refresh, 30000);
+    return () => clearInterval(timer);
+  }, [studentId, syncStudentUpdates, syncThread]));
 
   if (!st) {
     return (
@@ -101,6 +122,10 @@ export default function StudentHome() {
   const mine = sessions.filter((item) => item.studentId === st.id);
   const unreadFromCoach = messages.filter((item) =>
     item.studentId === st.id && item.senderRole === 'coach' && !item.readAt).length;
+  const publicationNotifications = buildStudentPublicationNotifications(
+    st, workouts, programs, notificationSeenAt, readSessionAlertIds, dismissedNotificationIds,
+  );
+  const notificationCount = unreadFromCoach + publicationNotifications.filter((item) => item.unread).length;
   const assigned = sortWorkoutsByDay(workoutsOf(st.id));
   const w = workoutForToday(st.id, workouts);
   const doneToday = mine.some((item) => item.date === todayKey());
@@ -127,14 +152,38 @@ export default function StudentHome() {
             <Text style={s.greeting}>Olá, {firstName}</Text>
             <Text style={s.greetingSub}>Mais forte a cada treino.</Text>
           </View>
-          <Pressable
-            onPress={() => nav.navigate('Profile')}
-            accessibilityRole="button"
-            accessibilityLabel="Abrir meu perfil"
-            style={({ pressed }) => [s.avatar, pressed && s.pressed]}
-          >
-            <Text style={s.avatarText}>{initials}</Text>
-          </Pressable>
+          <View style={s.headerActions}>
+            <Pressable
+              onPress={() => openModal({ type: 'notifications' })}
+              accessibilityRole="button"
+              accessibilityLabel={notificationCount ? `Notificações, ${notificationCount} novas` : 'Notificações'}
+              style={({ pressed }) => [s.notificationButton, pressed && s.pressed]}
+            >
+              <Ionicons name="notifications-outline" size={21} color="#E5E7EB" />
+              {notificationCount > 0 && (
+                <View style={s.notificationBadge}>
+                  <Text style={s.notificationBadgeLabel}>{notificationCount > 99 ? '99+' : notificationCount}</Text>
+                </View>
+              )}
+            </Pressable>
+            <Pressable
+              onPress={() => nav.navigate('Profile')}
+              accessibilityRole="button"
+              accessibilityLabel="Abrir meu perfil"
+              style={({ pressed }) => [s.avatar, pressed && s.pressed]}
+            >
+              {st.avatarUrl ? (
+                <Image
+                  key={st.avatarUrl}
+                  source={{ uri: st.avatarUrl }}
+                  style={s.avatarImage}
+                  resizeMode="cover"
+                />
+              ) : (
+                <Text style={s.avatarText}>{initials}</Text>
+              )}
+            </Pressable>
+          </View>
         </View>
 
         <View style={[s.streakPill, { borderColor: alpha(streakColor, 0.32), backgroundColor: alpha(streakColor, 0.12) }]}>
@@ -330,9 +379,21 @@ const s = StyleSheet.create({
   root: { paddingHorizontal: 16, paddingBottom: 90 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerCopy: { flex: 1, minWidth: 0, paddingRight: 12 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  notificationButton: {
+    width: 40, height: 40, borderRadius: 12, backgroundColor: '#141519',
+    borderWidth: 1, borderColor: '#2A2B30', alignItems: 'center', justifyContent: 'center',
+  },
+  notificationBadge: {
+    position: 'absolute', top: -5, right: -5, minWidth: 17, height: 17, borderRadius: 9,
+    backgroundColor: '#E8112D', borderWidth: 1.5, borderColor: '#0A0B0E',
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3,
+  },
+  notificationBadgeLabel: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 9, lineHeight: 11 },
   greeting: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 28, lineHeight: 34, letterSpacing: -0.4 },
   greetingSub: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, marginTop: 4 },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#2A2B30', alignItems: 'center', justifyContent: 'center' },
+  avatarImage: { width: 40, height: 40, borderRadius: 20 },
   avatarText: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 14 },
   streakPill: {
     alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6,
@@ -342,7 +403,7 @@ const s = StyleSheet.create({
   heroCard: { height: 280, borderRadius: 20, overflow: 'hidden', marginTop: 24, backgroundColor: '#141519' },
   heroOverlay: { ...StyleSheet.absoluteFillObject },
   heroContent: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 20 },
-  heroKicker: { color: '#E8112D', fontFamily: F.bodyB, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' },
+  heroKicker: { color: '#E8112D', fontFamily: F.bodyB, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' },
   heroTitle: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 24, lineHeight: 30, marginTop: 8 },
   heroMeta: { color: 'rgba(255,255,255,0.7)', fontFamily: F.body, fontSize: 14, marginTop: 4 },
   heroButton: {
@@ -371,14 +432,14 @@ const s = StyleSheet.create({
     borderRadius: 12, padding: 12,
   },
   metricValue: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 20 },
-  metricLabel: { color: '#8E8E93', fontFamily: F.body, fontSize: 10, marginTop: 4 },
+  metricLabel: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, marginTop: 4 },
   weekRow: { flexDirection: 'row', gap: 7, marginTop: 16 },
   weekDay: {
     flex: 1, maxWidth: 62, alignItems: 'center', paddingVertical: 10, borderRadius: 12,
     borderWidth: 1, borderColor: '#2A2B30', backgroundColor: '#141519',
   },
   weekDayToday: { borderColor: alpha(C.brand, 0.5) },
-  weekLabel: { color: '#6B7280', fontFamily: F.bodyB, fontSize: 9.5 },
+  weekLabel: { color: '#6B7280', fontFamily: F.bodyB, fontSize: 11.5 },
   weekLabelToday: { color: '#E8112D' },
   weekDot: { width: 8, height: 8, borderRadius: 4, marginTop: 8, backgroundColor: '#24252B' },
   weekDotDone: { backgroundColor: '#22C55E' },
@@ -401,8 +462,8 @@ const s = StyleSheet.create({
   workoutMeta: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, marginTop: 3 },
   workoutBadges: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   focusPill: { borderRadius: 999, backgroundColor: 'rgba(34,197,94,0.14)', paddingHorizontal: 8, paddingVertical: 3 },
-  focusLabel: { color: '#22C55E', fontFamily: F.bodyS, fontSize: 10 },
-  videoOk: { color: '#22C55E', fontFamily: F.bodyS, fontSize: 10 },
+  focusLabel: { color: '#22C55E', fontFamily: F.bodyS, fontSize: 11.5 },
+  videoOk: { color: '#22C55E', fontFamily: F.bodyS, fontSize: 11.5 },
   emptyCard: {
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
     borderRadius: 12, padding: 16,
@@ -418,7 +479,7 @@ const s = StyleSheet.create({
   sessionInfo: { flex: 1, minWidth: 0 },
   sessionTitle: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 14 },
   sessionMeta: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, marginTop: 3 },
-  sessionStatus: { color: '#22C55E', fontFamily: F.bodyS, fontSize: 11 },
+  sessionStatus: { color: '#22C55E', fontFamily: F.bodyS, fontSize: 12 },
   sessionStatusPartial: { color: '#8E8E93' },
   coachCard: {
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
@@ -433,7 +494,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999,
     backgroundColor: '#E8112D',
   },
-  unreadBadgeLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 10, fontWeight: '700' },
+  unreadBadgeLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 11.5, fontWeight: '700' },
   coachBody: { color: '#8E8E93', fontFamily: F.body, fontSize: 13, marginTop: 14 },
   messageButton: {
     height: 44, borderRadius: 12, backgroundColor: '#1C1D22', borderWidth: 1,

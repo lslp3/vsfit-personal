@@ -2,7 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ImageSourcePropType } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F, S } from '../../theme';
 import { useApp } from '../../state/appStore';
@@ -104,7 +104,12 @@ export default function Plans() {
   const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
   const { students, workouts, programs, activeStudentId, coach } = useApp();
+  const syncStudentUpdates = useApp((state) => state.syncStudentUpdates);
   const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
+
+  useFocusEffect(React.useCallback(() => {
+    void syncStudentUpdates();
+  }, [syncStudentUpdates]));
 
   const st = students.find((item) => item.id === activeStudentId) ?? students[0];
   const coachName = coach?.name || 'seu personal';

@@ -478,6 +478,23 @@ export default function StudentDetailWeb() {
                     <Text style={s.ghostButtonLabel}>Ver evolução</Text>
                   </Pressable>
                 )}
+                {role === 'coach' && st.status !== 'pendente' && (
+                  <Pressable
+                    onPress={askPause}
+                    accessibilityRole="button"
+                    accessibilityLabel={st.status === 'pausado' ? 'Reativar aluno' : 'Pausar aluno'}
+                    style={({ pressed, hovered }: any) => [s.softButton, (pressed || hovered) && s.softButtonHover]}
+                  >
+                    <Ionicons
+                      name={st.status === 'pausado' ? 'play-outline' : 'pause-outline'}
+                      size={15}
+                      color={WEB.text}
+                    />
+                    <Text style={s.softButtonLabel}>
+                      {st.status === 'pausado' ? 'Reativar aluno' : 'Pausar aluno'}
+                    </Text>
+                  </Pressable>
+                )}
                 <Pressable
                   onPress={editStudent}
                   accessibilityRole="button"
@@ -678,20 +695,26 @@ export default function StudentDetailWeb() {
                   </View>
 
                   <View style={s.historyActions}>
-                    {historyLocked && (
-                      <View style={s.proBadge}>
-                        <Ionicons name="lock-closed" size={10} color={WEB.redSoft} />
-                        <Text style={s.proBadgeLabel}>Pro</Text>
-                      </View>
-                    )}
                     <Pressable
-                      onPress={() => nav.navigate('History')}
+                      onPress={() => {
+                        if (historyLocked) {
+                          openModal({ type: 'loadHistoryPaywall' });
+                          return;
+                        }
+                        nav.navigate('History');
+                      }}
                       accessibilityRole="button"
-                      accessibilityLabel="Abrir histórico"
+                      accessibilityLabel={historyLocked ? 'Desbloquear histórico completo com Pro' : 'Abrir histórico'}
                       style={({ pressed, hovered }: any) => [s.softButton, (pressed || hovered) && s.softButtonHover]}
                     >
-                      <Text style={s.softButtonLabel}>Abrir histórico</Text>
-                      <Ionicons name="arrow-forward" size={14} color={WEB.muted} />
+                      <Text style={s.softButtonLabel}>
+                        {historyLocked ? 'Desbloquear histórico' : 'Abrir histórico'}
+                      </Text>
+                      <Ionicons
+                        name={historyLocked ? 'lock-closed' : 'arrow-forward'}
+                        size={14}
+                        color={WEB.muted}
+                      />
                     </Pressable>
                   </View>
                 </View>
@@ -826,22 +849,6 @@ export default function StudentDetailWeb() {
                     <>
                       <View style={s.notesActions}>
                         <Pressable
-                          onPress={askPause}
-                          accessibilityRole="button"
-                          accessibilityLabel={st.status === 'pausado' ? 'Reativar aluno' : 'Pausar aluno'}
-                          style={({ pressed, hovered }: any) => [s.softButton, (pressed || hovered) && s.softButtonHover]}
-                        >
-                          <Ionicons
-                            name={st.status === 'pausado' ? 'play-outline' : 'pause-outline'}
-                            size={15}
-                            color={WEB.text}
-                          />
-                          <Text style={s.softButtonLabel}>
-                            {st.status === 'pausado' ? 'Reativar aluno' : 'Pausar aluno'}
-                          </Text>
-                        </Pressable>
-
-                        <Pressable
                           onPress={askDelete}
                           accessibilityRole="button"
                           accessibilityLabel="Excluir aluno"
@@ -855,9 +862,14 @@ export default function StudentDetailWeb() {
                       <Pressable
                         onPress={editStudent}
                         accessibilityRole="button"
-                        style={({ hovered }: any) => [s.editLink, hovered && s.editLinkHover]}
+                        accessibilityLabel="Editar dados do aluno"
+                        style={({ pressed, hovered }: any) => [
+                          s.editStudentButton,
+                          (pressed || hovered) && s.editStudentButtonHover,
+                        ]}
                       >
-                        <Text style={s.editLinkLabel}>Editar dados do aluno</Text>
+                        <Ionicons name="create-outline" size={16} color="#FB7185" />
+                        <Text style={s.editStudentButtonLabel}>Editar dados do aluno</Text>
                       </Pressable>
                     </>
                   )}
@@ -1352,9 +1364,22 @@ const s = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: WEB.divider,
   },
-  editLink: { alignSelf: 'flex-start', marginTop: 14, paddingVertical: 2 },
-  editLinkHover: { opacity: 0.75 },
-  editLinkLabel: { color: WEB.muted, fontFamily: F.bodyM, fontSize: 12, textDecorationLine: 'underline' },
+  editStudentButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    alignSelf: 'flex-start',
+    minHeight: 42,
+    marginTop: 14,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(225, 29, 72, 0.4)',
+    backgroundColor: 'rgba(225, 29, 72, 0.1)',
+  },
+  editStudentButtonHover: { backgroundColor: 'rgba(225, 29, 72, 0.18)' },
+  editStudentButtonLabel: { color: WEB.text, fontFamily: F.bodyM, fontSize: 13 },
 
   readOnly: {
     marginTop: 18,
@@ -1405,18 +1430,6 @@ const s = StyleSheet.create({
     letterSpacing: -0.3,
   },
   historyActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  proBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(225, 29, 72, 0.35)',
-    backgroundColor: 'rgba(225, 29, 72, 0.1)',
-  },
-  proBadgeLabel: { color: WEB.redSoft, fontFamily: F.bodyB, fontSize: 9.5, letterSpacing: 0.4 },
   historyGroup: { marginBottom: 18 },
   historyGroupLabel: {
     color: WEB.dim,

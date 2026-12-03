@@ -85,6 +85,7 @@ export interface Program {
   endDate: string;
   settings: ProgramSettings;
   createdAt: number;
+  publishedAt?: number | null;
 }
 
 export interface Student {

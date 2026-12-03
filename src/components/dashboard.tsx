@@ -1,7 +1,9 @@
 import React from 'react';
 import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { F } from '../theme';
+import type { AttentionEntry } from '../domain/attention';
 
 /** Paleta das telas web (Figma) — compartilhada entre Dashboard e Alunos. */
 export const WEB = {
@@ -25,21 +27,23 @@ const D = WEB;
 
 type Tone = 'default' | 'green' | 'red' | 'amber';
 
-export function MetricCard({ label, value, hint, tone = 'default', compact, style }: {
+export function MetricCard({ label, value, hint, tone = 'default', compact, dense, style }: {
   label: string;
   value: string;
   hint: string;
   tone?: Tone;
   compact?: boolean;
+  dense?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <View style={[s.card, s.metricCard, compact && s.cardCompact, style]}>
-      <Text style={s.metricLabel}>{label}</Text>
+    <View style={[s.card, s.metricCard, compact && s.cardCompact, dense && s.metricCardDense, style]}>
+      <Text style={[s.metricLabel, dense && s.metricLabelDense]}>{label}</Text>
       <Text
         style={[
           s.metricValue,
           compact && s.metricValueCompact,
+          dense && s.metricValueDense,
           tone === 'green' && { color: D.green },
           tone === 'red' && { color: D.red },
           tone === 'amber' && { color: D.amber },
@@ -47,7 +51,7 @@ export function MetricCard({ label, value, hint, tone = 'default', compact, styl
       >
         {value}
       </Text>
-      <Text style={s.metricHint}>{hint}</Text>
+      <Text style={[s.metricHint, dense && s.metricHintDense]}>{hint}</Text>
     </View>
   );
 }
@@ -63,12 +67,28 @@ export function ConsistencyChart({ days, average, compact }: {
   average: number;
   compact?: boolean;
 }) {
+  const plotHeight = compact ? 104 : 132;
+  const viewBoxWidth = Math.max(1, days.length) * 100;
+  const plotTop = 14;
+  const plotBottom = plotHeight - 14;
+  const points = days.map((day, index) => {
+    const pct = Math.max(0, Math.min(100, day.pct));
+    return {
+      day,
+      x: days.length === 1 ? viewBoxWidth / 2 : index * 100 + 50,
+      y: plotBottom - (pct / 100) * (plotBottom - plotTop),
+    };
+  });
+  const linePath = points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
+    .join(' ');
+
   return (
     <View style={[s.card, s.chartCard, compact && s.cardCompact]}>
       <View style={s.cardHead}>
         <View style={s.cardHeadCopy}>
           <Text style={s.cardTitle}>Consistência que vira resultado</Text>
-          <Text style={s.cardSub}>Adesão média dos alunos · últimos 7 dias</Text>
+          <Text style={s.cardSub}>Adesão média dos alunos · semana atual</Text>
         </View>
         <View style={s.averageBlock}>
           <Text style={s.averageValue}>{average}%</Text>
@@ -77,21 +97,73 @@ export function ConsistencyChart({ days, average, compact }: {
       </View>
 
       <View style={[s.chart, compact && s.chartCompact]}>
-        {days.map((day, index) => (
-          <View key={`${day.label}-${index}`} style={s.chartCol}>
-            <View style={[s.chartTrack, compact && s.chartTrackCompact]}>
-              <View
-                style={[
-                  s.chartBar,
-                  { height: `${Math.max(6, Math.min(100, day.pct))}%` },
-                  day.isToday && s.chartBarToday,
-                ]}
+        <View style={[s.chartPlot, { height: plotHeight }]}>
+          <Svg
+            width="100%"
+            height={plotHeight}
+            viewBox={`0 0 ${viewBoxWidth} ${plotHeight}`}
+            preserveAspectRatio="none"
+          >
+            {[plotTop, (plotTop + plotBottom) / 2, plotBottom].map((y) => (
+              <Line
+                key={y}
+                x1={0}
+                y1={y}
+                x2={viewBoxWidth}
+                y2={y}
+                stroke={D.bar}
+                strokeWidth={1}
               />
-            </View>
-            <Text style={[s.chartPct, day.isToday && s.chartPctToday]}>{day.pct}%</Text>
-            <Text style={s.chartLabel}>{day.label}</Text>
+            ))}
+            {linePath ? (
+              <Path
+                d={linePath}
+                fill="none"
+                stroke={D.red}
+                strokeWidth={3}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ) : null}
+            {points.map(({ day, x, y }, index) => (
+              <Circle
+                key={`${day.label}-${index}`}
+                cx={x}
+                cy={y}
+                r={day.isToday ? 5 : 4}
+                fill={day.isToday ? D.red : D.card}
+                stroke={D.red}
+                strokeWidth={2}
+              />
+            ))}
+          </Svg>
+          <View pointerEvents="none" style={s.chartPointLabels}>
+            {points.map(({ day, y }, index) => (
+              <View key={`${day.label}-${index}`} style={s.chartPointLabelCell}>
+                <Text
+                  style={[
+                    s.chartPct,
+                    day.isToday && s.chartPctToday,
+                    { top: y < 24 ? y + 8 : y - 22 },
+                  ]}
+                >
+                  {day.pct}%
+                </Text>
+              </View>
+            ))}
           </View>
-        ))}
+        </View>
+        <View style={s.chartLabels}>
+          {days.map((day, index) => (
+            <Text
+              key={`${day.label}-${index}`}
+              style={[s.chartLabel, day.isToday && s.chartLabelToday]}
+              numberOfLines={1}
+            >
+              {day.label}
+            </Text>
+          ))}
+        </View>
       </View>
     </View>
   );
@@ -106,18 +178,19 @@ export interface AgendaEntry {
   workout: string;
 }
 
-export function TodaySchedule({ entries, subtitle, compact, onOpen }: {
+export function TodaySchedule({ entries, subtitle, compact, dense, onOpen }: {
   entries: AgendaEntry[];
   subtitle: string;
   compact?: boolean;
+  dense?: boolean;
   onOpen: (studentId: string, workoutId: string) => void;
 }) {
   return (
-    <View style={[s.card, s.sideCard, compact && s.cardCompact]}>
-      <Text style={s.cardTitle}>Seu dia em movimento</Text>
-      <Text style={s.cardSub}>{subtitle}</Text>
+    <View style={[s.card, s.sideCard, compact && s.cardCompact, dense && s.agendaCardDense]}>
+      <Text style={[s.cardTitle, dense && s.agendaTitleDense]}>Seu dia em movimento</Text>
+      <Text style={[s.cardSub, dense && s.agendaSubDense]}>{subtitle}</Text>
 
-      <View style={s.agendaList}>
+      <View style={[s.agendaList, dense && s.agendaListDense]}>
         {entries.map((entry, index) => (
           <Pressable
             key={entry.id}
@@ -126,14 +199,15 @@ export function TodaySchedule({ entries, subtitle, compact, onOpen }: {
             accessibilityLabel={`Abrir ${entry.name}`}
             style={({ pressed, hovered }: any) => [
               s.agendaRow,
+              dense && s.agendaRowDense,
               index > 0 && s.rowDivider,
               (hovered || pressed) && s.rowHover,
             ]}
           >
-            <Text style={s.agendaTime}>{entry.time}</Text>
+            <Text style={[s.agendaTime, dense && s.agendaTimeDense]}>{entry.time}</Text>
             <View style={s.agendaCopy}>
-              <Text style={s.agendaName} numberOfLines={1}>{entry.name}</Text>
-              <Text style={s.agendaWorkout} numberOfLines={1}>{entry.workout}</Text>
+              <Text style={[s.agendaName, dense && s.agendaNameDense]} numberOfLines={1}>{entry.name}</Text>
+              <Text style={[s.agendaWorkout, dense && s.agendaWorkoutDense]} numberOfLines={1}>{entry.workout}</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={D.dim} />
           </Pressable>
@@ -150,18 +224,11 @@ export function TodaySchedule({ entries, subtitle, compact, onOpen }: {
   );
 }
 
-export interface AttentionEntry {
-  id: string;
-  workoutId: string;
-  title: string;
-  meta: string;
-}
-
 export function AttentionList({ entries, total, compact, onReview }: {
   entries: AttentionEntry[];
   total: number;
   compact?: boolean;
-  onReview: (workoutId: string) => void;
+  onReview: (studentId: string) => void;
 }) {
   return (
     <View style={[s.card, s.attentionCard, compact && s.cardCompact]}>
@@ -169,7 +236,7 @@ export function AttentionList({ entries, total, compact, onReview }: {
         <Text style={[s.cardTitle, s.attentionTitle]}>Precisam da sua atenção</Text>
         {total > 0 && (
           <View style={s.badge}>
-            <Text style={s.badgeText}>{total} {total === 1 ? 'revisão' : 'revisões'}</Text>
+            <Text style={s.badgeText}>{total} {total === 1 ? 'aluno' : 'alunos'}</Text>
           </View>
         )}
       </View>
@@ -178,9 +245,9 @@ export function AttentionList({ entries, total, compact, onReview }: {
         {entries.map((entry, index) => (
           <Pressable
             key={entry.id}
-            onPress={() => onReview(entry.workoutId)}
+            onPress={() => onReview(entry.studentId)}
             accessibilityRole="button"
-            accessibilityLabel={`Revisar ${entry.title}`}
+            accessibilityLabel={`Ver ${entry.studentName}: ${entry.meta}`}
             style={({ pressed, hovered }: any) => [
               s.attentionRow,
               index > 0 && s.rowDivider,
@@ -189,17 +256,17 @@ export function AttentionList({ entries, total, compact, onReview }: {
           >
             <Text style={s.attentionNumber}>{String(index + 1).padStart(2, '0')}</Text>
             <View style={s.attentionCopy}>
-              <Text style={s.attentionItemTitle} numberOfLines={1}>{entry.title}</Text>
+              <Text style={s.attentionItemTitle} numberOfLines={1}>{entry.studentName}</Text>
               <Text style={s.attentionMeta} numberOfLines={1}>{entry.meta}</Text>
             </View>
-            <Text style={s.reviewLink}>Revisar →</Text>
+            <Text style={s.reviewLink}>Ver aluno →</Text>
           </Pressable>
         ))}
 
         {!entries.length && (
           <View style={s.empty}>
             <Ionicons name="checkmark-circle-outline" size={24} color={D.green} />
-            <Text style={s.emptyText}>Nenhum treino precisa de revisão agora.</Text>
+            <Text style={s.emptyText}>Nenhum treino previsto ficou pendente nos últimos 7 dias.</Text>
           </View>
         )}
       </View>
@@ -289,6 +356,9 @@ const s = StyleSheet.create({
     marginTop: 10,
   },
   metricValueCompact: { fontSize: 28, marginTop: 8 },
+  metricCardDense: { padding: 6, borderRadius: 12 },
+  metricLabelDense: { fontSize: 12, lineHeight: 14 },
+  metricValueDense: { fontSize: 24, lineHeight: 27, letterSpacing: -0.3, marginTop: 4 },
   metricHint: {
     color: D.dim,
     fontFamily: F.body,
@@ -296,6 +366,7 @@ const s = StyleSheet.create({
     lineHeight: 17,
     marginTop: 8,
   },
+  metricHintDense: { fontSize: 10.5, lineHeight: 13, marginTop: 3 },
 
   /* Gráfico --------------------------------------------------------------- */
   chartCard: { minWidth: 0 },
@@ -314,44 +385,40 @@ const s = StyleSheet.create({
     marginTop: 2,
   },
   chart: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 10,
     marginTop: 26,
   },
-  chartCompact: { marginTop: 18, gap: 6 },
-  chartCol: { flex: 1, alignItems: 'center', gap: 8, minWidth: 0 },
-  chartTrack: {
-    width: '100%',
-    height: 132,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
+  chartCompact: { marginTop: 18 },
+  chartPlot: { position: 'relative', width: '100%' },
+  chartPointLabels: {
+    ...StyleSheet.absoluteFillObject,
+    flexDirection: 'row',
   },
-  chartTrackCompact: { height: 104 },
-  chartBar: {
-    width: '58%',
-    maxWidth: 46,
-    minHeight: 6,
-    borderRadius: 6,
-    backgroundColor: D.bar,
-  },
-  chartBarToday: { backgroundColor: D.red },
+  chartPointLabelCell: { flex: 1, position: 'relative', alignItems: 'center' },
   chartPct: {
+    position: 'absolute',
     color: D.muted,
     fontFamily: F.bodyM,
     fontSize: 11.5,
   },
   chartPctToday: { color: D.redSoft, fontFamily: F.bodyS },
+  chartLabels: { flexDirection: 'row', marginTop: 6 },
   chartLabel: {
+    flex: 1,
     color: D.dim,
     fontFamily: F.bodyS,
     fontSize: 10.5,
     letterSpacing: 0.9,
+    textAlign: 'center',
   },
+  chartLabelToday: { color: D.redSoft },
 
   /* Agenda ---------------------------------------------------------------- */
   sideCard: { minWidth: 0 },
+  agendaCardDense: { padding: 8, borderRadius: 12 },
+  agendaTitleDense: { fontSize: 16 },
+  agendaSubDense: { fontSize: 12.5, lineHeight: 16, marginTop: 2 },
   agendaList: { marginTop: 8 },
+  agendaListDense: { marginTop: 2 },
   agendaRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -361,6 +428,7 @@ const s = StyleSheet.create({
     marginHorizontal: -8,
     borderRadius: 10,
   },
+  agendaRowDense: { gap: 8, paddingVertical: 4, paddingHorizontal: 6, marginHorizontal: -6 },
   rowDivider: { borderTopWidth: 1, borderTopColor: D.divider },
   rowHover: { backgroundColor: D.hover },
   agendaTime: {
@@ -369,18 +437,21 @@ const s = StyleSheet.create({
     fontFamily: F.bodyS,
     fontSize: 13.5,
   },
+  agendaTimeDense: { width: 42, fontSize: 13 },
   agendaCopy: { flex: 1, minWidth: 0 },
   agendaName: {
     color: D.text,
     fontFamily: F.bodyS,
     fontSize: 14,
   },
+  agendaNameDense: { fontSize: 14 },
   agendaWorkout: {
     color: D.muted,
     fontFamily: F.body,
     fontSize: 12.5,
     marginTop: 2,
   },
+  agendaWorkoutDense: { fontSize: 12.5, marginTop: 1 },
 
   /* Revisões -------------------------------------------------------------- */
   attentionCard: { minWidth: 0 },

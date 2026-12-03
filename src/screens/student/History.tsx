@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  Pressable, ScrollView, SectionList, StyleSheet, Text, View,
+  Pressable, SectionList, StyleSheet, Text, View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -9,6 +9,7 @@ import { F } from '../../theme';
 import { useApp } from '../../state/appStore';
 import { fmtVol, monthShort } from '../../domain/library';
 import { Session, Workout } from '../../domain/types';
+import { openModal } from '../../state/uiStore';
 
 type Filter = 'all' | '7d' | 'month' | 'strength' | 'hypertrophy';
 
@@ -120,8 +121,11 @@ function SessionCard({ session, programName, onPress }: {
 export default function History() {
   const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
-  const { students, sessions, workouts, programs, activeStudentId } = useApp();
+  const { students, sessions, workouts, programs, activeStudentId, role, coach } = useApp();
   const [filter, setFilter] = React.useState<Filter>('all');
+  const historyLocked = role === 'coach'
+    && coach.subscriptionTier !== 'pro'
+    && coach.subscriptionTier !== 'premium';
 
   const st = students.find((s) => s.id === activeStudentId) ?? students[0];
   const mine = React.useMemo(
@@ -154,6 +158,43 @@ export default function History() {
 
   const sections = React.useMemo(() => buildSections(filtered), [filtered]);
 
+  if (historyLocked) {
+    return (
+      <View style={hs.root}>
+        <View style={[hs.header, { paddingTop: insets.top + 12 }]}>
+          <Pressable
+            onPress={() => nav.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel="Voltar"
+            style={({ pressed }) => [hs.backButton, pressed && hs.pressed]}
+          >
+            <Ionicons name="arrow-back" size={17} color="#8E8E93" />
+            <Text style={hs.backLabel}>Voltar</Text>
+          </Pressable>
+          <Text style={hs.title}>Histórico</Text>
+          <Text style={hs.subtitle}>Sua jornada até aqui.</Text>
+        </View>
+        <View style={hs.lockedContent}>
+          <View style={hs.emptyIcon}>
+            <Ionicons name="lock-closed" size={28} color="#E8112D" />
+          </View>
+          <Text style={hs.emptyTitle}>Histórico completo exclusivo do Pro</Text>
+          <Text style={hs.emptyBody}>
+            Desbloqueie as sessões completas e acompanhe a evolução dos seus alunos.
+          </Text>
+          <Pressable
+            onPress={() => openModal({ type: 'loadHistoryPaywall' })}
+            accessibilityRole="button"
+            style={({ pressed }) => [hs.upgradeButton, pressed && hs.pressed]}
+          >
+            <Text style={hs.upgradeButtonLabel}>Conhecer planos</Text>
+            <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={hs.root}>
       <View style={[hs.header, { paddingTop: insets.top + 12 }]}>
@@ -170,12 +211,7 @@ export default function History() {
         <Text style={hs.subtitle}>Sua jornada até aqui.</Text>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={hs.filterRow}
-        style={hs.filterScroll}
-      >
+      <View style={hs.filterRow}>
         {FILTERS.map((item) => {
           const active = item.key === filter;
           return (
@@ -190,9 +226,10 @@ export default function History() {
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
 
       <SectionList
+        style={hs.listViewport}
         sections={sections}
         keyExtractor={(item) => item.id}
         stickySectionHeadersEnabled
@@ -229,8 +266,10 @@ const hs = StyleSheet.create({
   backLabel: { color: '#8E8E93', fontFamily: F.body, fontSize: 13 },
   title: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 24, fontWeight: '700', lineHeight: 30 },
   subtitle: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, marginTop: 4 },
-  filterScroll: { flexGrow: 0, marginBottom: 24 },
-  filterRow: { paddingHorizontal: 16, gap: 8, paddingTop: 14, paddingBottom: 2 },
+  filterRow: {
+    flexDirection: 'row', flexWrap: 'wrap',
+    paddingHorizontal: 16, gap: 8, paddingTop: 14, paddingBottom: 2, marginBottom: 24,
+  },
   chip: {
     height: 34, paddingHorizontal: 15, borderRadius: 20,
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
@@ -240,7 +279,8 @@ const hs = StyleSheet.create({
   chipLabel: { color: '#8E8E93', fontFamily: F.bodyS, fontSize: 12.5 },
   chipLabelActive: { color: '#FFFFFF' },
   pressed: { opacity: 0.8 },
-  list: { paddingHorizontal: 16 },
+  listViewport: { flex: 1, minHeight: 0, width: '100%' },
+  list: { flexGrow: 1, paddingHorizontal: 16 },
   listBottom: { paddingBottom: 90 },
   sectionHeader: { backgroundColor: '#0A0B0E', paddingTop: 10, paddingBottom: 8 },
   sectionLabel: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 12, letterSpacing: 0.8, textTransform: 'uppercase' },
@@ -281,4 +321,10 @@ const hs = StyleSheet.create({
   },
   emptyTitle: { color: '#D1D5DB', fontFamily: F.bodyS, fontSize: 14, textAlign: 'center', marginTop: 16 },
   emptyBody: { color: '#8E8E93', fontFamily: F.body, fontSize: 12.5, textAlign: 'center', marginTop: 6, lineHeight: 18 },
+  lockedContent: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingBottom: 48 },
+  upgradeButton: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    minHeight: 44, marginTop: 20, paddingHorizontal: 18, borderRadius: 10, backgroundColor: '#E8112D',
+  },
+  upgradeButtonLabel: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 13 },
 });

@@ -291,14 +291,26 @@ export default function StudentDetail() {
               <Chip label={`${st.goal} • ${streak} dias de sequência`} />
             </Row>
             {role === 'coach' && (
-              <Btn
-                label="Ver evolução"
-                icon="stats-chart-outline"
-                size="sm"
-                variant="secondary"
-                style={ss.evolutionButton}
-                onPress={() => nav.navigate('Progress', { studentId: st.id })}
-              />
+              <View style={ss.profileActionRow}>
+                <Btn
+                  label="Ver evolução"
+                  icon="stats-chart-outline"
+                  size="sm"
+                  variant="secondary"
+                  style={ss.evolutionButton}
+                  onPress={() => nav.navigate('Progress', { studentId: st.id })}
+                />
+                {st.status !== 'pendente' && (
+                  <Btn
+                    label={st.status === 'pausado' ? 'Reativar aluno' : 'Pausar aluno'}
+                    icon={st.status === 'pausado' ? 'play-outline' : 'pause-outline'}
+                    size="sm"
+                    variant="quiet"
+                    style={ss.evolutionButton}
+                    onPress={askPause}
+                  />
+                )}
+              </View>
             )}
           </View>
         </Row>
@@ -449,18 +461,18 @@ export default function StudentDetail() {
           <Row gap={8} style={ss.sessionsHeader}>
             <Text style={ss.sessionsTitle}>Sessões</Text>
             <Row gap={6} style={ss.sessionsActions}>
-              {historyLocked ? (
-                <Row gap={3} style={ss.proBadge}>
-                  <Ionicons name="lock-closed" size={10} color="#E8112D" />
-                  <Text style={ss.proBadgeLabel}>Pro</Text>
-                </Row>
-              ) : null}
               <Btn
-                label="Abrir histórico"
-                icon="chevron-forward"
+                label={historyLocked ? 'Desbloquear histórico' : 'Abrir histórico'}
+                icon={historyLocked ? 'lock-closed' : 'chevron-forward'}
                 size="sm"
                 variant="quiet"
-                onPress={() => nav.navigate('History')}
+                onPress={() => {
+                  if (historyLocked) {
+                    openModal({ type: 'loadHistoryPaywall' });
+                    return;
+                  }
+                  nav.navigate('History');
+                }}
               />
             </Row>
           </Row>
@@ -564,23 +576,6 @@ export default function StudentDetail() {
 
               <View style={ss.notesActions}>
                 <Pressable
-                  onPress={askPause}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [ss.secondaryButton, pressed && ss.secondaryPressed]}
-                >
-                  <View style={ss.secondaryInner}>
-                    <Ionicons
-                      name={st.status === 'pausado' ? 'play-outline' : 'pause-outline'}
-                      size={17}
-                      color="#FFFFFF"
-                    />
-                    <Text style={ss.secondaryLabel} numberOfLines={1}>
-                      {st.status === 'pausado' ? 'Reativar aluno' : 'Pausar aluno'}
-                    </Text>
-                  </View>
-                </Pressable>
-
-                <Pressable
                   onPress={askDelete}
                   accessibilityRole="button"
                   style={({ pressed }) => [ss.secondaryButton, ss.deleteButton, pressed && ss.secondaryPressed]}
@@ -601,9 +596,11 @@ export default function StudentDetail() {
               <Pressable
                 onPress={() => openModal({ type: 'studentForm', id: st.id })}
                 accessibilityRole="button"
-                style={ss.editStudentLink}
+                accessibilityLabel="Editar dados do aluno"
+                style={({ pressed }) => [ss.editStudentButton, pressed && ss.editStudentButtonPressed]}
               >
-                <Text style={ss.editStudentLabel}>Editar dados do aluno</Text>
+                <Ionicons name="create-outline" size={16} color="#FB7185" />
+                <Text style={ss.editStudentButtonLabel}>Editar dados do aluno</Text>
               </Pressable>
             </>
           ) : (
@@ -722,19 +719,6 @@ const ss = StyleSheet.create({
   },
   sessionsActions: {
     alignItems: 'center',
-  },
-  proBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#E8112D',
-    backgroundColor: '#141519',
-  },
-  proBadgeLabel: {
-    color: '#E8112D', fontFamily: F.bodyS, fontSize: 10, fontWeight: '700',
   },
   sessionsTitle: {
     fontFamily: F.disp,
@@ -880,15 +864,25 @@ const ss = StyleSheet.create({
     fontSize: 12,
     marginTop: 16,
   },
-  editStudentLink: {
+  editStudentButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
     alignSelf: 'flex-start',
-    paddingVertical: 10,
-    marginTop: 4,
+    minHeight: 42,
+    paddingHorizontal: 14,
+    marginTop: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(225, 29, 72, 0.4)',
+    backgroundColor: 'rgba(225, 29, 72, 0.1)',
   },
-  editStudentLabel: {
-    color: '#8E8E93',
+  editStudentButtonPressed: { backgroundColor: 'rgba(225, 29, 72, 0.18)' },
+  editStudentButtonLabel: {
+    color: '#FFFFFF',
     fontFamily: F.bodyS,
-    fontSize: 12,
+    fontSize: 13,
   },
   readOnlyCard: {
     backgroundColor: '#141519',
@@ -915,9 +909,9 @@ const ss = StyleSheet.create({
   profileInfo: { flex: 1, minWidth: 0 },
   profileSince: { marginTop: 0 },
   profileChips: { marginTop: 5, flexWrap: 'wrap' },
+  profileActionRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 },
   evolutionButton: {
     alignSelf: 'flex-start',
-    marginTop: 6,
     minHeight: 32,
     paddingVertical: 5,
   },

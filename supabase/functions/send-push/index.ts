@@ -178,6 +178,36 @@ async function handleSession(record: Row) {
   });
 }
 
+async function handleWorkoutPublication(record: Row) {
+  const student = await studentById(record.student_id);
+  if (!student?.profile_id) return;
+
+  await pushToProfile(student.profile_id, {
+    title: 'Novo treino disponível',
+    body: String(record.title ?? 'Seu personal publicou um treino.'),
+    channelId: 'workouts',
+    data: {
+      screen: 'WorkoutDetail',
+      workoutId: record.id,
+      url: `vsfit://workout/${record.id}`,
+    },
+  });
+}
+
+async function handleProgramPublication(record: Row) {
+  if (!record.student_id) return;
+  await pushToProfile(String(record.student_id), {
+    title: 'Novo programa disponível',
+    body: String(record.name ?? 'Seu personal publicou um programa.'),
+    channelId: 'workouts',
+    data: {
+      screen: 'Plans',
+      programId: record.id,
+      url: 'vsfit://plans',
+    },
+  });
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -195,6 +225,8 @@ Deno.serve(async (request) => {
     const record = payload.record ?? {};
     if (payload.type === 'message') await handleMessage(record);
     else if (payload.type === 'session') await handleSession(record);
+    else if (payload.type === 'workout_publication') await handleWorkoutPublication(record);
+    else if (payload.type === 'program_publication') await handleProgramPublication(record);
     else return json({ error: 'Unknown event type' }, 400);
     return json({ ok: true });
   } catch (error) {

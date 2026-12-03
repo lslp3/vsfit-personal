@@ -90,6 +90,11 @@ export default function CreateProgramModal({ id }: { id?: string }) {
       endDate: dKey(endDate),
       settings: { allow_pdf_download: allowPdf, auto_delete_expired: autoDelete },
       createdAt: existing?.createdAt ?? Date.now(),
+      publishedAt: studentId
+        ? existing?.studentId === studentId
+          ? existing.publishedAt ?? existing.createdAt
+          : Date.now()
+        : null,
     };
     try {
       await upsertProgram(program);

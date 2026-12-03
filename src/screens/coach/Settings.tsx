@@ -37,13 +37,13 @@ export default function Settings() {
     ? `Válido até ${new Date(coach.subscriptionExpiresAt).toLocaleDateString('pt-BR')}`
     : 'Sem data de expiração';
 
-  const activeCount = students.filter((student) => student.status === 'ativo').length;
+  const studentCount = students.length;
   const limitText = isUnlimitedStudents(studentLimit)
-    ? `${activeCount} alunos • ilimitados`
-    : `${activeCount} de ${studentLimit} alunos`;
+    ? `${studentCount} alunos cadastrados • ilimitados`
+    : `${studentCount} de ${studentLimit} vagas ocupadas`;
   const usage = isUnlimitedStudents(studentLimit)
     ? 0
-    : Math.max(0, Math.min(100, Math.round((activeCount / studentLimit) * 100)));
+    : Math.max(0, Math.min(100, Math.round((studentCount / studentLimit) * 100)));
   const usageFill = React.useMemo(
     () => StyleSheet.create({ fill: { width: `${usage}%` } }).fill,
     [usage],

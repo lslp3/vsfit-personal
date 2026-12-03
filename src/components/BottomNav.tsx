@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { Platform, View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { C, F, R, T } from '../theme';
 import { haptic } from '../services/native';
@@ -54,7 +54,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: F.bodyS,
-    fontSize: 10.5,
+    fontSize: Platform.select({ android: 11.5, default: 10.5 }),
     color: C.dim,
   },
   labelActive: {

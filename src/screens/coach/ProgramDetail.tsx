@@ -21,6 +21,17 @@ const DAY_LABEL: Record<string, string> = {
   friday: 'Sex', saturday: 'Sáb', sunday: 'Dom',
 };
 
+const DAY_CARD_STYLE: Record<string, { accent: string; background: string }> = {
+  monday: { accent: '#E11D48', background: 'rgba(225, 29, 72, 0.15)' },
+  tuesday: { accent: '#3B82F6', background: 'rgba(59, 130, 246, 0.15)' },
+  wednesday: { accent: '#22C55E', background: 'rgba(34, 197, 94, 0.15)' },
+  thursday: { accent: '#F59E0B', background: 'rgba(245, 158, 11, 0.15)' },
+  friday: { accent: '#A855F7', background: 'rgba(168, 85, 247, 0.15)' },
+  saturday: { accent: '#6B7280', background: 'rgba(107, 114, 128, 0.15)' },
+  sunday: { accent: '#6B7280', background: 'rgba(107, 114, 128, 0.15)' },
+  default: { accent: '#6B7280', background: 'rgba(107, 114, 128, 0.15)' },
+};
+
 export default function ProgramDetail() {
   const nav = useNavigation<any>();
   const route = useRoute<any>();
@@ -112,14 +123,16 @@ export default function ProgramDetail() {
 
       {list.length ? (
         <View style={pd.list}>
-          {list.map((workout) => (
-            <WorkoutRow
-              key={workout.id}
-              workout={workout}
-              onEdit={() => nav.navigate('Builder', { id: workout.id, programId: program.id })}
-              onStart={() => start(workout)}
-              onDelete={() => deleteWorkout(workout.id)}
-            />
+          {list.map((workout, index) => (
+            <React.Fragment key={workout.id}>
+              <WorkoutRow
+                workout={workout}
+                onEdit={() => nav.navigate('Builder', { id: workout.id, programId: program.id })}
+                onStart={() => start(workout)}
+                onDelete={() => deleteWorkout(workout.id)}
+              />
+              {index < list.length - 1 && <View style={pd.divider} />}
+            </React.Fragment>
           ))}
         </View>
       ) : (
@@ -154,30 +167,81 @@ function WorkoutRow({ workout, onEdit, onStart, onDelete }: {
   onStart: () => void;
   onDelete: () => void;
 }) {
+  const day = workout.dayOfWeek ?? '';
+  const dayLabel = day ? DAY_LABEL[day] ?? day : 'Livre';
+  const dayStyle = DAY_CARD_STYLE[day] ?? DAY_CARD_STYLE.default;
+  const letter = workout.title.match(/\b([A-Z])\b/i)?.[1]?.toUpperCase();
+  const duration = estMinutes(workout.items);
+  const durationLabel = Number.isFinite(duration) ? `~${duration} min` : '— min';
+
   return (
-    <View style={pd.card}>
-      <View style={pd.cardTop}>
-        <View style={pd.cardCopy}>
-          <Text style={pd.cardTitle} numberOfLines={1}>{workout.title || 'Treino sem nome'}</Text>
-          <Text style={pd.cardMeta}>
-            {`${workout.dayOfWeek ? DAY_LABEL[workout.dayOfWeek] ?? workout.dayOfWeek : 'Livre'} · ${workout.items.length} exercícios · ~${estMinutes(workout.items)} min`}
+    <View style={[pd.card, { borderLeftColor: dayStyle.accent }]}>
+      <View style={[pd.dayIcon, { backgroundColor: dayStyle.background }]}>
+        {letter ? (
+          <Text style={pd.dayLetter}>{letter}</Text>
+        ) : (
+          <Ionicons name="barbell" size={20} color={dayStyle.accent} />
+        )}
+      </View>
+
+      <View style={pd.cardCopy}>
+        <Text style={pd.cardTitle} numberOfLines={1}>
+          {workout.title || 'Treino sem nome'}
+        </Text>
+
+        <View style={pd.cardMeta}>
+          <Text style={pd.metaText}>{dayLabel}</Text>
+          <Text style={pd.metaSeparator}>•</Text>
+          <Text style={pd.metaText}>
+            {`${workout.items.length} ${workout.items.length === 1 ? 'exercício' : 'exercícios'}`}
           </Text>
+          <Text style={pd.metaSeparator}>•</Text>
+          <Text style={pd.metaText}>{durationLabel}</Text>
         </View>
-        <Pressable onPress={onEdit} accessibilityRole="button" accessibilityLabel="Editar treino" hitSlop={8} style={pd.iconButton}>
-          <Ionicons name="create-outline" size={19} color="#8E8E93" />
-        </Pressable>
-        <Pressable onPress={onDelete} accessibilityRole="button" accessibilityLabel="Excluir treino" hitSlop={8} style={pd.iconButton}>
-          <Ionicons name="trash-outline" size={19} color="#E8112D" />
+
+        <Pressable
+          onPress={onStart}
+          accessibilityRole="button"
+          accessibilityLabel={`Executar ${workout.title || 'treino'}`}
+          style={({ pressed }) => [pd.startButton, pressed && pd.startButtonPressed]}
+        >
+          <Ionicons name="play-circle" size={14} color="#22C55E" />
+          <Text style={pd.startLabel}>Executar</Text>
         </Pressable>
       </View>
-      <Pressable
-        onPress={onStart}
-        accessibilityRole="button"
-        style={({ pressed }) => [pd.startButton, pressed && pd.pressed]}
-      >
-        <Ionicons name="play" size={14} color="#22C55E" />
-        <Text style={pd.startLabel}>Executar treino</Text>
-      </Pressable>
+
+      <View style={pd.actions}>
+        <Pressable
+          onPress={onEdit}
+          accessibilityRole="button"
+          accessibilityLabel="Editar treino"
+          hitSlop={8}
+          style={({ pressed, hovered }: any) => [pd.iconButton, (pressed || hovered) && pd.editButtonActive]}
+        >
+          {({ pressed, hovered }: any) => (
+            <Ionicons
+              name="create-outline"
+              size={20}
+              color={pressed || hovered ? '#FFFFFF' : '#6B7280'}
+            />
+          )}
+        </Pressable>
+        <Pressable
+          onPress={onDelete}
+          accessibilityRole="button"
+          accessibilityLabel="Excluir treino"
+          hitSlop={8}
+          style={({ pressed, hovered }: any) => [pd.iconButton, (pressed || hovered) && pd.deleteButtonActive]}
+        >
+          {({ pressed, hovered }: any) => (
+            <Ionicons
+              name="trash-outline"
+              size={20}
+              color={pressed || hovered ? '#E11D48' : '#6B7280'}
+            />
+          )}
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -219,21 +283,55 @@ const pd = StyleSheet.create({
     paddingHorizontal: 14, borderRadius: 20, backgroundColor: '#E8112D',
   },
   addButtonLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 13 },
-  list: { gap: 10 },
+  list: { gap: 0 },
   card: {
-    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
-    borderRadius: 16, padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    backgroundColor: '#13151A',
+    borderLeftWidth: 3,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
   },
-  cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  dayIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayLetter: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 18, fontWeight: '700' },
   cardCopy: { flex: 1, minWidth: 0 },
-  cardTitle: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 16 },
-  cardMeta: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, marginTop: 5 },
-  iconButton: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
-  startButton: {
-    marginTop: 12, minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    borderRadius: 18, backgroundColor: 'rgba(34,197,94,0.12)', borderWidth: 1, borderColor: 'rgba(34,197,94,0.3)',
+  cardTitle: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 15, fontWeight: '700', marginBottom: 4 },
+  cardMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  metaText: { color: '#9CA3AF', fontFamily: F.body, fontSize: 12 },
+  metaSeparator: { color: '#4B5563', fontFamily: F.body, fontSize: 12 },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 8,
   },
+  iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', padding: 4 },
+  editButtonActive: { backgroundColor: 'rgba(255,255,255,0.03)' },
+  deleteButtonActive: { backgroundColor: 'rgba(225, 29, 72, 0.12)' },
+  startButton: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(34, 197, 94, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(34, 197, 94, 0.3)',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginTop: 10,
+  },
+  startButtonPressed: { backgroundColor: 'rgba(34, 197, 94, 0.2)' },
   startLabel: { color: '#22C55E', fontFamily: F.bodyS, fontSize: 12 },
+  divider: { height: 1, backgroundColor: '#1E2128', marginVertical: 4 },
   empty: {
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30', borderRadius: 16,
     padding: 28, alignItems: 'center',

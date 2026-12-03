@@ -28,6 +28,8 @@ export const repo: Repo = hasSupabase ? remoteRepo : localRepo;
 const COACH_AVATAR_KEY = 'vsfit.coach.avatar';
 /** Marca ate quando os avisos de sessao finalizada ja foram vistos pelo personal. */
 const NOTIFICATIONS_SEEN_KEY = 'vsfit.notifications.seenAt';
+const DISMISSED_NOTIFICATIONS_KEY = 'vsfit.notifications.dismissed';
+const READ_SESSION_ALERTS_KEY = 'vsfit.notifications.readSessions';
 
 interface AppState extends AppData {
   ready: boolean;
@@ -40,6 +42,8 @@ interface AppState extends AppData {
   coachAvatarUri: string | null;
   /** Sessoes com ts maior que isso sao consideradas avisos novos para o personal. */
   notificationSeenAt: number;
+  dismissedNotificationIds: string[];
+  readSessionAlertIds: string[];
   /** Ultima resposta do gateway (hoje simulada) para futura integração de pagamento. */
   subscriptionCheckout: SubscriptionCheckout | null;
   bootstrap: () => Promise<void>;
@@ -68,7 +72,10 @@ interface AppState extends AppData {
   syncThread: (studentId: string) => Promise<void>;
   /** Atualiza mensagens/sessoes do painel e marca os avisos de sessao como vistos. */
   syncInbox: () => Promise<void>;
+  syncStudentUpdates: () => Promise<void>;
   markSessionAlertsSeen: () => Promise<void>;
+  markSessionAlertRead: (id: string) => Promise<void>;
+  dismissNotifications: (ids: string[]) => Promise<void>;
   markMessagesDelivered: (studentId: string) => Promise<void>;
   markMessagesRead: (studentId: string) => Promise<void>;
   markMyMessagesDelivered: () => Promise<void>;
@@ -91,6 +98,18 @@ function uniqueById<T extends { id: string }>(items: T[]): T[] {
   });
 }
 
+function parseStoredIds(value: string | null, label: string): string[] {
+  if (!value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed.filter((id): id is string => typeof id === 'string');
+    console.warn(`O estado salvo de ${label} é inválido.`);
+  } catch (error) {
+    console.warn(`Não foi possível ler ${label}:`, error);
+  }
+  return [];
+}
+
 export const useApp = create<AppState>((set, get) => ({
   ...blank,
   ready: false,
@@ -101,6 +120,8 @@ export const useApp = create<AppState>((set, get) => ({
   mode: hasSupabase ? 'supabase' : 'demo',
   coachAvatarUri: null,
   notificationSeenAt: Date.now(),
+  dismissedNotificationIds: [],
+  readSessionAlertIds: [],
   subscriptionCheckout: null,
 
   async bootstrap() {
@@ -136,9 +157,16 @@ export const useApp = create<AppState>((set, get) => ({
       if (!storedSeenAt) {
         await AsyncStorage.setItem(NOTIFICATIONS_SEEN_KEY, String(notificationSeenAt)).catch(() => {});
       }
+      const [storedDismissedNotifications, storedReadSessions] = await Promise.all([
+        AsyncStorage.getItem(DISMISSED_NOTIFICATIONS_KEY).catch(() => null),
+        AsyncStorage.getItem(READ_SESSION_ALERTS_KEY).catch(() => null),
+      ]);
+      const dismissedNotificationIds = parseStoredIds(storedDismissedNotifications, 'notificações dispensadas');
+      const readSessionAlertIds = parseStoredIds(storedReadSessions, 'sessões lidas');
       set({
         ...d, role: d.role ?? 'coach', ready: true, error: null,
         activeStudentId: first?.id ?? null, coachAvatarUri, notificationSeenAt,
+        dismissedNotificationIds, readSessionAlertIds,
       });
     } catch (e: any) {
       if (attempt !== bootstrapAttempt) return;
@@ -157,8 +185,8 @@ export const useApp = create<AppState>((set, get) => ({
     if (!existing && get().mode === 'supabase' && get().role === 'coach') {
       const tier = get().coach.subscriptionTier ?? 'free';
       const limit = SUBSCRIPTION_LIMITS[tier];
-      const activeCount = get().students.filter((s) => s.status === 'ativo').length;
-      if (activeCount >= limit) {
+      const studentCount = get().students.length;
+      if (studentCount >= limit) {
         throw new Error(`Seu plano ${tier.toUpperCase()} permite ${studentLimitLabel(limit).toLocaleLowerCase('pt-BR')}. Faça upgrade para adicionar mais.`);
       }
     }
@@ -170,8 +198,8 @@ export const useApp = create<AppState>((set, get) => ({
           name: input.name, 
           email: input.email ?? '', 
           goal: input.goal ?? 'Hipertrofia',
-          status: input.status ?? 'pendente', 
-          adherence: input.status === 'ativo' ? 100 : null,
+          status: 'pendente',
+          adherence: null,
           code: newInviteCode(input.name), 
           notes: input.notes ?? '', 
           since: todayKey(),
@@ -268,7 +296,7 @@ export const useApp = create<AppState>((set, get) => ({
 
   async toggleStudentStatus(id) {
     const s = get().students.find((x) => x.id === id);
-    if (!s) return;
+    if (!s || s.status === 'pendente') return;
     const next = { ...s, status: (s.status === 'pausado' ? 'ativo' : 'pausado') as Student['status'] };
     set({ students: get().students.map((x) => (x.id === id ? next : x)) });
     await repo.saveStudent(next);
@@ -487,10 +515,43 @@ export const useApp = create<AppState>((set, get) => ({
     }
   },
 
+  async syncStudentUpdates() {
+    if (get().role !== 'student') return;
+    try {
+      const updates = await repo.loadStudentUpdates();
+      if (get().role !== 'student') return;
+      set({
+        programs: uniqueById(updates.programs),
+        workouts: uniqueById(updates.workouts),
+      });
+    } catch (error) {
+      console.warn('Não foi possível sincronizar os treinos e programas do aluno:', error);
+    }
+  },
+
   async markSessionAlertsSeen() {
     const now = Date.now();
-    set({ notificationSeenAt: now });
-    await AsyncStorage.setItem(NOTIFICATIONS_SEEN_KEY, String(now)).catch(() => {});
+    await Promise.all([
+      AsyncStorage.setItem(NOTIFICATIONS_SEEN_KEY, String(now)),
+      AsyncStorage.setItem(READ_SESSION_ALERTS_KEY, '[]'),
+    ]);
+    set({ notificationSeenAt: now, readSessionAlertIds: [] });
+  },
+
+  async markSessionAlertRead(id) {
+    const readSessionAlertIds = Array.from(new Set([...get().readSessionAlertIds, id]));
+    await AsyncStorage.setItem(READ_SESSION_ALERTS_KEY, JSON.stringify(readSessionAlertIds));
+    set({ readSessionAlertIds });
+  },
+
+  async dismissNotifications(ids) {
+    if (!ids.length) return;
+    const dismissedNotificationIds = Array.from(new Set([
+      ...get().dismissedNotificationIds,
+      ...ids,
+    ]));
+    await AsyncStorage.setItem(DISMISSED_NOTIFICATIONS_KEY, JSON.stringify(dismissedNotificationIds));
+    set({ dismissedNotificationIds });
   },
 
   async markMessagesDelivered(studentId) {
