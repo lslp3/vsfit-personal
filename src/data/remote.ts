@@ -164,7 +164,7 @@ export const remoteRepo: Repo = {
         coachProfile = coachRows[0];
       } else if (studentRow.coach_id) {
         const { data: fallback } = await sb()
-          .from('profiles').select('id, name, email, cref, avatar_url')
+          .from('profiles').select('id, name, email, cref, avatar_url, brand_name, brand_logo_url, brand_primary_color, brand_secondary_color, subscription_tier, subscription_expires_at')
           .eq('id', studentRow.coach_id).maybeSingle();
         coachProfile = fallback ?? null;
       }
@@ -204,6 +204,10 @@ export const remoteRepo: Repo = {
           email: coachProfile?.email ?? '',
           cref: coachProfile?.cref ?? '',
           avatarUrl: coachProfile?.avatar_url ?? null,
+          brandName: coachProfile?.brand_name ?? null,
+          brandLogoUrl: coachProfile?.brand_logo_url ?? null,
+          brandPrimaryColor: coachProfile?.brand_primary_color ?? null,
+          brandSecondaryColor: coachProfile?.brand_secondary_color ?? null,
           subscriptionTier: coachProfile?.subscription_tier ?? null,
           subscriptionExpiresAt: coachProfile?.subscription_expires_at ?? null,
         },
@@ -257,6 +261,10 @@ export const remoteRepo: Repo = {
         email: prof?.email ?? '',
         cref: prof?.cref ?? '',
         avatarUrl: prof?.avatar_url ?? null,
+        brandName: prof?.brand_name ?? null,
+        brandLogoUrl: prof?.brand_logo_url ?? null,
+        brandPrimaryColor: prof?.brand_primary_color ?? null,
+        brandSecondaryColor: prof?.brand_secondary_color ?? null,
         subscriptionTier: prof?.subscription_tier ?? null,
         subscriptionExpiresAt: prof?.subscription_expires_at ?? null,
       },
@@ -523,6 +531,32 @@ export const remoteRepo: Repo = {
     return publicUrl.publicUrl;
   },
 
+  async saveBrandLogo(localUri, mimeType) {
+    const cid = await coachId();
+    const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+    const storagePath = `${cid}/brand-logo.${extension}`;
+    const response = await fetch(localUri);
+    if (!response.ok) throw new Error('Não foi possível ler o logo selecionado.');
+    const file = await response.arrayBuffer();
+    if (file.byteLength > 5 * 1024 * 1024) throw new Error('O logo otimizado excede o limite de 5 MB.');
+
+    const { error: uploadError } = await sb().storage.from('brand-logos').upload(storagePath, file, {
+      contentType: mimeType,
+      upsert: true,
+    });
+    if (uploadError) {
+      if (uploadError.message.toLowerCase().includes('bucket not found')) {
+        throw new Error('O bucket brand-logos não existe. Execute a migration de branding do Supabase.');
+      }
+      if (uploadError.message.toLowerCase().includes('row-level security')) {
+        throw new Error('O Supabase bloqueou o upload do logo pela policy do Storage.');
+      }
+      throw uploadError;
+    }
+
+    return sb().storage.from('brand-logos').getPublicUrl(storagePath).data.publicUrl;
+  },
+
   async clearAvatar(profileId) {
     const ownerId = profileId ?? await coachId();
     const { error } = await sb().from('profiles').update({ avatar_url: null }).eq('id', ownerId);
@@ -551,7 +585,15 @@ export const remoteRepo: Repo = {
 
   async saveCoach(c) {
     const cid = await coachId();
-    const { error } = await sb().from('profiles').update({ name: c.name, email: c.email, cref: c.cref }).eq('id', cid);
+    const { error } = await sb().from('profiles').update({
+      name: c.name,
+      email: c.email,
+      cref: c.cref,
+      brand_name: c.brandName ?? null,
+      brand_logo_url: c.brandLogoUrl ?? null,
+      brand_primary_color: c.brandPrimaryColor ?? null,
+      brand_secondary_color: c.brandSecondaryColor ?? null,
+    }).eq('id', cid);
     if (error) throw error;
   },
 

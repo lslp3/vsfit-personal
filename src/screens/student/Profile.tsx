@@ -7,6 +7,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F, initials } from '../../theme';
+import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { Btn } from '../../components/ui';
 import { useApp } from '../../state/appStore';
 import { monthShort } from '../../domain/library';
@@ -29,6 +30,7 @@ function MetricCard({ value, label }: { value: string; label: string }) {
 
 export default function StudentProfile() {
   const insets = useSafeAreaInsets();
+  const { primary, secondary } = useBrandTheme();
   const {
     students, sessions, workouts, programs, settings, updateSettings,
     coach, activeStudentId, setStudentAvatar,
@@ -137,7 +139,7 @@ export default function StudentProfile() {
 
   if (!student) {
     return (
-      <View style={sp.root}>
+      <View style={[sp.root, { backgroundColor: secondary }]}>
         <View style={[sp.header, { paddingTop: insets.top + 12 }]}>
           <Text style={sp.title}>Seu perfil</Text>
           <Text style={sp.subtitle}>Seu compromisso com você.</Text>
@@ -151,7 +153,7 @@ export default function StudentProfile() {
   }
 
   return (
-    <View style={sp.root}>
+    <View style={[sp.root, { backgroundColor: secondary }]}>
       <ScrollView contentContainerStyle={[sp.content, sp.contentBottom]}>
         <View style={[sp.header, { paddingTop: insets.top + 12 }]}>
           <Text style={sp.title}>Seu perfil</Text>
@@ -177,7 +179,7 @@ export default function StudentProfile() {
                 <ActivityIndicator size="small" color="#FFFFFF" />
               </View>
             )}
-            <View style={sp.cameraBadge}>
+            <View style={[sp.cameraBadge, { backgroundColor: primary }]}>
               <Ionicons name="camera-outline" size={12} color="#FFFFFF" />
             </View>
           </Pressable>
@@ -187,7 +189,7 @@ export default function StudentProfile() {
             <Text style={sp.email} numberOfLines={1}>{student.email || 'E-mail não informado'}</Text>
             <Text style={sp.goal} numberOfLines={1}>Objetivo: {student.goal || 'Não informado'}</Text>
             <Text style={sp.link} numberOfLines={1}>
-              Com {coach?.name || 'seu personal'} desde {sinceLabel}
+              Com {coach?.brandName || coach?.name || 'seu personal'} desde {sinceLabel}
             </Text>
           </View>
         </View>
@@ -210,7 +212,7 @@ export default function StudentProfile() {
               <Switch
                 value={!!settings[item.key]}
                 onValueChange={(v) => { void updateSettings({ [item.key]: v }); }}
-                trackColor={{ false: '#2A2B30', true: '#E8112D' }}
+                trackColor={{ false: '#2A2B30', true: primary }}
                 thumbColor="#FFFFFF"
                 ios_backgroundColor="#2A2B30"
               />

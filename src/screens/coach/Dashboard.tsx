@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { F } from '../../theme';
+import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp, last7 } from '../../state/appStore';
 import { WORKOUT_DAYS } from '../../domain/types';
 import { buildAttentionEntries, type AttentionEntry } from '../../domain/attention';
@@ -49,9 +50,10 @@ function AndroidTodaySchedule({
   subtitle: string;
   onOpen: (studentId: string) => void;
 }) {
+  const { primary } = useBrandTheme();
   return (
     <View style={ss.nativeCard}>
-      <Text style={ss.scheduleKicker}>SEU DIA EM MOVIMENTO</Text>
+      <Text style={[ss.scheduleKicker, { color: primary }]}>SEU DIA EM MOVIMENTO</Text>
       <Text style={ss.nativeCardTitle}>Seu dia em movimento</Text>
       <Text style={ss.nativeCardSub}>{subtitle}</Text>
       <View style={ss.scheduleRows}>
@@ -63,7 +65,7 @@ function AndroidTodaySchedule({
             accessibilityLabel={`Abrir ${entry.name}`}
             style={({ pressed }) => [ss.scheduleRow, pressed && ss.rowPressed]}
           >
-            <Text style={ss.scheduleTime}>{entry.time}</Text>
+            <Text style={[ss.scheduleTime, { color: primary }]}>{entry.time}</Text>
             <View style={ss.scheduleCopy}>
               <Text style={ss.scheduleName} numberOfLines={1}>{entry.name}</Text>
               <Text style={ss.scheduleWorkout} numberOfLines={1}>{entry.workout}</Text>
@@ -89,6 +91,7 @@ function AndroidAttentionList({
   total: number;
   onReview: (studentId: string) => void;
 }) {
+  const { primary } = useBrandTheme();
   return (
     <View style={ss.nativeCard}>
       <View style={ss.nativeAttentionHead}>
@@ -113,7 +116,7 @@ function AndroidAttentionList({
               <Text style={ss.attentionStudent} numberOfLines={1}>{entry.studentName}</Text>
               <Text style={ss.attentionMeta} numberOfLines={1}>{entry.meta}</Text>
             </View>
-            <Text style={ss.attentionAction}>Ver aluno →</Text>
+            <Text style={[ss.attentionAction, { color: primary }]}>Ver aluno →</Text>
           </Pressable>
         ))}
         {!entries.length && (
@@ -133,6 +136,7 @@ function AndroidConsistencyBars({
   days: { label: string; pct: number; isToday: boolean }[];
   average: number;
 }) {
+  const { primary } = useBrandTheme();
   return (
     <View style={ss.nativeCard}>
       <View style={ss.chartHead}>
@@ -156,10 +160,10 @@ function AndroidConsistencyBars({
               accessibilityLabel={`${day.label}: ${pct}%`}
             >
               <View style={ss.barTrack}>
-                <View style={[ss.barFill, { height }, day.isToday && ss.barToday]} />
+                <View style={[ss.barFill, { height }, day.isToday && { backgroundColor: primary }]} />
               </View>
               <Text style={ss.barPct}>{pct}%</Text>
-              <Text style={[ss.barLabel, day.isToday && ss.barLabelToday]} numberOfLines={1}>
+              <Text style={[ss.barLabel, day.isToday && { color: primary }]} numberOfLines={1}>
                 {day.label}
               </Text>
             </View>
@@ -175,6 +179,7 @@ export default function Dashboard() {
   const isDesktop = useIsDesktop();
   const { width } = useWindowDimensions();
   const { coach, students, workouts, sessions, programs, mode } = useApp();
+  const { primary } = useBrandTheme();
 
   // Tablet (768-1024) mantém as seções em 2 colunas; mobile (<768) empilha.
   const isWide = width >= 768;
@@ -319,6 +324,7 @@ export default function Dashboard() {
       accessibilityLabel="Novo treino"
       style={({ pressed, hovered }: any) => [
         ss.newWorkout,
+        { backgroundColor: primary },
         isAndroid && (inline ? ss.newWorkoutAndroidInline : ss.newWorkoutAndroidBelow),
         (pressed || hovered) && ss.newWorkoutHover,
       ]}

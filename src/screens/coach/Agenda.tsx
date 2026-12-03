@@ -8,6 +8,7 @@ import { useApp } from '../../state/appStore';
 import { dKey, todayKey } from '../../domain/library';
 import { WorkoutDay } from '../../domain/types';
 import { Screen } from '../../components/ui';
+import { Topbar } from '../../components/Topbar';
 
 type ViewMode = 'month' | 'week';
 
@@ -126,6 +127,7 @@ export default function Agenda() {
 
   return (
     <Screen padTop={insets.top + S.sm} floatingTabs>
+      <Topbar current="Agenda" />
       <Text style={ss.title}>Agenda</Text>
       <Text style={view === 'month' ? ss.subtitleMonth : ss.subtitleWeek}>
         {view === 'month'

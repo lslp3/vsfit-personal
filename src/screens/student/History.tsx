@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F } from '../../theme';
+import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp } from '../../state/appStore';
 import { fmtVol, monthShort } from '../../domain/library';
 import { Session, Workout } from '../../domain/types';
@@ -121,6 +122,7 @@ function SessionCard({ session, programName, onPress }: {
 export default function History() {
   const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
+  const { primary, secondary } = useBrandTheme();
   const { students, sessions, workouts, programs, activeStudentId, role, coach } = useApp();
   const [filter, setFilter] = React.useState<Filter>('all');
   const historyLocked = role === 'coach'
@@ -160,7 +162,7 @@ export default function History() {
 
   if (historyLocked) {
     return (
-      <View style={hs.root}>
+      <View style={[hs.root, { backgroundColor: secondary }]}>
         <View style={[hs.header, { paddingTop: insets.top + 12 }]}>
           <Pressable
             onPress={() => nav.goBack()}
@@ -176,7 +178,7 @@ export default function History() {
         </View>
         <View style={hs.lockedContent}>
           <View style={hs.emptyIcon}>
-            <Ionicons name="lock-closed" size={28} color="#E8112D" />
+            <Ionicons name="lock-closed" size={28} color={primary} />
           </View>
           <Text style={hs.emptyTitle}>Histórico completo exclusivo do Pro</Text>
           <Text style={hs.emptyBody}>
@@ -185,7 +187,7 @@ export default function History() {
           <Pressable
             onPress={() => openModal({ type: 'loadHistoryPaywall' })}
             accessibilityRole="button"
-            style={({ pressed }) => [hs.upgradeButton, pressed && hs.pressed]}
+            style={({ pressed }) => [hs.upgradeButton, { backgroundColor: primary }, pressed && hs.pressed]}
           >
             <Text style={hs.upgradeButtonLabel}>Conhecer planos</Text>
             <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />
@@ -196,7 +198,7 @@ export default function History() {
   }
 
   return (
-    <View style={hs.root}>
+    <View style={[hs.root, { backgroundColor: secondary }]}>
       <View style={[hs.header, { paddingTop: insets.top + 12 }]}>
         <Pressable
           onPress={() => nav.goBack()}

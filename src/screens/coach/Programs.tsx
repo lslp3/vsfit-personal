@@ -5,6 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F } from '../../theme';
 import { Loader, Screen } from '../../components/ui';
+import { Topbar } from '../../components/Topbar';
 import { useApp } from '../../state/appStore';
 import { openModal, toast } from '../../state/uiStore';
 import { haptic } from '../../services/native';
@@ -66,6 +67,7 @@ export default function Programs() {
 
   return (
     <Screen padTop={insets.top + 12} floatingTabs>
+      <Topbar current="Programas" />
       <View style={ps.header}>
         <View style={ps.headerCopy}>
           <Text style={ps.title}>Meus Programas</Text>

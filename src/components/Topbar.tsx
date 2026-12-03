@@ -1,12 +1,14 @@
 import React from 'react';
 import {
-  Image, Platform, Pressable, StyleProp, StyleSheet, Text, TextInput, View, ViewStyle, useWindowDimensions,
+  Image, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle, useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { F, initials } from '../theme';
+import { alpha, F, initials } from '../theme';
+import { useBrandTheme } from '../hooks/useBrandTheme';
 import { useApp } from '../state/appStore';
 import { openModal } from '../state/uiStore';
 import { WEB } from './dashboard';
+import BrandIdentity from './BrandIdentity';
 
 /**
  * Sincroniza a caixa de entrada enquanto existir uma topbar montada.
@@ -38,7 +40,7 @@ function useInboxSync() {
 }
 
 /**
- * Barra superior compartilhada pelas telas web (Dashboard, Alunos...).
+ * Barra superior compartilhada pelas telas principais do coach.
  * Breadcrumb + busca global + notificações + plano + avatar.
  */
 export function Topbar({ current, style }: { current: string; style?: StyleProp<ViewStyle> }) {
@@ -53,9 +55,7 @@ export function Topbar({ current, style }: { current: string; style?: StyleProp<
   const readSessionAlertIds = useApp((s) => s.readSessionAlertIds);
   const dismissedNotificationIds = useApp((s) => s.dismissedNotificationIds);
   const mode = useApp((s) => s.mode);
-
-  const [query, setQuery] = React.useState('');
-  const [searchFocused, setSearchFocused] = React.useState(false);
+  const { primary } = useBrandTheme();
 
   useInboxSync();
 
@@ -77,26 +77,16 @@ export function Topbar({ current, style }: { current: string; style?: StyleProp<
   return (
     <View style={[ss.topbar, isWide ? ss.topbarWide : ss.topbarMobile, style]}>
       <View style={ss.breadcrumb}>
-        <Text style={ss.crumbMuted}>Workspace</Text>
-        <Text style={ss.crumbSeparator}>/</Text>
-        <Text style={ss.crumbActive}>{current}</Text>
+        <BrandIdentity size={46} textSize={isWide ? 20 : 18} />
+        {isWide && (
+          <>
+            <Text style={ss.crumbSeparator}>·</Text>
+            <Text style={ss.crumbActive}>{current}</Text>
+          </>
+        )}
       </View>
 
-      <View style={ss.actions}>
-        <View style={[ss.search, searchFocused && ss.searchFocused, !isWide && ss.searchMobile]}>
-          <Ionicons name="search-outline" size={16} color={WEB.dim} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setSearchFocused(false)}
-            placeholder="Buscar no workspace"
-            placeholderTextColor={WEB.dim}
-            style={ss.searchInput}
-            accessibilityLabel="Buscar no workspace"
-          />
-        </View>
-
+      <View style={[ss.actions, !isWide && ss.actionsMobile]}>
         <View style={ss.icons}>
           <Pressable
             onPress={openNotifications}
@@ -106,7 +96,7 @@ export function Topbar({ current, style }: { current: string; style?: StyleProp<
           >
             <Ionicons name="notifications-outline" size={20} color={WEB.muted} />
             {!!notificationCount && (
-              <View style={ss.notificationBadge}>
+              <View style={[ss.notificationBadge, { backgroundColor: primary }]}>
                 <Text style={ss.notificationBadgeLabel}>
                   {notificationCount > 99 ? '99+' : notificationCount}
                 </Text>
@@ -114,8 +104,8 @@ export function Topbar({ current, style }: { current: string; style?: StyleProp<
             )}
           </Pressable>
 
-          <View style={ss.planBadge}>
-            <Text style={ss.planLabel}>{planLabel}</Text>
+          <View style={[ss.planBadge, { backgroundColor: alpha(primary, 0.14), borderColor: alpha(primary, 0.38) }]}>
+            <Text style={[ss.planLabel, { color: primary }]}>{planLabel}</Text>
           </View>
 
           <View style={ss.avatar}>
@@ -140,8 +130,13 @@ const ss = StyleSheet.create({
     minHeight: 64,
     gap: 24,
   },
-  topbarMobile: { flexDirection: 'column', alignItems: 'stretch' },
-  breadcrumb: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
+  topbarMobile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  breadcrumb: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
   crumbMuted: { color: WEB.dim, fontFamily: F.body, fontSize: 12.5 },
   crumbSeparator: { color: '#4B5563', fontFamily: F.body, fontSize: 12.5 },
   crumbActive: { color: WEB.muted, fontFamily: F.bodyM, fontSize: 12.5 },
@@ -153,30 +148,7 @@ const ss = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    width: 250,
-    height: 38,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: WEB.border,
-    backgroundColor: WEB.card,
-  },
-  searchMobile: { flex: 1, width: 'auto', minWidth: 0 },
-  searchFocused: { borderColor: 'rgba(225, 29, 72, 0.55)' },
-  searchInput: {
-    flex: 1,
-    minWidth: 0,
-    color: WEB.text,
-    fontFamily: F.body,
-    // Web: 16px evita o zoom automatico do iOS ao focar o campo.
-    fontSize: Platform.select({ web: 16, default: 14 }),
-    paddingVertical: 0,
-    ...Platform.select({ web: { outlineStyle: 'none' } as any, default: {} }),
-  },
+  actionsMobile: { flex: 0 },
   icons: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
   iconButton: {
     width: 36,

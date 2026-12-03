@@ -3,6 +3,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { C, F, S, T, alpha } from '../../theme';
+import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp, streakOf } from '../../state/appStore';
 import { estMinutes, fmtDate, fmtVol, mmss, monthShort, timeAgo } from '../../domain/library';
 import { WORKOUT_DAYS, Session, Workout } from '../../domain/types';
@@ -69,13 +70,14 @@ function dayLabel(value: Workout['dayOfWeek'] | null | undefined) {
 }
 
 function VolumeBars({ data }: { data: { key: string; label: string; n: number; isToday: boolean }[] }) {
+  const { primary } = useBrandTheme();
   const max = Math.max(1, ...data.map((d) => d.n));
   const bars = React.useMemo(() => data.map((d) => StyleSheet.create({
     bar: {
       height: `${Math.max(4, (d.n / max) * 100)}%`,
-      backgroundColor: d.isToday ? '#E11D48' : '#262A33',
+      backgroundColor: d.isToday ? primary : '#262A33',
     },
-  }).bar), [data, max]);
+  }).bar), [data, max, primary]);
 
   return (
     <View style={ss.chart}>
@@ -97,16 +99,17 @@ function WorkoutRow({ workout, onPress, subtitle }: {
   onPress: () => void;
   subtitle?: string;
 }) {
+  const { primary } = useBrandTheme();
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [ss.row, pressed && { opacity: 0.7 }]}>
-      <View style={ss.workoutIcon}><Ionicons name="barbell-outline" size={15} color={C.brand} /></View>
+      <View style={[ss.workoutIcon, { backgroundColor: alpha(primary, 0.12) }]}><Ionicons name="barbell-outline" size={15} color={primary} /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[T.h3, { fontSize: 13.5 }]} numberOfLines={1}>{workout.title}</Text>
         <Text style={[T.tiny, { marginTop: 2 }]} numberOfLines={1}>
           {subtitle ?? `${workout.items.length} exercícios • ~${estMinutes(workout.items)} min`}
         </Text>
       </View>
-      <Chip label={dayLabel(workout.dayOfWeek)} color={C.brand} />
+      <Chip label={dayLabel(workout.dayOfWeek)} color={primary} />
     </Pressable>
   );
 }
@@ -159,6 +162,7 @@ function WorkoutPremiumCard({ workout, onPress, author }: {
 export default function StudentDetail() {
   const nav = useNavigation<any>();
   const route = useRoute<any>();
+  const { primary } = useBrandTheme();
   const { students, workouts, sessions, activeStudentId, role, saveNotes, toggleStudentStatus, deleteStudents } = useApp();
   const subscriptionTier = useApp((s) => s.coach.subscriptionTier);
   const canUseNotes = subscriptionTier === 'pro' || subscriptionTier === 'premium';
@@ -325,8 +329,8 @@ export default function StudentDetail() {
             accessibilityState={{ selected: tab === t.key }}
             style={({ pressed }) => [ss.tab, pressed && { opacity: 0.7 }]}
           >
-            <Text style={[ss.tabLabel, tab === t.key && ss.tabLabelActive]} numberOfLines={1}>{t.label}</Text>
-            {tab === t.key ? <View style={ss.underline} /> : null}
+            <Text style={[ss.tabLabel, tab === t.key && ss.tabLabelActive, tab === t.key && { color: primary }]} numberOfLines={1}>{t.label}</Text>
+            {tab === t.key ? <View style={[ss.underline, { backgroundColor: primary }]} /> : null}
           </Pressable>
         ))}
       </View>
@@ -387,7 +391,9 @@ export default function StudentDetail() {
             <View>
               {assigned.map((item) => {
                 const dayKey = item.dayOfWeek ?? '';
-                const dayStyle = ASSIGNED_DAY_STYLE[dayKey] ?? ASSIGNED_DAY_STYLE.default;
+                const dayStyle = dayKey === 'monday'
+                  ? { background: alpha(primary, 0.15), foreground: primary }
+                  : ASSIGNED_DAY_STYLE[dayKey] ?? ASSIGNED_DAY_STYLE.default;
                 const day = ASSIGNED_DAY_LABEL[dayKey] ?? 'Sem dia definido';
                 const exerciseCount = item.items?.length ?? 0;
                 const titleKey = item.title.trim().toLocaleLowerCase('pt-BR');
@@ -548,7 +554,7 @@ export default function StudentDetail() {
                         .catch(() => {});
                     }}
                     accessibilityRole="button"
-                    style={({ pressed }) => [ss.saveNotesButton, pressed && ss.saveNotesPressed]}
+                    style={({ pressed }) => [ss.saveNotesButton, { backgroundColor: primary }, pressed && ss.saveNotesPressed]}
                   >
                     <Text style={ss.saveNotesLabel}>Salvar notas</Text>
                   </Pressable>
@@ -561,13 +567,13 @@ export default function StudentDetail() {
                   style={({ pressed }) => [ss.notesLockedCard, pressed && ss.notesLockedPressed]}
                 >
                   <View style={ss.notesLockedIcon}>
-                    <Ionicons name="lock-closed" size={20} color="#E8112D" />
+                    <Ionicons name="lock-closed" size={20} color={primary} />
                   </View>
                   <Text style={ss.notesLockedTitle}>Notas técnicas exclusivas do Pro</Text>
                   <Text style={ss.notesLockedBody}>
                     Registre observações por aluno e acompanhe cada ajuste ao longo dos treinos.
                   </Text>
-                  <View style={ss.notesLockedCta}>
+                  <View style={[ss.notesLockedCta, { backgroundColor: primary }]}>
                     <Text style={ss.notesLockedCtaLabel}>Fazer Upgrade</Text>
                     <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
                   </View>

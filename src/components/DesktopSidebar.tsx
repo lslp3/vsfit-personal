@@ -1,8 +1,9 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { C, F, R } from '../theme';
-import Logo from './Logo';
+import { alpha, C, F, R } from '../theme';
+import { useBrandTheme } from '../hooks/useBrandTheme';
+import BrandIdentity from './BrandIdentity';
 
 export interface SidebarRoute {
   name: string;
@@ -21,14 +22,11 @@ interface Props {
  * Substitui a barra de abas inferior, mantendo os mesmos ícones e nomes.
  */
 export default function DesktopSidebar({ routes, active, onNavigate }: Props) {
+  const { primary, brandName } = useBrandTheme();
   return (
     <View style={styles.root}>
       <View style={styles.brand}>
-        <Logo size={46} />
-        <Text style={styles.wordmark} numberOfLines={1}>
-          <Text style={styles.wordmarkBrand}>VSFIT</Text>
-          <Text style={styles.wordmarkRest}> Personal</Text>
-        </Text>
+        <BrandIdentity size={40} textSize={16} />
       </View>
 
       <View style={styles.nav}>
@@ -43,16 +41,16 @@ export default function DesktopSidebar({ routes, active, onNavigate }: Props) {
               accessibilityLabel={route.label}
               style={({ pressed, hovered }: any) => [
                 styles.item,
-                isActive && styles.itemActive,
+                isActive && { backgroundColor: alpha(primary, 0.14), borderColor: alpha(primary, 0.32) },
                 hovered && !isActive && styles.itemHover,
                 pressed && styles.itemPressed,
               ]}
             >
-              <View style={[styles.accent, isActive && styles.accentActive]} />
+              <View style={[styles.accent, isActive && { backgroundColor: primary }]} />
               <Ionicons
                 name={route.icon}
                 size={21}
-                color={isActive ? C.orange : C.mut}
+                color={isActive ? primary : C.mut}
               />
               <Text style={[styles.label, isActive && styles.labelActive]} numberOfLines={1}>
                 {route.label}
@@ -63,7 +61,7 @@ export default function DesktopSidebar({ routes, active, onNavigate }: Props) {
       </View>
 
       <View style={styles.footer}>
-        <Text style={styles.footerLabel}>VSFIT Personal</Text>
+        <Text style={styles.footerLabel}>{brandName || 'VSFIT Personal'}</Text>
         <Text style={styles.footerHint}>Sistema web</Text>
       </View>
     </View>
@@ -91,13 +89,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingBottom: 18,
   },
-  wordmark: {
-    fontFamily: F.disp,
-    fontSize: 18,
-    letterSpacing: 0.3,
-  },
-  wordmarkBrand: { color: C.orange },
-  wordmarkRest: { color: C.tx },
   nav: {
     flex: 1,
     gap: 4,
@@ -113,10 +104,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  itemActive: {
-    backgroundColor: 'rgba(232, 17, 45, 0.14)',
-    borderColor: 'rgba(232, 17, 45, 0.32)',
-  },
   itemHover: {
     backgroundColor: C.s2,
   },
@@ -130,7 +117,6 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: 'transparent',
   },
-  accentActive: { backgroundColor: C.orange },
   label: {
     flex: 1,
     minWidth: 0,

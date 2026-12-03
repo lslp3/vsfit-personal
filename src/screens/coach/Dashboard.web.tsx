@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { F } from '../../theme';
+import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { Screen } from '../../components/ui';
 import { Topbar } from '../../components/Topbar';
 import {
@@ -49,6 +50,7 @@ export default function DashboardWeb() {
   const navigation = useNavigation<any>();
   const { width } = useWindowDimensions();
   const { coach, students, workouts, sessions, programs, mode } = useApp();
+  const { primary } = useBrandTheme();
 
   const activeStudents = students.filter((student) => student.status === 'ativo');
   const activeIds = new Set(activeStudents.map((student) => student.id));
@@ -166,6 +168,7 @@ export default function DashboardWeb() {
                 accessibilityLabel="Novo treino"
                 style={({ hovered, pressed }: any) => [
                   styles.newWorkout,
+                  { backgroundColor: primary },
                   (hovered || pressed) && styles.newWorkoutHover,
                 ]}
               >

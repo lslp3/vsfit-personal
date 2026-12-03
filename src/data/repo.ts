@@ -18,6 +18,8 @@ export interface Repo {
   saveAvatar(profileId: string | null, localUri: string, mimeType: string): Promise<string>;
   /** Remove a foto de perfil do Storage e limpa avatar_url no perfil. */
   clearAvatar(profileId: string | null): Promise<void>;
+  /** Envia o logo publico da marca e devolve sua URL. */
+  saveBrandLogo(localUri: string, mimeType: string): Promise<string>;
   saveSettings(s: Settings): Promise<void>;
   /** Ativa somente o plano gratuito; planos pagos dependem do webhook. */
   saveSubscription(cycle: BillingCycle): Promise<{ tier: 'free'; expiresAt: string | null }>;

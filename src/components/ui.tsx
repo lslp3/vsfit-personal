@@ -6,6 +6,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { C, CARD_BORDER, F, GRID, R, S, T, TOUCH_TARGET, alpha, avatarHue, initials, shadow } from '../theme';
+import { useBrandTheme } from '../hooks/useBrandTheme';
 import { TECHS } from '../domain/library';
 import { Technique } from '../domain/types';
 import { haptic } from '../services/native';
@@ -45,6 +46,7 @@ export function Btn({
   size?: 'sm' | 'md' | 'lg'; disabled?: boolean; loading?: boolean; full?: boolean;
   style?: StyleProp<ViewStyle>; color?: string;
 }) {
+  const { primary } = useBrandTheme();
   const pad = size === 'sm' ? 8 : size === 'lg' ? 16 : 12;
   const fs = size === 'sm' ? 12.5 : size === 'lg' ? 16 : 14;
   const isBrand = variant === 'primary' || variant === 'solid' || variant === 'orange';
@@ -54,7 +56,7 @@ export function Btn({
   const isQuiet = variant === 'ghost' || variant === 'quiet';
   const inactive = disabled || loading;
 
-  const solidColor = isGreen ? C.success : (color ?? C.brand);
+  const solidColor = isGreen ? C.success : (color ?? primary);
   const textColor = isGreen ? C.bg : solid ? C.tx : isDanger ? C.danger : C.tx;
   const bg = solid ? solidColor
     : variant === 'secondary' ? (color ?? C.input)
@@ -104,8 +106,8 @@ export function Btn({
         },
         inactive && { opacity: 0.45 },
         !inactive && pressed && { opacity: 0.9 },
-        !inactive && hovered && (isBrand ? { backgroundColor: C.hover } : solid ? undefined : { backgroundColor: alpha(C.hover, 0.12) }),
-        !inactive && focused && { borderColor: C.brand },
+        !inactive && hovered && (isBrand ? { backgroundColor: primary } : solid ? undefined : { backgroundColor: alpha(C.hover, 0.12) }),
+        !inactive && focused && { borderColor: primary },
         style,
       ]}
     >
@@ -125,14 +127,15 @@ export function IconBtn({
   name: keyof typeof Ionicons.glyphMap; onPress?: () => void; color?: string;
   size?: number; badge?: boolean; disabled?: boolean; variant?: 'default' | 'primary' | 'ghost';
 }) {
+  const { primary } = useBrandTheme();
   // Tamanho visual e area de toque sao independentes: o icone mantem `size`,
   // enquanto a Pressable ocupa no minimo TOUCH_TARGET. Sem hitSlop, botoes
   // vizinhos nao sobrepoem suas areas tocaveis.
   const hit = Math.max(size, TOUCH_TARGET);
   const visual = Math.min(size, hit);
-  const bg = variant === 'ghost' ? 'transparent' : variant === 'primary' ? C.brand : C.input;
-  const borderColor = variant === 'ghost' ? 'transparent' : badge ? alpha(C.brand, 0.4) : C.border;
-  const iconColor = variant === 'primary' ? C.tx : badge ? C.brand : color;
+  const bg = variant === 'ghost' ? 'transparent' : variant === 'primary' ? primary : C.input;
+  const borderColor = variant === 'ghost' ? 'transparent' : badge ? alpha(primary, 0.4) : C.border;
+  const iconColor = variant === 'primary' ? C.tx : badge ? primary : color;
 
   return (
     <Pressable
@@ -153,7 +156,7 @@ export function IconBtn({
         borderWidth: variant === 'ghost' ? 0 : CARD_BORDER,
         borderColor,
         opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
-      }, !disabled && hovered && { backgroundColor: alpha(C.hover, 0.12) }, !disabled && focused && { borderColor: C.brand }]}
+      }, !disabled && hovered && { backgroundColor: alpha(C.hover, 0.12) }, !disabled && focused && { borderColor: primary }]}
     >
       <Ionicons name={name} size={visual * 0.46} color={iconColor} />
     </Pressable>
@@ -179,7 +182,8 @@ const BADGE_TONE: Record<BadgeTone, string> = {
 };
 
 export function Badge({ label, tone = 'neutral', style }: { label: React.ReactNode; tone?: BadgeTone; style?: StyleProp<ViewStyle> }) {
-  const color = BADGE_TONE[tone];
+  const { primary } = useBrandTheme();
+  const color = tone === 'brand' ? primary : BADGE_TONE[tone];
   return (
     <View style={[st.badge, { borderColor: alpha(color, 0.36), backgroundColor: alpha(color, 0.14) }, style]}>
       <Text style={[T.tiny, { color, fontFamily: F.bodyB }]}>{label}</Text>

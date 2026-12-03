@@ -4,7 +4,8 @@ import type { ImageSourcePropType } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { F, S } from '../../theme';
+import { alpha, F, S } from '../../theme';
+import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp } from '../../state/appStore';
 import { estMinutes } from '../../domain/library';
 import {
@@ -56,6 +57,7 @@ function Thumb({ focus, title }: { focus?: string | null; title?: string | null 
 
 /** Card de treino inalterado — agora reaproveitado nas duas secoes. */
 function WorkoutCard({ workout, onOpen }: { workout: Workout; onOpen: () => void }) {
+  const { primary } = useBrandTheme();
   const withVideo = workout.items.filter((item) => !!getVideoUrl(item.exId, item.video)).length;
   const allVideo = workout.items.length > 0 && withVideo === workout.items.length;
 
@@ -74,8 +76,8 @@ function WorkoutCard({ workout, onOpen }: { workout: Workout; onOpen: () => void
         </Text>
         <View style={ps.badges}>
           {!!workout.focus && (
-            <View style={ps.focusPill}>
-              <Text style={ps.focusLabel} numberOfLines={1}>{workout.focus}</Text>
+            <View style={[ps.focusPill, { backgroundColor: alpha(primary, 0.1), borderColor: alpha(primary, 0.24) }]}>
+              <Text style={[ps.focusLabel, { color: primary }]} numberOfLines={1}>{workout.focus}</Text>
             </View>
           )}
           <Text style={[ps.videoLabel, !allVideo && ps.videoPartial]} numberOfLines={1}>
@@ -103,6 +105,7 @@ const STATUS_RANK: Record<ProgramStatus, number> = { ativo: 0, futuro: 1, expira
 export default function Plans() {
   const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
+  const { primary, secondary } = useBrandTheme();
   const { students, workouts, programs, activeStudentId, coach } = useApp();
   const syncStudentUpdates = useApp((state) => state.syncStudentUpdates);
   const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
@@ -112,7 +115,7 @@ export default function Plans() {
   }, [syncStudentUpdates]));
 
   const st = students.find((item) => item.id === activeStudentId) ?? students[0];
-  const coachName = coach?.name || 'seu personal';
+  const coachName = coach?.brandName || coach?.name || 'seu personal';
   const profileId = st ? studentProfileId(st) : null;
 
   const mine = visibleWorkouts(programs, workouts)
@@ -145,7 +148,7 @@ export default function Plans() {
 
   return (
     <Screen pad={false} padTop={0}>
-      <View style={[ps.root, { paddingTop: insets.top + S.sm }]}>
+      <View style={[ps.root, { paddingTop: insets.top + S.sm, backgroundColor: secondary }]}>
         <Text style={ps.title}>Meus treinos</Text>
         <Text style={ps.subtitle}>Criados para você por {coachName}.</Text>
 
@@ -164,7 +167,7 @@ export default function Plans() {
               const loading = downloadingId === program.id;
               return (
                 <View key={program.id} style={ps.programBlock}>
-                  <View style={[ps.programCard, expired && ps.programCardExpired]}>
+                  <View style={[ps.programCard, expired && ps.programCardExpired, { borderColor: expired ? '#2A2B30' : primary }]}>
                     <View style={ps.programHeader}>
                       <View style={ps.programCopy}>
                         <Text style={ps.programName} numberOfLines={2}>{program.name}</Text>
@@ -187,7 +190,7 @@ export default function Plans() {
                           disabled={loading || !!downloadingId}
                           accessibilityRole="button"
                           accessibilityLabel="Baixar plano em PDF"
-                          style={({ pressed }) => [ps.pdfButton, (pressed || loading) && ps.pressed]}
+                          style={({ pressed }) => [ps.pdfButton, { backgroundColor: primary }, (pressed || loading) && ps.pressed]}
                         >
                           {loading ? (
                             <ActivityIndicator size="small" color="#FFFFFF" />

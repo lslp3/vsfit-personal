@@ -9,6 +9,7 @@ import { F, S, initials } from '../../theme';
 import { useApp } from '../../state/appStore';
 import { DATA_MODE } from '../../data/client';
 import { Screen } from '../../components/ui';
+import { Topbar } from '../../components/Topbar';
 import { openModal, toast } from '../../state/uiStore';
 import { signOut } from '../../data/auth';
 import { SUBSCRIPTION_LIMITS, SUBSCRIPTION_PLANS, formatBRL, isUnlimitedStudents } from '../../domain/subscriptions';
@@ -28,8 +29,13 @@ export default function Settings() {
   const [email, setEmail] = React.useState(coach.email);
   const [cref, setCref] = React.useState(coach.cref);
   const [avatarSaving, setAvatarSaving] = React.useState(false);
+  const [brandName, setBrandName] = React.useState(coach.brandName ?? '');
+  const [brandPrimaryColor, setBrandPrimaryColor] = React.useState(coach.brandPrimaryColor ?? '');
+  const [brandSecondaryColor, setBrandSecondaryColor] = React.useState(coach.brandSecondaryColor ?? '');
+  const [brandLogoSaving, setBrandLogoSaving] = React.useState(false);
 
   const tier = coach.subscriptionTier ?? 'free';
+  const canCustomizeBrand = coach.subscriptionTier === 'premium';
   const plan = SUBSCRIPTION_PLANS.find((item) => item.tier === tier) ?? SUBSCRIPTION_PLANS[0];
   const studentLimit = SUBSCRIPTION_LIMITS[tier];
   const planPrice = tier === 'free' ? 'Grátis' : `${formatBRL(plan.monthlyPrice)} / mês`;
@@ -104,9 +110,67 @@ export default function Settings() {
     }
   };
 
-  const saveProfile = () => {
-    updateCoach({ name, email, cref });
-    toast('Perfil atualizado.', 'ok');
+  const saveProfile = async () => {
+    try {
+      await updateCoach({ name, email, cref });
+      toast('Perfil atualizado.', 'ok');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Não foi possível salvar o perfil.', 'err');
+    }
+  };
+
+  const pickBrandLogo = async () => {
+    if (brandLogoSaving || !canCustomizeBrand) return;
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        toast('Autorize o acesso às fotos para escolher o logo.', 'err');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.85,
+        exif: false,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+
+      setBrandLogoSaving(true);
+      const optimized = await ImageManipulator.manipulateAsync(
+        result.assets[0].uri,
+        [{ resize: { width: 1024 } }],
+        { compress: 0.82, format: ImageManipulator.SaveFormat.JPEG },
+      );
+      await useApp.getState().uploadBrandLogo(optimized.uri, 'image/jpeg');
+      toast('Logo da marca atualizado.', 'ok');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Não foi possível atualizar o logo.', 'err');
+    } finally {
+      setBrandLogoSaving(false);
+    }
+  };
+
+  const saveBranding = async () => {
+    const colorPattern = /^#[\da-f]{6}$/i;
+    if (brandPrimaryColor && !colorPattern.test(brandPrimaryColor.trim())) {
+      toast('Informe a cor principal em hexadecimal, como #E11D48.', 'err');
+      return;
+    }
+    if (brandSecondaryColor && !colorPattern.test(brandSecondaryColor.trim())) {
+      toast('Informe a cor de fundo em hexadecimal, como #0A0B0E.', 'err');
+      return;
+    }
+    try {
+      await updateCoach({
+        brandName: brandName.trim() || null,
+        brandPrimaryColor: brandPrimaryColor.trim() || null,
+        brandSecondaryColor: brandSecondaryColor.trim() || null,
+      });
+      toast('Identidade visual atualizada.', 'ok');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Não foi possível salvar a identidade visual.', 'err');
+    }
   };
 
   const doLogout = async () => {
@@ -120,6 +184,7 @@ export default function Settings() {
 
   return (
     <Screen padTop={insets.top + S.sm} floatingTabs>
+      <Topbar current="Perfil" />
       <Text style={ss.title}>Ajustes</Text>
       <Text style={ss.subtitle}>Sua conta. Seu jeito de treinar.</Text>
 
@@ -191,7 +256,7 @@ export default function Settings() {
 
         <View style={ss.cardActions}>
           <Pressable
-            onPress={saveProfile}
+            onPress={() => { void saveProfile(); }}
             accessibilityRole="button"
             style={({ pressed }) => [ss.saveButton, pressed && ss.pressed]}
           >
@@ -257,6 +322,88 @@ export default function Settings() {
             />
           </View>
         ))}
+      </View>
+
+      <View style={ss.brandCard}>
+        <View style={ss.brandSectionTitleRow}>
+          <Text style={ss.sectionTitle}>Identidade Visual (Premium)</Text>
+          {!canCustomizeBrand ? <Ionicons name="lock-closed" size={16} color="#9CA3AF" /> : null}
+        </View>
+        <View style={!canCustomizeBrand && ss.brandLocked}>
+          <Text style={ss.fieldLabel}>Nome da Marca</Text>
+          <TextInput
+            value={brandName}
+            onChangeText={setBrandName}
+            placeholder="Ex: Marcos Costa Personal"
+            placeholderTextColor="#6B7280"
+            editable={canCustomizeBrand}
+            accessibilityLabel="Nome da Marca"
+            style={ss.brandInput}
+          />
+
+          <Text style={[ss.fieldLabel, ss.brandFieldLabel]}>Logo</Text>
+          <View style={ss.brandLogoRow}>
+            {coach.brandLogoUrl ? (
+              <Image source={{ uri: coach.brandLogoUrl }} style={ss.brandLogoPreview} />
+            ) : (
+              <View style={ss.brandLogoPlaceholder}>
+                <Ionicons name="image-outline" size={20} color="#6B7280" />
+              </View>
+            )}
+            <Pressable
+              onPress={pickBrandLogo}
+              disabled={!canCustomizeBrand || brandLogoSaving}
+              accessibilityRole="button"
+              style={({ pressed }) => [ss.brandLogoButton, pressed && ss.pressed]}
+            >
+              <Text style={ss.brandLogoButtonLabel}>{brandLogoSaving ? 'Enviando...' : 'Alterar Logo'}</Text>
+            </Pressable>
+          </View>
+
+          <View style={ss.brandColorRow}>
+            <View style={ss.brandColorField}>
+              <Text style={ss.fieldLabel}>Cor Principal</Text>
+              <TextInput
+                value={brandPrimaryColor}
+                onChangeText={setBrandPrimaryColor}
+                placeholder="#E11D48"
+                placeholderTextColor="#6B7280"
+                autoCapitalize="characters"
+                editable={canCustomizeBrand}
+                style={ss.brandInput}
+              />
+            </View>
+            <View style={ss.brandColorField}>
+              <Text style={ss.fieldLabel}>Cor de Fundo</Text>
+              <TextInput
+                value={brandSecondaryColor}
+                onChangeText={setBrandSecondaryColor}
+                placeholder="#0A0B0E"
+                placeholderTextColor="#6B7280"
+                autoCapitalize="characters"
+                editable={canCustomizeBrand}
+                style={ss.brandInput}
+              />
+            </View>
+          </View>
+          {canCustomizeBrand ? (
+            <Pressable
+              onPress={() => { void saveBranding(); }}
+              accessibilityRole="button"
+              style={({ pressed }) => [ss.brandSaveButton, pressed && ss.pressed]}
+            >
+              <Text style={ss.brandSaveButtonLabel}>Salvar identidade visual</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {!canCustomizeBrand ? (
+          <View style={ss.brandPaywall}>
+            <Text style={ss.brandPaywallText}>Recurso exclusivo do plano Premium.</Text>
+            <Pressable onPress={() => openModal({ type: 'plans' })} accessibilityRole="button">
+              <Text style={ss.brandUpgrade}>Fazer Upgrade</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
     </Screen>
   );
@@ -483,6 +630,50 @@ const ss = StyleSheet.create({
     marginTop: 6,
   },
   preferences: { gap: 6 },
+  brandCard: {
+    backgroundColor: '#141519',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 16,
+    padding: 16,
+    marginTop: 16,
+    marginBottom: 24,
+  },
+  brandSectionTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  brandLocked: { opacity: 0.5 },
+  brandInput: {
+    minHeight: 42,
+    backgroundColor: '#0A0B0E',
+    borderWidth: 1,
+    borderColor: '#2A2B30',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    color: '#FFFFFF',
+    fontFamily: F.body,
+    fontSize: 14,
+  },
+  brandFieldLabel: { marginTop: 14 },
+  brandLogoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 2 },
+  brandLogoPreview: { width: 52, height: 52, borderRadius: 10, backgroundColor: '#0A0B0E' },
+  brandLogoPlaceholder: {
+    width: 52, height: 52, borderRadius: 10, backgroundColor: '#0A0B0E',
+    borderWidth: 1, borderColor: '#2A2B30', alignItems: 'center', justifyContent: 'center',
+  },
+  brandLogoButton: {
+    minHeight: 40, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, borderColor: '#3A3C44',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  brandLogoButtonLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 13 },
+  brandColorRow: { flexDirection: 'row', gap: 12, marginTop: 14 },
+  brandColorField: { flex: 1 },
+  brandSaveButton: {
+    minHeight: 42, borderRadius: 8, backgroundColor: '#E11D48',
+    alignItems: 'center', justifyContent: 'center', marginTop: 16,
+  },
+  brandSaveButtonLabel: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 13 },
+  brandPaywall: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 12 },
+  brandPaywallText: { color: '#9CA3AF', fontFamily: F.body, fontSize: 12, flex: 1 },
+  brandUpgrade: { color: '#E11D48', fontFamily: F.bodyB, fontSize: 12 },
   preferenceRow: {
     flexDirection: 'row',
     alignItems: 'center',

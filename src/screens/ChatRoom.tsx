@@ -263,7 +263,7 @@ export default function ChatRoom() {
     );
   }
 
-  const avatarUri = role === 'coach' ? student.avatarUrl : (coach.avatarUrl ?? coachAvatarUri);
+  const avatarUri = role === 'coach' ? student.avatarUrl : (coach.brandLogoUrl ?? coach.avatarUrl ?? coachAvatarUri);
 
   return (
     <KeyboardAvoidingView style={cr.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -271,7 +271,7 @@ export default function ChatRoom() {
         student={student}
         messages={thread}
         role={role}
-        coachName={coach.name}
+        coachName={coach.brandName || coach.name}
         avatarUri={avatarUri}
         text={text}
         setText={setText}

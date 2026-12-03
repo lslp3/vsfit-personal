@@ -220,8 +220,8 @@ function ConversationRow({
   const { coach, coachAvatarUri } = useApp();
   const { student, latest, unread } = item;
   const online = role === 'coach' ? onlineStudentIds.includes(student.id) : coachOnline;
-  const avatarUri = role === 'coach' ? student.avatarUrl : (coach.avatarUrl ?? coachAvatarUri);
-  const avatarName = role === 'coach' ? student.name : (coach.name || 'Personal');
+  const avatarUri = role === 'coach' ? student.avatarUrl : (coach.brandLogoUrl ?? coach.avatarUrl ?? coachAvatarUri);
+  const avatarName = role === 'coach' ? student.name : (coach.brandName || coach.name || 'Personal');
 
   return (
     <Pressable

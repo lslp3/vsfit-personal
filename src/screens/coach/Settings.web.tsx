@@ -1,8 +1,10 @@
 import React from 'react';
 import {
-  Image, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions,
+  Image, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImageManipulator from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { F } from '../../theme';
 import { useApp } from '../../state/appStore';
@@ -77,6 +79,10 @@ export default function SettingsWeb() {
   const [cref, setCref] = React.useState(coach.cref);
   const [focusedField, setFocusedField] = React.useState<string | null>(null);
   const [demoAction, setDemoAction] = React.useState<'load' | 'reset' | null>(null);
+  const [brandName, setBrandName] = React.useState(coach.brandName ?? '');
+  const [brandPrimaryColor, setBrandPrimaryColor] = React.useState(coach.brandPrimaryColor ?? '');
+  const [brandSecondaryColor, setBrandSecondaryColor] = React.useState(coach.brandSecondaryColor ?? '');
+  const [brandLogoSaving, setBrandLogoSaving] = React.useState(false);
 
   React.useEffect(() => {
     setName(coach.name);
@@ -85,6 +91,7 @@ export default function SettingsWeb() {
   }, [coach.name, coach.email, coach.cref]);
 
   const tier = coach.subscriptionTier ?? (mode === 'demo' ? 'pro' : 'free');
+  const canCustomizeBrand = coach.subscriptionTier === 'premium';
   const plan = SUBSCRIPTION_PLANS.find((item) => item.tier === tier) ?? SUBSCRIPTION_PLANS[0];
   const studentLimit = SUBSCRIPTION_LIMITS[tier];
   const studentCount = students.length;
@@ -110,6 +117,62 @@ export default function SettingsWeb() {
       toast('Perfil atualizado.', 'ok');
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Não foi possível salvar o perfil.', 'err');
+    }
+  };
+
+  const pickBrandLogo = async () => {
+    if (brandLogoSaving || !canCustomizeBrand) return;
+    try {
+      if (Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+          toast('Autorize o acesso às fotos para escolher o logo.', 'err');
+          return;
+        }
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.85,
+        exif: false,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+
+      setBrandLogoSaving(true);
+      const optimized = await ImageManipulator.manipulateAsync(
+        result.assets[0].uri,
+        [{ resize: { width: 1024 } }],
+        { compress: 0.82, format: ImageManipulator.SaveFormat.JPEG },
+      );
+      await useApp.getState().uploadBrandLogo(optimized.uri, 'image/jpeg');
+      toast('Logo da marca atualizado.', 'ok');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Não foi possível atualizar o logo.', 'err');
+    } finally {
+      setBrandLogoSaving(false);
+    }
+  };
+
+  const saveBranding = async () => {
+    const colorPattern = /^#[\da-f]{6}$/i;
+    if (brandPrimaryColor && !colorPattern.test(brandPrimaryColor.trim())) {
+      toast('Informe a cor principal em hexadecimal, como #E11D48.', 'err');
+      return;
+    }
+    if (brandSecondaryColor && !colorPattern.test(brandSecondaryColor.trim())) {
+      toast('Informe a cor de fundo em hexadecimal, como #0A0B0E.', 'err');
+      return;
+    }
+    try {
+      await updateCoach({
+        brandName: brandName.trim() || null,
+        brandPrimaryColor: brandPrimaryColor.trim() || null,
+        brandSecondaryColor: brandSecondaryColor.trim() || null,
+      });
+      toast('Identidade visual atualizada.', 'ok');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Não foi possível salvar a identidade visual.', 'err');
     }
   };
 
@@ -382,6 +445,101 @@ export default function SettingsWeb() {
               </View>
             </View>
 
+            <View style={styles.brandCard}>
+              <View style={styles.brandHeading}>
+                <View>
+                  <Text style={styles.cardTitle}>Identidade Visual (Premium)</Text>
+                  <Text style={styles.cardSubtitle}>Personalize a experiência dos seus alunos.</Text>
+                </View>
+                {!canCustomizeBrand ? <Ionicons name="lock-closed" size={16} color={WEB.muted} /> : null}
+              </View>
+              <View style={!canCustomizeBrand && styles.brandLocked}>
+                <View style={[styles.fieldsRow, width < 600 && styles.fieldsStack]}>
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>Nome da Marca</Text>
+                    <TextInput
+                      value={brandName}
+                      onChangeText={setBrandName}
+                      placeholder="Ex: Marcos Costa Personal"
+                      placeholderTextColor={WEB.dim}
+                      editable={canCustomizeBrand}
+                      style={styles.input}
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.brandLogoRow}>
+                  {coach.brandLogoUrl ? (
+                    <Image source={{ uri: coach.brandLogoUrl }} style={styles.brandLogoPreview} />
+                  ) : (
+                    <View style={styles.brandLogoPlaceholder}>
+                      <Ionicons name="image-outline" size={20} color={WEB.dim} />
+                    </View>
+                  )}
+                  <Pressable
+                    onPress={() => { void pickBrandLogo(); }}
+                    disabled={!canCustomizeBrand || brandLogoSaving}
+                    accessibilityRole="button"
+                    style={({ pressed, hovered }: any) => [
+                      styles.secondaryButton,
+                      (pressed || hovered) && styles.secondaryButtonHover,
+                      styles.brandLogoButton,
+                    ]}
+                  >
+                    <Text style={styles.secondaryButtonText}>{brandLogoSaving ? 'Enviando...' : 'Alterar Logo'}</Text>
+                  </Pressable>
+                </View>
+
+                <View style={[styles.fieldsRow, width < 600 && styles.fieldsStack, styles.brandColorsRow]}>
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>Cor Principal</Text>
+                    <TextInput
+                      value={brandPrimaryColor}
+                      onChangeText={setBrandPrimaryColor}
+                      placeholder="#E11D48"
+                      placeholderTextColor={WEB.dim}
+                      autoCapitalize="characters"
+                      editable={canCustomizeBrand}
+                      style={styles.input}
+                    />
+                  </View>
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>Cor de Fundo</Text>
+                    <TextInput
+                      value={brandSecondaryColor}
+                      onChangeText={setBrandSecondaryColor}
+                      placeholder="#0A0B0E"
+                      placeholderTextColor={WEB.dim}
+                      autoCapitalize="characters"
+                      editable={canCustomizeBrand}
+                      style={styles.input}
+                    />
+                  </View>
+                </View>
+                {canCustomizeBrand ? (
+                  <Pressable
+                    onPress={() => { void saveBranding(); }}
+                    accessibilityRole="button"
+                    style={({ pressed, hovered }: any) => [
+                      styles.primaryButton,
+                      (pressed || hovered) && styles.primaryButtonHover,
+                      styles.brandSaveButton,
+                    ]}
+                  >
+                    <Text style={styles.primaryButtonText}>Salvar identidade visual</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {!canCustomizeBrand ? (
+                <View style={styles.brandPaywall}>
+                  <Text style={styles.brandPaywallText}>Recurso exclusivo do plano Premium.</Text>
+                  <Pressable onPress={() => openModal({ type: 'plans' })} accessibilityRole="button">
+                    <Text style={styles.brandUpgrade}>Fazer Upgrade</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+
             <View style={styles.footer}>
               <View>
                 <Text style={styles.footerTitle}>VSFIT Personal · Versão 1.0.0</Text>
@@ -434,6 +592,28 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
   },
+  brandCard: {
+    backgroundColor: WEB.card,
+    borderWidth: 1,
+    borderColor: WEB.border,
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 16,
+  },
+  brandHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
+  brandLocked: { opacity: 0.5 },
+  brandLogoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 2 },
+  brandLogoPreview: { width: 48, height: 48, borderRadius: 8, backgroundColor: WEB.bg },
+  brandLogoPlaceholder: {
+    width: 48, height: 48, borderRadius: 8, backgroundColor: WEB.bg,
+    borderWidth: 1, borderColor: WEB.border, alignItems: 'center', justifyContent: 'center',
+  },
+  brandLogoButton: { width: 132, marginTop: 0 },
+  brandColorsRow: { marginTop: 14 },
+  brandSaveButton: { alignSelf: 'flex-start', marginTop: 0 },
+  brandPaywall: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 12 },
+  brandPaywallText: { color: WEB.muted, fontFamily: F.body, fontSize: 10, flex: 1 },
+  brandUpgrade: { color: WEB.redSoft, fontFamily: F.bodyB, fontSize: 10 },
   cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
   cardTitle: { color: WEB.text, fontFamily: F.bodyB, fontSize: 13, fontWeight: '700' },
   cardSubtitle: { color: WEB.muted, fontFamily: F.body, fontSize: 10.5, marginTop: 5 },

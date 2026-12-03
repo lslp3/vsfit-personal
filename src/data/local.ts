@@ -104,6 +104,13 @@ export const localRepo: Repo = {
     await FileSystem.copyAsync({ from: localUri, to: destination });
     return destination;
   },
+  async saveBrandLogo(localUri, mimeType) {
+    if (!FileSystem.documentDirectory) throw new Error('O armazenamento local do logo não está disponível.');
+    const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+    const destination = `${FileSystem.documentDirectory}brand-logo.${extension}`;
+    await FileSystem.copyAsync({ from: localUri, to: destination });
+    return destination;
+  },
   async clearAvatar() {
     if (!FileSystem.documentDirectory) return;
     await Promise.all(

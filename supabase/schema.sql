@@ -12,6 +12,10 @@ create table if not exists profiles (
   email text,
   cref text,
   avatar_url text,
+  brand_name text,
+  brand_logo_url text,
+  brand_primary_color text,
+  brand_secondary_color text,
   -- Sem DEFAULT 'free': NULL identifica o personal que ainda não escolheu plano.
   subscription_tier text check (subscription_tier in ('free','pro','premium')),
   subscription_expires_at timestamptz,
@@ -458,10 +462,12 @@ drop function if exists public.get_coach_profile_for_student();
 create or replace function public.get_coach_profile_for_student()
 returns table (
   id uuid, name text, email text, cref text, avatar_url text,
+  brand_name text, brand_logo_url text, brand_primary_color text, brand_secondary_color text,
   subscription_tier text, subscription_expires_at timestamptz
 )
 language sql stable security definer set search_path = public as $$
   select p.id, p.name, p.email, p.cref, p.avatar_url,
+         p.brand_name, p.brand_logo_url, p.brand_primary_color, p.brand_secondary_color,
          p.subscription_tier, p.subscription_expires_at
   from public.profiles p
   join public.students s on s.coach_id = p.id

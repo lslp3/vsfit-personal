@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F, alpha } from '../../theme';
+import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp } from '../../state/appStore';
 import { useExec } from '../../state/execStore';
 import { TECHS, estMinutes, exById, flowText } from '../../domain/library';
@@ -27,8 +28,9 @@ function getMuscleImage(...values: Array<string | null | undefined>): ImageSourc
 }
 
 /** Fundo unico e independente: a imagem cobre o topo e desaparece em #0A0B0E atras dos cards. */
-function HeroBackdrop({ focus, title, imageHeight, backdropHeight }: {
+function HeroBackdrop({ focus, title, imageHeight, backdropHeight, primary, secondary }: {
   focus?: string | null; title?: string | null; imageHeight: number; backdropHeight: number;
+  primary: string; secondary: string;
 }) {
   const [failed, setFailed] = React.useState(false);
   const source = getMuscleImage(focus, title);
@@ -38,7 +40,7 @@ function HeroBackdrop({ focus, title, imageHeight, backdropHeight }: {
   return (
     <View style={[wd.backdrop, { height: backdropHeight }]} pointerEvents="none">
       {failed ? (
-        <LinearGradient colors={['#E8112D', '#0A0B0E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={[primary, secondary]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       ) : (
         <Image source={source} style={[wd.backdropImage, { height: imageHeight }]} resizeMode="cover" onError={() => setFailed(true)} />
       )}
@@ -57,6 +59,7 @@ export default function WorkoutDetail() {
   const route = useRoute<any>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const { primary, secondary } = useBrandTheme();
   const { workouts, role } = useApp();
   const syncStudentUpdates = useApp((state) => state.syncStudentUpdates);
   const start = useExec((s) => s.start);
@@ -94,10 +97,10 @@ export default function WorkoutDetail() {
   const allVideo = w.items.length > 0 && withVideo === w.items.length;
 
   return (
-    <View style={wd.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#0A0B0E" translucent={false} />
+    <View style={[wd.root, { backgroundColor: secondary }]}>
+      <StatusBar barStyle="light-content" backgroundColor={secondary} translucent={false} />
 
-      <HeroBackdrop focus={w.focus} title={w.title} imageHeight={imageHeight} backdropHeight={backdropHeight} />
+      <HeroBackdrop focus={w.focus} title={w.title} imageHeight={imageHeight} backdropHeight={backdropHeight} primary={primary} secondary={secondary} />
 
       <ScrollView
         style={wd.scroll}
@@ -108,8 +111,8 @@ export default function WorkoutDetail() {
           <Text style={wd.title} numberOfLines={2}>{w.title}</Text>
 
           {!!w.focus && (
-            <View style={wd.focusPill}>
-              <Text style={wd.focusLabel}>{w.focus}</Text>
+            <View style={[wd.focusPill, { backgroundColor: alpha(primary, 0.15) }]}>
+              <Text style={[wd.focusLabel, { color: primary }]}>{w.focus}</Text>
             </View>
           )}
 
@@ -128,7 +131,7 @@ export default function WorkoutDetail() {
             const hasVideo = !!getVideoUrl(item.exId, item.video) && (!combined || !!getVideoUrl(item.partnerId));
             return (
               <View key={item.eid} style={wd.card}>
-                <Text style={wd.index}>{String(index + 1).padStart(2, '0')}</Text>
+                <Text style={[wd.index, { color: primary }]}>{String(index + 1).padStart(2, '0')}</Text>
                 <View style={wd.cardBody}>
                   <Text style={wd.exName} numberOfLines={2}>
                     {ex.name}
@@ -166,7 +169,7 @@ export default function WorkoutDetail() {
           onPress={() => start(w, false)}
           accessibilityRole="button"
           accessibilityLabel="Começar treino"
-          style={({ pressed }) => [wd.startButton, pressed && wd.pressed]}
+          style={({ pressed }) => [wd.startButton, { backgroundColor: primary }, pressed && wd.pressed]}
         >
           <Ionicons name="play" size={18} color="#FFFFFF" />
           <Text style={wd.startLabel}>Começar treino</Text>

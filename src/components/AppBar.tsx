@@ -3,8 +3,9 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, F, R, TOUCH_TARGET } from '../theme';
+import { useBrandTheme } from '../hooks/useBrandTheme';
 import { Avatar, Row } from './ui';
-import Logo from './Logo';
+import BrandIdentity from './BrandIdentity';
 
 export type AppBarVariant = 'brand' | 'action' | 'back';
 
@@ -31,13 +32,14 @@ interface Props {
 }
 
 function BarButton({
-  name, label, onPress, color = C.mut, badge,
+  name, label, onPress, color = C.mut, badge, brandColor = C.brand,
 }: {
   name: keyof typeof Ionicons.glyphMap;
   label: string;
   onPress: () => void;
   color?: string;
   badge?: boolean;
+  brandColor?: string;
 }) {
   return (
     <Pressable
@@ -48,11 +50,11 @@ function BarButton({
       style={({ pressed, hovered, focused }: any) => [
         styles.button,
         { opacity: pressed ? 0.7 : 1, backgroundColor: hovered ? C.input : C.card },
-        focused && { borderColor: C.brand },
+        focused && { borderColor: brandColor },
       ]}
     >
-      <Ionicons name={name} size={24} color={badge ? C.brand : color} />
-      {badge ? <View style={styles.badge} /> : null}
+      <Ionicons name={name} size={24} color={badge ? brandColor : color} />
+      {badge ? <View style={[styles.badge, { backgroundColor: brandColor }]} /> : null}
     </Pressable>
   );
 }
@@ -75,9 +77,10 @@ export default function AppBar({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const showWordmark = width >= 600;
+  const { primary, secondary, brandName } = useBrandTheme();
 
   return (
-    <View style={[styles.bar, {
+    <View style={[styles.bar, { backgroundColor: secondary }, {
       paddingTop: insets.top + (compact ? 4 : 8),
       paddingBottom: compact ? 6 : 10,
       paddingHorizontal: 16,
@@ -86,22 +89,17 @@ export default function AppBar({
       {variant === 'brand' ? (
         <>
           <Row gap={8} style={{ minWidth: 0 }}>
-            <Logo size={40} />
-            {showWordmark ? (
-              <Text style={styles.wordmark} numberOfLines={1}>
-                <Text style={{ color: C.orange }}>VSFIT</Text>
-                <Text style={{ color: C.tx }}> Personal</Text>
-              </Text>
-            ) : null}
+            <BrandIdentity size={40} textSize={showWordmark ? 17 : 12} />
           </Row>
           <View style={styles.spacer} />
-          {onProgress ? <BarButton name="stats-chart-outline" label="Abrir evolução" onPress={onProgress} /> : null}
-          {onMessages ? <BarButton name="notifications-outline" label="Abrir mensagens" onPress={onMessages} badge={notificationBadge} /> : null}
+          {onProgress ? <BarButton name="stats-chart-outline" label="Abrir evolução" onPress={onProgress} brandColor={primary} /> : null}
+          {onMessages ? <BarButton name="notifications-outline" label="Abrir mensagens" onPress={onMessages} badge={notificationBadge} brandColor={primary} /> : null}
           {onSound ? (
             <BarButton
               name={soundOn ? 'volume-high-outline' : 'volume-mute-outline'}
               label={soundOn ? 'Silenciar sons' : 'Ativar sons'}
               onPress={onSound}
+              brandColor={primary}
             />
           ) : null}
           {showIdentity && identity ? <Avatar name={identity.name} id={identity.id} size={38} /> : null}
@@ -110,15 +108,15 @@ export default function AppBar({
 
       {variant === 'action' ? (
         <>
-          <Text style={styles.title} numberOfLines={1}>{title ?? 'VSFIT Personal'}</Text>
+          <Text style={styles.title} numberOfLines={1}>{title ?? brandName ?? 'VSFIT Personal'}</Text>
           <View style={styles.spacer} />
-          {action ? <BarButton name={action.icon} label={action.label} onPress={action.onPress} color={C.orange} /> : null}
+          {action ? <BarButton name={action.icon} label={action.label} onPress={action.onPress} color={primary} brandColor={primary} /> : null}
         </>
       ) : null}
 
       {variant === 'back' ? (
         <>
-          <BarButton name="arrow-back" label="Voltar" onPress={onBack ?? (() => {})} color={C.tx} />
+          <BarButton name="arrow-back" label="Voltar" onPress={onBack ?? (() => {})} color={C.tx} brandColor={primary} />
           <Text style={[styles.title, styles.backTitle]} numberOfLines={1}>{title ?? ''}</Text>
         </>
       ) : null}
@@ -156,7 +154,6 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: C.brand,
   },
-  wordmark: { fontFamily: F.dispX, fontSize: 17, letterSpacing: 0.4 },
   title: { fontFamily: F.disp, fontSize: 22, color: C.tx, flexShrink: 1 },
   backTitle: { marginLeft: 4 },
 });

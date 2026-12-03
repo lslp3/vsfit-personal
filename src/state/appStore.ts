@@ -68,6 +68,8 @@ interface AppState extends AppData {
   beginSubscriptionCheckout: (checkout: SubscriptionCheckout) => void;
   updateCoach: (c: Partial<Coach>) => Promise<void>;
   setCoachAvatar: (uri: string | null) => Promise<void>;
+  uploadBrandLogo: (uri: string, mimeType: string) => Promise<void>;
+  getBrandColors: () => { primary: string; secondary: string };
   sendMessage: (text: string, studentId?: string, attachment?: PendingMessageAttachment) => Promise<void>;
   syncThread: (studentId: string) => Promise<void>;
   /** Atualiza mensagens/sessoes do painel e marca os avisos de sessao como vistos. */
@@ -123,6 +125,10 @@ export const useApp = create<AppState>((set, get) => ({
   dismissedNotificationIds: [],
   readSessionAlertIds: [],
   subscriptionCheckout: null,
+  getBrandColors: () => ({
+    primary: get().coach.brandPrimaryColor || '#E11D48',
+    secondary: get().coach.brandSecondaryColor || '#0A0B0E',
+  }),
 
   async bootstrap() {
     const attempt = ++bootstrapAttempt;
@@ -420,9 +426,24 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   async updateCoach(c) {
+    const hasBrandingChange = ['brandName', 'brandLogoUrl', 'brandPrimaryColor', 'brandSecondaryColor']
+      .some((key) => Object.prototype.hasOwnProperty.call(c, key));
+    if (hasBrandingChange && get().coach.subscriptionTier !== 'premium') {
+      throw new Error('A identidade visual é exclusiva do plano Premium.');
+    }
     const next = { ...get().coach, ...c };
+    await repo.saveCoach(next);
     set({ coach: next });
-    await repo.saveCoach(next).catch(() => {});
+  },
+
+  async uploadBrandLogo(uri, mimeType) {
+    if (get().coach.subscriptionTier !== 'premium') {
+      throw new Error('O upload de logo é exclusivo do plano Premium.');
+    }
+    const brandLogoUrl = await repo.saveBrandLogo(uri, mimeType);
+    const next = { ...get().coach, brandLogoUrl };
+    await repo.saveCoach(next);
+    set({ coach: next });
   },
 
   async setCoachAvatar(uri) {

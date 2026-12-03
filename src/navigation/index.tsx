@@ -6,6 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, View } from 'react-native';
 import { C, F } from '../theme';
+import { useBrandTheme } from '../hooks/useBrandTheme';
 import { useApp } from '../state/appStore';
 import { useExec } from '../state/execStore';
 import { openModal } from '../state/uiStore';
@@ -195,13 +196,14 @@ interface TabRoute {
 
 function Tabs({ routes }: { routes: TabRoute[] }) {
   const isDesktop = useIsDesktop();
+  const { primary } = useBrandTheme();
   return (
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
         // No desktop a navegação passa a ser a sidebar lateral.
         tabBarStyle: isDesktop ? { display: 'none' } : ns.tabBar,
-        tabBarActiveTintColor: C.brand,
+        tabBarActiveTintColor: primary,
         tabBarInactiveTintColor: C.muted,
         tabBarLabelStyle: ns.tabBarLabel,
         tabBarHideOnKeyboard: true,
@@ -249,6 +251,7 @@ const StudentTabs = () => <Tabs routes={STUDENT_ROUTES} />;
  */
 function RootShell({ role, children }: { role: string | null; children: React.ReactNode }) {
   const isDesktop = useIsDesktop();
+  const { secondary } = useBrandTheme();
   const route = useNavigationState((s) => activeRouteName(s as unknown as MaybeNavState));
   const routes = role === 'coach' ? COACH_ROUTES : STUDENT_ROUTES;
 
@@ -259,7 +262,7 @@ function RootShell({ role, children }: { role: string | null; children: React.Re
   };
 
   return (
-    <View style={[sh.root, isDesktop && sh.rootDesktop]}>
+    <View style={[sh.root, { backgroundColor: secondary }, isDesktop && sh.rootDesktop]}>
       {isDesktop ? <DesktopSidebar routes={routes} active={route} onNavigate={openTab} /> : null}
       <View style={sh.content}>{children}</View>
     </View>
@@ -275,19 +278,24 @@ const sh = StyleSheet.create({
 export default function Navigation() {
   const role = useApp((s) => s.role);
   const execActive = useExec((s) => s.active);
+  const { primary, secondary } = useBrandTheme();
+  const brandedNavTheme = React.useMemo(() => ({
+    ...navTheme,
+    colors: { ...navTheme.colors, background: secondary, card: secondary, primary, notification: primary },
+  }), [primary, secondary]);
 
   return (
     <>
       <ChatPresence />
       <NavigationContainer
         ref={navigationRef}
-        theme={navTheme}
+        theme={brandedNavTheme}
         onReady={flushPendingPush}
         linking={linking}
       >
         <RootShell role={role}>
           <AppBarHost />
-          <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: C.background } }}>
+          <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: secondary } }}>
             <Stack.Screen name="Tabs" component={role === 'coach' ? CoachTabs : StudentTabs} key={role} />
             <Stack.Screen name="Builder" component={Builder} options={{ animation: 'slide_from_bottom' }} />
             <Stack.Screen name="ProgramDetail" component={ProgramDetail} />

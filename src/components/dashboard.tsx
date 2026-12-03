@@ -2,7 +2,8 @@ import React from 'react';
 import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
-import { F } from '../theme';
+import { alpha, F } from '../theme';
+import { useBrandTheme } from '../hooks/useBrandTheme';
 import type { AttentionEntry } from '../domain/attention';
 
 /** Paleta das telas web (Figma) — compartilhada entre Dashboard e Alunos. */
@@ -36,6 +37,7 @@ export function MetricCard({ label, value, hint, tone = 'default', compact, dens
   dense?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { primary } = useBrandTheme();
   return (
     <View style={[s.card, s.metricCard, compact && s.cardCompact, dense && s.metricCardDense, style]}>
       <Text style={[s.metricLabel, dense && s.metricLabelDense]}>{label}</Text>
@@ -45,7 +47,7 @@ export function MetricCard({ label, value, hint, tone = 'default', compact, dens
           compact && s.metricValueCompact,
           dense && s.metricValueDense,
           tone === 'green' && { color: D.green },
-          tone === 'red' && { color: D.red },
+          tone === 'red' && { color: primary },
           tone === 'amber' && { color: D.amber },
         ]}
       >
@@ -67,6 +69,7 @@ export function ConsistencyChart({ days, average, compact }: {
   average: number;
   compact?: boolean;
 }) {
+  const { primary } = useBrandTheme();
   const plotHeight = compact ? 104 : 132;
   const viewBoxWidth = Math.max(1, days.length) * 100;
   const plotTop = 14;
@@ -119,7 +122,7 @@ export function ConsistencyChart({ days, average, compact }: {
               <Path
                 d={linePath}
                 fill="none"
-                stroke={D.red}
+                stroke={primary}
                 strokeWidth={3}
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -131,8 +134,8 @@ export function ConsistencyChart({ days, average, compact }: {
                 cx={x}
                 cy={y}
                 r={day.isToday ? 5 : 4}
-                fill={day.isToday ? D.red : D.card}
-                stroke={D.red}
+                fill={day.isToday ? primary : D.card}
+                stroke={primary}
                 strokeWidth={2}
               />
             ))}
@@ -144,6 +147,7 @@ export function ConsistencyChart({ days, average, compact }: {
                   style={[
                     s.chartPct,
                     day.isToday && s.chartPctToday,
+                    day.isToday && { color: primary },
                     { top: y < 24 ? y + 8 : y - 22 },
                   ]}
                 >
@@ -157,7 +161,7 @@ export function ConsistencyChart({ days, average, compact }: {
           {days.map((day, index) => (
             <Text
               key={`${day.label}-${index}`}
-              style={[s.chartLabel, day.isToday && s.chartLabelToday]}
+              style={[s.chartLabel, day.isToday && s.chartLabelToday, day.isToday && { color: primary }]}
               numberOfLines={1}
             >
               {day.label}
@@ -185,6 +189,7 @@ export function TodaySchedule({ entries, subtitle, compact, dense, onOpen }: {
   dense?: boolean;
   onOpen: (studentId: string, workoutId: string) => void;
 }) {
+  const { primary } = useBrandTheme();
   return (
     <View style={[s.card, s.sideCard, compact && s.cardCompact, dense && s.agendaCardDense]}>
       <Text style={[s.cardTitle, dense && s.agendaTitleDense]}>Seu dia em movimento</Text>
@@ -204,7 +209,7 @@ export function TodaySchedule({ entries, subtitle, compact, dense, onOpen }: {
               (hovered || pressed) && s.rowHover,
             ]}
           >
-            <Text style={[s.agendaTime, dense && s.agendaTimeDense]}>{entry.time}</Text>
+            <Text style={[s.agendaTime, dense && s.agendaTimeDense, { color: primary }]}>{entry.time}</Text>
             <View style={s.agendaCopy}>
               <Text style={[s.agendaName, dense && s.agendaNameDense]} numberOfLines={1}>{entry.name}</Text>
               <Text style={[s.agendaWorkout, dense && s.agendaWorkoutDense]} numberOfLines={1}>{entry.workout}</Text>
@@ -230,13 +235,14 @@ export function AttentionList({ entries, total, compact, onReview }: {
   compact?: boolean;
   onReview: (studentId: string) => void;
 }) {
+  const { primary } = useBrandTheme();
   return (
     <View style={[s.card, s.attentionCard, compact && s.cardCompact]}>
       <View style={s.attentionHead}>
         <Text style={[s.cardTitle, s.attentionTitle]}>Precisam da sua atenção</Text>
         {total > 0 && (
-          <View style={s.badge}>
-            <Text style={s.badgeText}>{total} {total === 1 ? 'aluno' : 'alunos'}</Text>
+          <View style={[s.badge, { backgroundColor: alpha(primary, 0.14), borderColor: alpha(primary, 0.38) }]}>
+            <Text style={[s.badgeText, { color: primary }]}>{total} {total === 1 ? 'aluno' : 'alunos'}</Text>
           </View>
         )}
       </View>
@@ -259,7 +265,7 @@ export function AttentionList({ entries, total, compact, onReview }: {
               <Text style={s.attentionItemTitle} numberOfLines={1}>{entry.studentName}</Text>
               <Text style={s.attentionMeta} numberOfLines={1}>{entry.meta}</Text>
             </View>
-            <Text style={s.reviewLink}>Ver aluno →</Text>
+            <Text style={[s.reviewLink, { color: primary }]}>Ver aluno →</Text>
           </Pressable>
         ))}
 

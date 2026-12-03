@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, F, S, alpha } from '../../theme';
+import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp, workoutForToday, streakOf, workoutsOf, last7 } from '../../state/appStore';
 import { dKey, estMinutes, fmtDate, fmtVol, mmss, todayKey, weekday } from '../../domain/library';
 import { sortWorkoutsByDay } from '../../domain/programs';
@@ -14,6 +15,7 @@ import { Avatar, Screen } from '../../components/ui';
 import { LinearGradient } from '../../components/LinearGradient';
 import { openModal } from '../../state/uiStore';
 import { buildStudentPublicationNotifications } from '../../domain/studentNotifications';
+import BrandIdentity from '../../components/BrandIdentity';
 
 function fmtTon(kg: number) {
   return `${(kg / 1000).toLocaleString('pt-BR', {
@@ -83,6 +85,7 @@ function MuscleImage({ focus, title, style, iconSize = 20 }: {
 export default function StudentHome() {
   const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
+  const { primary, secondary } = useBrandTheme();
   const {
     students, workouts, programs, sessions, messages, coach, coachAvatarUri, activeStudentId,
     notificationSeenAt, readSessionAlertIds, dismissedNotificationIds,
@@ -108,7 +111,7 @@ export default function StudentHome() {
   if (!st) {
     return (
       <Screen pad={false} padTop={0}>
-        <View style={[s.root, { paddingTop: insets.top + S.sm }]}>
+        <View style={[s.root, { paddingTop: insets.top + S.sm, backgroundColor: secondary }]}>
           <View style={s.emptyCard}>
             <Text style={s.emptyText}>Peça ao seu personal um convite para começar.</Text>
           </View>
@@ -146,9 +149,10 @@ export default function StudentHome() {
 
   return (
     <Screen pad={false} padTop={0}>
-      <View style={[s.root, { paddingTop: insets.top + S.sm }]}>
+      <View style={[s.root, { paddingTop: insets.top + S.sm, backgroundColor: secondary }]}>
         <View style={s.header}>
           <View style={s.headerCopy}>
+            <BrandIdentity size={26} textSize={12} />
             <Text style={s.greeting}>Olá, {firstName}</Text>
             <Text style={s.greetingSub}>Mais forte a cada treino.</Text>
           </View>
@@ -161,7 +165,7 @@ export default function StudentHome() {
             >
               <Ionicons name="notifications-outline" size={21} color="#E5E7EB" />
               {notificationCount > 0 && (
-                <View style={s.notificationBadge}>
+                <View style={[s.notificationBadge, { backgroundColor: primary }]}>
                   <Text style={s.notificationBadgeLabel}>{notificationCount > 99 ? '99+' : notificationCount}</Text>
                 </View>
               )}
@@ -203,7 +207,7 @@ export default function StudentHome() {
               style={s.heroOverlay}
             />
             <View style={s.heroContent}>
-              <Text style={s.heroKicker}>{doneToday ? 'Treino de hoje concluído' : 'Treino de hoje'}</Text>
+              <Text style={[s.heroKicker, { color: primary }]}>{doneToday ? 'Treino de hoje concluído' : 'Treino de hoje'}</Text>
               <Text style={s.heroTitle} numberOfLines={2}>{w.title}</Text>
               <Text style={s.heroMeta}>
                 {w.items.length} exercícios • ~{estMinutes(w.items)} min
@@ -212,7 +216,7 @@ export default function StudentHome() {
                 onPress={() => nav.navigate('WorkoutDetail', { workoutId: w.id })}
                 accessibilityRole="button"
                 accessibilityLabel={doneToday ? 'Treinar novamente' : 'Começar treino'}
-                style={({ pressed }) => [s.heroButton, pressed && s.pressed]}
+                style={({ pressed }) => [s.heroButton, { backgroundColor: primary }, pressed && s.pressed]}
               >
                 <Text style={s.heroButtonLabel}>{doneToday ? 'Treinar novamente' : 'Começar treino'}</Text>
               </Pressable>
@@ -220,7 +224,7 @@ export default function StudentHome() {
           </View>
         ) : (
           <View style={s.restCard}>
-            <Ionicons name="moon" size={48} color="#E8112D" style={s.restIcon} />
+            <Ionicons name="moon" size={48} color={primary} style={s.restIcon} />
             <Text style={s.restTitle}>Descanse hoje</Text>
             <Text style={s.restSubtitle}>Recuperar também é evoluir.</Text>
             <Text style={s.restInfo}>{recoveryText}</Text>
@@ -344,17 +348,21 @@ export default function StudentHome() {
         </View>
         <View style={s.coachCard}>
           <View style={s.coachRow}>
-            {coach.avatarUrl || coachAvatarUri ? (
-              <Image key={coach.avatarUrl ?? coachAvatarUri ?? ''} source={{ uri: coach.avatarUrl ?? coachAvatarUri ?? '' }} style={s.coachAvatarImage} />
+            {coach.brandLogoUrl || coach.avatarUrl || coachAvatarUri ? (
+              <Image
+                key={coach.brandLogoUrl ?? coach.avatarUrl ?? coachAvatarUri ?? ''}
+                source={{ uri: coach.brandLogoUrl ?? coach.avatarUrl ?? coachAvatarUri ?? '' }}
+                style={s.coachAvatarImage}
+              />
             ) : (
-              <Avatar name={coach.name} id="coach" size={46} />
+              <Avatar name={coach.brandName || coach.name} id="coach" size={46} />
             )}
             <View style={s.coachInfo}>
-              <Text style={s.coachName}>{coach.name}</Text>
+              <Text style={s.coachName}>{coach.brandName || coach.name}</Text>
               <Text style={s.coachMeta}>{coach.cref} · responde em ~2h</Text>
             </View>
             {!!unreadFromCoach && (
-              <View style={s.unreadBadge}>
+              <View style={[s.unreadBadge, { backgroundColor: primary }]}>
                 <Text style={s.unreadBadgeLabel}>Nova msg</Text>
               </View>
             )}

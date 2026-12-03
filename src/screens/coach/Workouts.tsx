@@ -11,6 +11,7 @@ import { openModal } from '../../state/uiStore';
 import { Student, Workout } from '../../domain/types';
 import { haptic } from '../../services/native';
 import { Loader, Screen } from '../../components/ui';
+import { Topbar } from '../../components/Topbar';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 
 type Filter = 'todos' | 'modelos' | 'atribuidos' | 'recentes';
@@ -82,6 +83,7 @@ export default function Workouts() {
 
   return (
     <Screen padTop={insets.top + S.sm} floatingTabs>
+      <Topbar current="Treinos" />
       <View style={ss.header}>
         <View style={ss.headerCopy}>
           <Text style={ss.title}>Treinos</Text>

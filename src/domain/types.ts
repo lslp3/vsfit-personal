@@ -186,6 +186,10 @@ export interface Coach {
   cref: string;
   /** URL publica da foto do personal (profiles.avatar_url). */
   avatarUrl?: string | null;
+  brandName?: string | null;
+  brandLogoUrl?: string | null;
+  brandPrimaryColor?: string | null;
+  brandSecondaryColor?: string | null;
   subscriptionTier?: SubscriptionTier | null;
   subscriptionExpiresAt?: string | null;
 }
