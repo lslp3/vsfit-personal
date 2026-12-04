@@ -21,14 +21,14 @@ import {
   TodaySchedule,
 } from '../../components/dashboard';
 
-const WEEK_FULL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
-const WEEK_SHORT = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
+const WEEK_FULL = ['domingo', 'segunda', 'terÃ§a', 'quarta', 'quinta', 'sexta', 'sÃ¡bado'];
+const WEEK_SHORT = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÃB'];
 const MONTH_FULL = [
-  'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+  'janeiro', 'fevereiro', 'marÃ§o', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
 ];
 
-/** Horários exibidos na agenda do dia (o treino guarda apenas o dia da semana). */
+/** HorÃ¡rios exibidos na agenda do dia (o treino guarda apenas o dia da semana). */
 const AGENDA_TIMES = ['14:00', '16:30', '18:00', '19:30'];
 
 function fullDate() {
@@ -100,10 +100,10 @@ function AndroidAttentionList({
   return (
     <View style={ss.nativeCard}>
       <View style={ss.nativeAttentionHead}>
-        <Text style={ss.nativeAttentionTitle}>Precisam da sua atenção</Text>
+        <Text style={ss.nativeAttentionTitle}>Precisam da sua atenÃ§Ã£o</Text>
         {total > 0 && (
           <View style={ss.revisionBadge}>
-            <Text style={ss.revisionBadgeText}>{total} {total === 1 ? 'revisão' : 'revisões'}</Text>
+            <Text style={ss.revisionBadgeText}>{total} {total === 1 ? 'revisÃ£o' : 'revisÃµes'}</Text>
           </View>
         )}
       </View>
@@ -121,13 +121,13 @@ function AndroidAttentionList({
               <Text style={ss.attentionStudent} numberOfLines={1}>{entry.studentName}</Text>
               <Text style={ss.attentionMeta} numberOfLines={1}>{entry.meta}</Text>
             </View>
-            <Text style={[ss.attentionAction, { color: primary }]}>Ver aluno →</Text>
+            <Text style={[ss.attentionAction, { color: primary }]}>Ver aluno â†’</Text>
           </Pressable>
         ))}
         {!entries.length && (
           <View style={ss.nativeEmpty}>
             <Ionicons name="checkmark-circle-outline" size={22} color="#22C55E" />
-            <Text style={ss.nativeEmptyText}>Nenhum treino previsto ficou pendente nos últimos 7 dias.</Text>
+            <Text style={ss.nativeEmptyText}>Nenhum treino previsto ficou pendente nos Ãºltimos 7 dias.</Text>
           </View>
         )}
       </View>
@@ -146,12 +146,12 @@ function AndroidConsistencyBars({
     <View style={ss.nativeCard}>
       <View style={ss.chartHead}>
         <View style={ss.chartHeadCopy}>
-          <Text style={ss.nativeCardTitle}>Consistência que vira resultado</Text>
-          <Text style={ss.nativeCardSub}>Adesão média dos alunos · semana atual</Text>
+          <Text style={ss.nativeCardTitle}>ConsistÃªncia que vira resultado</Text>
+          <Text style={ss.nativeCardSub}>AdesÃ£o mÃ©dia dos alunos Â· semana atual</Text>
         </View>
         <View>
           <Text style={ss.chartAverage}>{average}%</Text>
-          <Text style={ss.chartAverageLabel}>média no período</Text>
+          <Text style={ss.chartAverageLabel}>mÃ©dia no perÃ­odo</Text>
         </View>
       </View>
       <View style={ss.barsRow}>
@@ -186,7 +186,7 @@ export default function Dashboard() {
   const { coach, students, workouts, sessions, programs, messages, mode } = useApp();
   const { primary } = useBrandTheme();
 
-  // Tablet (768-1024) mantém as seções em 2 colunas; mobile (<768) empilha.
+  // Tablet (768-1024) mantÃ©m as seÃ§Ãµes em 2 colunas; mobile (<768) empilha.
   const isWide = width >= 768;
 
   const activeStudents = students.filter((student) => student.status === 'ativo');
@@ -198,7 +198,7 @@ export default function Dashboard() {
     ? Math.round(withAdherence.reduce((acc, student) => acc + (student.adherence ?? 0), 0) / withAdherence.length)
     : 0;
 
-  // Consistência: % de alunos ativos que treinaram em cada dia da semana atual.
+  // ConsistÃªncia: % de alunos ativos que treinaram em cada dia da semana atual.
   const consistency = React.useMemo(() => {
     const activeIds = new Set(students.filter((student) => student.status === 'ativo').map((student) => student.id));
     const activeCount = activeIds.size;
@@ -225,7 +225,7 @@ export default function Dashboard() {
   }, [students, sessions]);
   const consistencyAverage = Math.round(consistency.reduce((acc, day) => acc + day.pct, 0) / consistency.length);
 
-  // Agenda de hoje. Sem treinos programados para hoje, mostra os próximos da semana.
+  // Agenda de hoje. Sem treinos programados para hoje, mostra os prÃ³ximos da semana.
   const todayDayIndex = (new Date().getDay() + 6) % 7;
   const todayDayValue = WORKOUT_DAYS[todayDayIndex]?.value;
   const workoutsToday = activeStudents.flatMap((student) => {
@@ -309,24 +309,24 @@ export default function Dashboard() {
       <MetricCard
         label="Treinos / semana"
         value={String(weekTotal)}
-        hint="Distribuídos na sua agenda"
+        hint="DistribuÃ­dos na sua agenda"
         compact={isAndroid || !isWide}
         dense={false}
         style={metricCardStyle}
       />
       <MetricCard
-        label="Adesão média"
+        label="AdesÃ£o mÃ©dia"
         value={`${adherence}%`}
-        hint="Consistência dos seus alunos"
+        hint="ConsistÃªncia dos seus alunos"
         tone="green"
         compact={isAndroid || !isWide}
         dense={false}
         style={metricCardStyle}
       />
       <MetricCard
-        label="Revisões pendentes"
+        label="RevisÃµes pendentes"
         value={String(pendingReviews.length)}
-        hint="Treinos precisam da sua atenção"
+        hint="Treinos precisam da sua atenÃ§Ã£o"
         tone="red"
         compact={isAndroid || !isWide}
         dense={false}
@@ -378,23 +378,23 @@ export default function Dashboard() {
                 ) : (
                   <Text style={ss.date}>{fullDate()}</Text>
                 )}
-                <Text style={[ss.greeting, isDesktop && ss.greetingDesktop]}>{greeting}, {firstName}! 👋</Text>
+                <Text style={[ss.greeting, isDesktop && ss.greetingDesktop]}>{greeting}, {firstName}! ðŸ‘‹</Text>
                 {isAndroid && !inlineWorkoutButton ? (
                   <View style={ss.welcomeSubRow}>
                     <Text style={[ss.welcomeSub, ss.welcomeSubInRow]}>
-                      Acompanhe seus alunos e organize o próximo passo.
+                      Acompanhe seus alunos e organize o prÃ³ximo passo.
                     </Text>
                     {renderNewWorkoutButton(false)}
                   </View>
                 ) : (
-                  <Text style={ss.welcomeSub}>Acompanhe seus alunos e organize o próximo passo.</Text>
+                  <Text style={ss.welcomeSub}>Acompanhe seus alunos e organize o prÃ³ximo passo.</Text>
                 )}
               </View>
 
               {!isAndroid && renderNewWorkoutButton(false)}
             </View>
 
-            {/* 3. Prioridades: agenda e revisões */}
+            {/* 3. Prioridades: agenda e revisÃµes */}
             <View style={[
               ss.columns,
               stackPriorities && ss.columnsStack,
@@ -438,7 +438,7 @@ export default function Dashboard() {
             {/* 4. Resumo da base */}
             {!isAndroid && metrics}
 
-            {/* 5. Consistência e atalhos */}
+            {/* 5. ConsistÃªncia e atalhos */}
             <View style={[ss.columns, ss.columnsBottom, (isAndroid || !isWide) && ss.columnsStack]}>
               <View style={[ss.mainColumn, (isAndroid || !isWide) && ss.columnFull]}>
                 {isAndroid ? (
@@ -472,7 +472,7 @@ export default function Dashboard() {
 const ss = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0B0E' },
   safeArea: { flex: 1, backgroundColor: '#0A0B0E' },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: Platform.select({ android: 100, default: 40 }) },
+  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: Platform.select({ android: 100, default: 96 }) },
   contentDesktop: { paddingHorizontal: 32, paddingTop: 12, paddingBottom: 48 },
 
   /* Boas-vindas ----------------------------------------------------------- */
@@ -525,7 +525,7 @@ const ss = StyleSheet.create({
   newWorkoutLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 13.5 },
   newWorkoutAndroidLabel: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 13 },
 
-  /* Métricas -------------------------------------------------------------- */
+  /* MÃ©tricas -------------------------------------------------------------- */
   metrics: {
     flexDirection: 'row',
     flexWrap: 'wrap',

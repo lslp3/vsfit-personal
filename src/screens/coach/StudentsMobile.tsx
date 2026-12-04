@@ -40,18 +40,18 @@ const PAGE_SIZE = 8;
 const GOALS = [
   { value: 'todos', label: 'todos' },
   { value: 'hipertrofia', label: 'hipertrofia' },
-  { value: 'forca', label: 'força' },
+  { value: 'forca', label: 'forÃ§a' },
   { value: 'emagrecimento', label: 'emagrecimento' },
   { value: 'condicionamento', label: 'condicionamento' },
 ];
 
 const SORTS: { value: Sort; label: string }[] = [
-  { value: 'nome', label: 'Nome A–Z' },
-  { value: 'adesao', label: 'Maior adesão' },
+  { value: 'nome', label: 'Nome Aâ€“Z' },
+  { value: 'adesao', label: 'Maior adesÃ£o' },
   { value: 'recente', label: 'Mais recentes' },
 ];
 
-/** Remove acentos para comparar objetivos ("Força" -> "forca"). */
+/** Remove acentos para comparar objetivos ("ForÃ§a" -> "forca"). */
 const normalize = (value: string) =>
   value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
 
@@ -74,7 +74,8 @@ export default function Students() {
   const isDesktop = useIsDesktop();
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
-  const metricsInline = isWide || Platform.OS === 'android';
+  // MÃ©tricas sempre lado a lado (mobile PWA incluÃ­do); cards usam flex+minWidth:0.
+  const metricsInline = true;
 
   const [q, setQ] = React.useState('');
   const [filter, setFilter] = React.useState<Filter>('todos');
@@ -176,7 +177,7 @@ export default function Students() {
     openModal({
       type: 'confirm',
       title: 'Excluir alunos selecionados?',
-      body: `${ids.length} aluno(s) serão removidos. Os treinos vinculados ficarão como modelos.`,
+      body: `${ids.length} aluno(s) serÃ£o removidos. Os treinos vinculados ficarÃ£o como modelos.`,
       confirmLabel: 'Excluir',
       danger: true,
       onConfirm: async () => {
@@ -211,14 +212,14 @@ export default function Students() {
     }
     if (exporting) return;
     if (!list.length) {
-      toast('Não há alunos para exportar com os filtros atuais.', 'info');
+      toast('NÃ£o hÃ¡ alunos para exportar com os filtros atuais.', 'info');
       return;
     }
 
     setExporting(true);
     let temporaryUri: string | null = null;
     try {
-      const headers = ['Nome', 'E-mail', 'Objetivo', 'Status', 'Adesão', 'Cadastro', 'Último treino'];
+      const headers = ['Nome', 'E-mail', 'Objetivo', 'Status', 'AdesÃ£o', 'Cadastro', 'Ãšltimo treino'];
       const rows = list.map((student) => {
         const lastSessionTs = lastSession.get(student.id);
         const statusLabel = student.status === 'ativo' ? 'Ativo'
@@ -230,7 +231,7 @@ export default function Students() {
           statusLabel,
           `${adherencePct(student)}%`,
           student.since,
-          lastSessionTs ? new Date(lastSessionTs).toLocaleDateString('pt-BR') : 'Ainda não treinou',
+          lastSessionTs ? new Date(lastSessionTs).toLocaleDateString('pt-BR') : 'Ainda nÃ£o treinou',
         ];
       });
       const csv = `\uFEFF${[headers, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n')}`;
@@ -246,11 +247,11 @@ export default function Students() {
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       } else {
-        if (!FileSystem.cacheDirectory) throw new Error('O armazenamento temporário não está disponível.');
+        if (!FileSystem.cacheDirectory) throw new Error('O armazenamento temporÃ¡rio nÃ£o estÃ¡ disponÃ­vel.');
         temporaryUri = `${FileSystem.cacheDirectory}${fileName}`;
         await FileSystem.writeAsStringAsync(temporaryUri, csv, { encoding: FileSystem.EncodingType.UTF8 });
         const sharingAvailable = await Sharing.isAvailableAsync();
-        if (!sharingAvailable) throw new Error('O compartilhamento de arquivos não está disponível neste dispositivo.');
+        if (!sharingAvailable) throw new Error('O compartilhamento de arquivos nÃ£o estÃ¡ disponÃ­vel neste dispositivo.');
         await Sharing.shareAsync(temporaryUri, {
           mimeType: 'text/csv',
           dialogTitle: 'Exportar lista de alunos',
@@ -259,11 +260,11 @@ export default function Students() {
       }
       toast(`Lista de ${list.length} alunos exportada.`, 'ok');
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Não foi possível exportar a lista de alunos.', 'err');
+      toast(error instanceof Error ? error.message : 'NÃ£o foi possÃ­vel exportar a lista de alunos.', 'err');
     } finally {
       if (temporaryUri) {
         await FileSystem.deleteAsync(temporaryUri, { idempotent: true }).catch((error) => {
-          console.warn('Não foi possível remover o arquivo CSV temporário:', error);
+          console.warn('NÃ£o foi possÃ­vel remover o arquivo CSV temporÃ¡rio:', error);
         });
       }
       setExporting(false);
@@ -280,17 +281,17 @@ export default function Students() {
             {/* Cabecalho da pagina */}
             <View style={[ss.pageHead, isWide && ss.pageHeadWide]}>
               <View style={ss.pageHeadCopy}>
-                <Text style={ss.eyebrow}>GESTÃO DE ALUNOS</Text>
-                <Text style={[ss.title, isDesktop && ss.titleDesktop]}>Cada aluno, uma evolução.</Text>
+                <Text style={ss.eyebrow}>GESTÃƒO DE ALUNOS</Text>
+                <Text style={[ss.title, isDesktop && ss.titleDesktop]}>Cada aluno, uma evoluÃ§Ã£o.</Text>
                 <Text style={ss.subtitle}>
-                  Acompanhe a consistência e mantenha seus alunos por perto.
+                  Acompanhe a consistÃªncia e mantenha seus alunos por perto.
                 </Text>
               </View>
 
               <Pressable
                 onPress={openAddStudent}
                 accessibilityRole="button"
-                accessibilityLabel={atLimit ? 'Limite de alunos atingido — ver planos' : 'Convidar aluno'}
+                accessibilityLabel={atLimit ? 'Limite de alunos atingido â€” ver planos' : 'Convidar aluno'}
                 style={({ pressed, hovered }: any) => [
                   ss.inviteButton,
                   atLimit && ss.inviteButtonLocked,
@@ -306,14 +307,14 @@ export default function Students() {
               <Pressable
                 onPress={() => openModal({ type: 'studentLimit' })}
                 accessibilityRole="button"
-                accessibilityLabel="Limite do plano atingido — ver planos"
+                accessibilityLabel="Limite do plano atingido â€” ver planos"
                 style={({ pressed, hovered }: any) => [ss.limitNotice, (hovered || pressed) && ss.limitNoticeHover]}
               >
                 <Ionicons name="alert-circle-outline" size={16} color={WEB.amber} />
                 <Text style={ss.limitNoticeText}>
-                  Limite do plano atingido ({studentCount}/{studentLimit}). Faça upgrade para convidar mais alunos.
+                  Limite do plano atingido ({studentCount}/{studentLimit}). FaÃ§a upgrade para convidar mais alunos.
                 </Text>
-                <Text style={ss.limitNoticeLink}>Ver planos →</Text>
+                <Text style={ss.limitNoticeLink}>Ver planos â†’</Text>
               </Pressable>
             )}
 
@@ -336,9 +337,9 @@ export default function Students() {
                 style={metricsInline ? [ss.metricWide, Platform.OS === 'android' && ss.metricAndroid] : undefined}
               />
               <MetricCard
-                label="Adesão"
+                label="AdesÃ£o"
                 value={`${averageAdherence}%`}
-                hint="consistência da base"
+                hint="consistÃªncia da base"
                 compact={!isDesktop}
                 style={metricsInline ? [ss.metricWide, Platform.OS === 'android' && ss.metricAndroid] : undefined}
               />
@@ -436,8 +437,8 @@ export default function Students() {
                 {students.length === 0 ? (
                   <Empty
                     icon="person-add-outline"
-                    title="Sua equipe começa com uma conexão."
-                    body="Crie um convite e acompanhe cada etapa da evolução dos seus alunos."
+                    title="Sua equipe comeÃ§a com uma conexÃ£o."
+                    body="Crie um convite e acompanhe cada etapa da evoluÃ§Ã£o dos seus alunos."
                     action={
                       <Btn
                         label={atLimit ? 'Limite atingido' : 'Convidar aluno'}
@@ -512,7 +513,7 @@ export default function Students() {
                   icon="notifications-outline"
                   size="sm"
                   onPress={() => {
-                    toast(`Lembrete enviado para ${sel.size} aluno(s) 🔔`);
+                    toast(`Lembrete enviado para ${sel.size} aluno(s) ðŸ””`);
                     setSel(new Set());
                     setSelectMode(false);
                   }}
@@ -558,8 +559,8 @@ function StudentCard({
   const streak = streakOf(student.id, sessions);
   const pct = adherencePct(student);
   const footer = latest
-    ? `${timeAgo(latest.ts)} • ${streak} dias de sequência`
-    : 'Ainda não treinou';
+    ? `${timeAgo(latest.ts)} â€¢ ${streak} dias de sequÃªncia`
+    : 'Ainda nÃ£o treinou';
 
   return (
     <View style={[cs.card, selected && cs.cardSelected]}>
@@ -584,7 +585,7 @@ function StudentCard({
           onPress={onDetails}
           onLongPress={onToggle}
           accessibilityRole="button"
-          accessibilityLabel={`Ver visão geral de ${student.name}`}
+          accessibilityLabel={`Ver visÃ£o geral de ${student.name}`}
           style={({ pressed }) => [cs.main, pressed && cs.pressed]}
         >
           <Row gap={12} style={cs.top}>
@@ -611,7 +612,7 @@ function StudentCard({
             <Pressable
               onPress={onDetails}
               accessibilityRole="button"
-              accessibilityLabel="Ver visão geral"
+              accessibilityLabel="Ver visÃ£o geral"
               hitSlop={8}
               style={({ pressed }) => [cs.actionButton, pressed && cs.actionPressed]}
             >
@@ -720,10 +721,10 @@ const ss = StyleSheet.create({
 
   /* Metricas ---------------------------------------------------------------- */
   metrics: { gap: 16, marginTop: 24 },
-  metricsRow: { flexDirection: 'row', alignItems: 'stretch', gap: 12 },
+  metricsRow: { flexDirection: 'row', alignItems: 'stretch', gap: 10 },
   metricsColumn: { flexDirection: 'column' },
   metricWide: { flex: 1, minWidth: 0 },
-  metricAndroid: { padding: 12 },
+  metricAndroid: { padding: 10 },
 
   /* Toolbar ----------------------------------------------------------------- */
   toolbar: { gap: 12, marginTop: 22, zIndex: 20 },
