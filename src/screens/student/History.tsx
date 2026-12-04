@@ -4,7 +4,6 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F } from '../../theme';
 import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp } from '../../state/appStore';
@@ -121,7 +120,6 @@ function SessionCard({ session, programName, onPress }: {
 
 export default function History() {
   const nav = useNavigation<any>();
-  const insets = useSafeAreaInsets();
   const { primary, secondary } = useBrandTheme();
   const { students, sessions, workouts, programs, activeStudentId, role, coach } = useApp();
   const [filter, setFilter] = React.useState<Filter>('all');
@@ -163,7 +161,7 @@ export default function History() {
   if (historyLocked) {
     return (
       <View style={[hs.root, { backgroundColor: secondary }]}>
-        <View style={[hs.header, { paddingTop: insets.top + 12 }]}>
+        <View style={[hs.header, { paddingTop: 12 }]}>
           <Pressable
             onPress={() => nav.goBack()}
             accessibilityRole="button"
@@ -199,7 +197,7 @@ export default function History() {
 
   return (
     <View style={[hs.root, { backgroundColor: secondary }]}>
-      <View style={[hs.header, { paddingTop: insets.top + 12 }]}>
+      <View style={[hs.header, { paddingTop: 12 }]}>
         <Pressable
           onPress={() => nav.goBack()}
           accessibilityRole="button"

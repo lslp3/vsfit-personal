@@ -89,7 +89,7 @@ export default function AppBar({
       {variant === 'brand' ? (
         <>
           <Row gap={8} style={{ minWidth: 0 }}>
-            <BrandIdentity size={40} textSize={showWordmark ? 17 : 12} />
+            <BrandIdentity size={46} textSize={showWordmark ? 20 : 18} />
           </Row>
           <View style={styles.spacer} />
           {onProgress ? <BarButton name="stats-chart-outline" label="Abrir evolução" onPress={onProgress} brandColor={primary} /> : null}

@@ -123,14 +123,33 @@ function activeRouteName(state: MaybeNavState): string | null {
 /** Substitui o antigo AppHeader global por um cabecalho contextual por rota. */
 function AppBarHost() {
   const role = useApp((s) => s.role);
+  const students = useApp((s) => s.students);
+  const activeStudentId = useApp((s) => s.activeStudentId);
+  const messages = useApp((s) => s.messages);
   const execActive = useExec((s) => s.active);
   const route = useNavigationState((s) => activeRouteName(s as unknown as MaybeNavState));
 
   // Builder, execucao e telas com cabecalho proprio evitam duplicacao.
-  if (execActive || route === 'Builder' || route === 'Students' || route === 'Home' || route === 'Plans'
-    || route === 'History' || route === 'Profile' || route === 'Messages' || route === 'ChatRoom'
+  if (execActive || route === 'Builder' || route === 'Students' || route === 'Home'
+    || route === 'Messages' || route === 'ChatRoom'
     || (!route && role === 'student')
     || (role === 'coach' && (!route || route === 'Profile' || route === 'Dash' || route === 'Agenda' || route === 'Workouts' || route === 'Programs'))) return null;
+
+  if (role === 'student' && (route === 'Plans' || route === 'History' || route === 'Profile')) {
+    const student = students.find((item) => item.id === activeStudentId) ?? students[0];
+    const hasUnreadMessages = messages.some((message) =>
+      message.studentId === student?.id && message.senderRole === 'coach' && !message.readAt);
+
+    return (
+      <AppBar
+        variant="brand"
+        onMessages={() => navigate('Messages')}
+        notificationBadge={hasUnreadMessages}
+        identity={student ? { name: student.name, id: student.id } : undefined}
+        showIdentity={!!student}
+      />
+    );
+  }
 
   let title = 'VSFIT Personal';
   let action: AppBarAction | undefined;

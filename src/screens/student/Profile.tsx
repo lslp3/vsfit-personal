@@ -5,7 +5,6 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F, initials } from '../../theme';
 import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { Btn } from '../../components/ui';
@@ -29,7 +28,6 @@ function MetricCard({ value, label }: { value: string; label: string }) {
 }
 
 export default function StudentProfile() {
-  const insets = useSafeAreaInsets();
   const { primary, secondary } = useBrandTheme();
   const {
     students, sessions, workouts, programs, settings, updateSettings,
@@ -140,7 +138,7 @@ export default function StudentProfile() {
   if (!student) {
     return (
       <View style={[sp.root, { backgroundColor: secondary }]}>
-        <View style={[sp.header, { paddingTop: insets.top + 12 }]}>
+        <View style={[sp.header, { paddingTop: 12 }]}>
           <Text style={sp.title}>Seu perfil</Text>
           <Text style={sp.subtitle}>Seu compromisso com você.</Text>
         </View>
@@ -155,7 +153,7 @@ export default function StudentProfile() {
   return (
     <View style={[sp.root, { backgroundColor: secondary }]}>
       <ScrollView contentContainerStyle={[sp.content, sp.contentBottom]}>
-        <View style={[sp.header, { paddingTop: insets.top + 12 }]}>
+        <View style={[sp.header, { paddingTop: 12 }]}>
           <Text style={sp.title}>Seu perfil</Text>
           <Text style={sp.subtitle}>Seu compromisso com você.</Text>
         </View>

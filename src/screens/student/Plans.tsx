@@ -3,7 +3,6 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'rea
 import type { ImageSourcePropType } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { alpha, F, S } from '../../theme';
 import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp } from '../../state/appStore';
@@ -104,7 +103,6 @@ const STATUS_RANK: Record<ProgramStatus, number> = { ativo: 0, futuro: 1, expira
 
 export default function Plans() {
   const nav = useNavigation<any>();
-  const insets = useSafeAreaInsets();
   const { primary, secondary } = useBrandTheme();
   const { students, workouts, programs, activeStudentId, coach } = useApp();
   const syncStudentUpdates = useApp((state) => state.syncStudentUpdates);
@@ -148,7 +146,7 @@ export default function Plans() {
 
   return (
     <Screen pad={false} padTop={0}>
-      <View style={[ps.root, { paddingTop: insets.top + S.sm, backgroundColor: secondary }]}>
+      <View style={[ps.root, { paddingTop: S.sm, backgroundColor: secondary }]}>
         <Text style={ps.title}>Meus treinos</Text>
         <Text style={ps.subtitle}>Criados para você por {coachName}.</Text>
 

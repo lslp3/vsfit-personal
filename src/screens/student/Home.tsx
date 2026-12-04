@@ -152,7 +152,9 @@ export default function StudentHome() {
       <View style={[s.root, { paddingTop: insets.top + S.sm, backgroundColor: secondary }]}>
         <View style={s.header}>
           <View style={s.headerCopy}>
-            <BrandIdentity size={26} textSize={12} />
+            <View style={s.brandRow}>
+              <BrandIdentity size={46} textSize={18} />
+            </View>
             <Text style={s.greeting}>Olá, {firstName}</Text>
             <Text style={s.greetingSub}>Mais forte a cada treino.</Text>
           </View>
@@ -387,6 +389,7 @@ const s = StyleSheet.create({
   root: { paddingHorizontal: 16, paddingBottom: 90 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerCopy: { flex: 1, minWidth: 0, paddingRight: 12 },
+  brandRow: { marginBottom: 12 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   notificationButton: {
     width: 40, height: 40, borderRadius: 12, backgroundColor: '#141519',
