@@ -151,44 +151,44 @@ export default function StudentHome() {
     <Screen pad={false} padTop={0}>
       <View style={[s.root, { paddingTop: insets.top + S.sm, backgroundColor: secondary }]}>
         <View style={s.header}>
-          <View style={s.headerCopy}>
-            <View style={s.brandRow}>
-              <BrandIdentity size={46} textSize={18} />
+          <View style={s.headerTop}>
+            <BrandIdentity size={46} textSize={18} />
+            <View style={s.headerActions}>
+              <Pressable
+                onPress={() => openModal({ type: 'notifications' })}
+                accessibilityRole="button"
+                accessibilityLabel={notificationCount ? `Notificações, ${notificationCount} novas` : 'Notificações'}
+                style={({ pressed }) => [s.notificationButton, pressed && s.pressed]}
+              >
+                <Ionicons name="notifications-outline" size={23} color="#E5E7EB" />
+                {notificationCount > 0 && (
+                  <View style={[s.notificationBadge, { backgroundColor: primary }]}>
+                    <Text style={s.notificationBadgeLabel}>{notificationCount > 99 ? '99+' : notificationCount}</Text>
+                  </View>
+                )}
+              </Pressable>
+              <Pressable
+                onPress={() => nav.navigate('Profile')}
+                accessibilityRole="button"
+                accessibilityLabel="Abrir meu perfil"
+                style={({ pressed }) => [s.avatar, pressed && s.pressed]}
+              >
+                {st.avatarUrl ? (
+                  <Image
+                    key={st.avatarUrl}
+                    source={{ uri: st.avatarUrl }}
+                    style={s.avatarImage}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <Text style={s.avatarText}>{initials}</Text>
+                )}
+              </Pressable>
             </View>
+          </View>
+          <View style={s.headerCopy}>
             <Text style={s.greeting}>Olá, {firstName}</Text>
             <Text style={s.greetingSub}>Mais forte a cada treino.</Text>
-          </View>
-          <View style={s.headerActions}>
-            <Pressable
-              onPress={() => openModal({ type: 'notifications' })}
-              accessibilityRole="button"
-              accessibilityLabel={notificationCount ? `Notificações, ${notificationCount} novas` : 'Notificações'}
-              style={({ pressed }) => [s.notificationButton, pressed && s.pressed]}
-            >
-              <Ionicons name="notifications-outline" size={21} color="#E5E7EB" />
-              {notificationCount > 0 && (
-                <View style={[s.notificationBadge, { backgroundColor: primary }]}>
-                  <Text style={s.notificationBadgeLabel}>{notificationCount > 99 ? '99+' : notificationCount}</Text>
-                </View>
-              )}
-            </Pressable>
-            <Pressable
-              onPress={() => nav.navigate('Profile')}
-              accessibilityRole="button"
-              accessibilityLabel="Abrir meu perfil"
-              style={({ pressed }) => [s.avatar, pressed && s.pressed]}
-            >
-              {st.avatarUrl ? (
-                <Image
-                  key={st.avatarUrl}
-                  source={{ uri: st.avatarUrl }}
-                  style={s.avatarImage}
-                  resizeMode="cover"
-                />
-              ) : (
-                <Text style={s.avatarText}>{initials}</Text>
-              )}
-            </Pressable>
           </View>
         </View>
 
@@ -387,13 +387,12 @@ export default function StudentHome() {
 
 const s = StyleSheet.create({
   root: { paddingHorizontal: 16, paddingBottom: 90 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  headerCopy: { flex: 1, minWidth: 0, paddingRight: 12 },
-  brandRow: { marginBottom: 12 },
+  header: { gap: 12 },
+  headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  headerCopy: { minWidth: 0 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   notificationButton: {
-    width: 40, height: 40, borderRadius: 12, backgroundColor: '#141519',
-    borderWidth: 1, borderColor: '#2A2B30', alignItems: 'center', justifyContent: 'center',
+    width: 40, height: 40, alignItems: 'center', justifyContent: 'center',
   },
   notificationBadge: {
     position: 'absolute', top: -5, right: -5, minWidth: 17, height: 17, borderRadius: 9,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, F, R, TOUCH_TARGET } from '../theme';
@@ -24,7 +24,7 @@ interface Props {
   onProgress?: () => void;
   onSound?: () => void;
   soundOn?: boolean;
-  identity?: { name: string; id: string };
+  identity?: { name: string; id: string; avatarUrl?: string | null };
   showIdentity?: boolean;
   notificationBadge?: boolean;
   /** Reduz a altura da variante brand nas telas de Início, aproximando o Figma. */
@@ -32,7 +32,7 @@ interface Props {
 }
 
 function BarButton({
-  name, label, onPress, color = C.mut, badge, brandColor = C.brand,
+  name, label, onPress, color = C.mut, badge, brandColor = C.brand, bare = false,
 }: {
   name: keyof typeof Ionicons.glyphMap;
   label: string;
@@ -40,6 +40,7 @@ function BarButton({
   color?: string;
   badge?: boolean;
   brandColor?: string;
+  bare?: boolean;
 }) {
   return (
     <Pressable
@@ -48,9 +49,10 @@ function BarButton({
       accessibilityLabel={label}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       style={({ pressed, hovered, focused }: any) => [
-        styles.button,
-        { opacity: pressed ? 0.7 : 1, backgroundColor: hovered ? C.input : C.card },
-        focused && { borderColor: brandColor },
+        bare ? styles.bareButton : styles.button,
+        { opacity: pressed ? 0.7 : 1 },
+        !bare && hovered && { backgroundColor: C.input },
+        !bare && focused && { borderColor: brandColor },
       ]}
     >
       <Ionicons name={name} size={24} color={badge ? brandColor : color} />
@@ -93,7 +95,7 @@ export default function AppBar({
           </Row>
           <View style={styles.spacer} />
           {onProgress ? <BarButton name="stats-chart-outline" label="Abrir evolução" onPress={onProgress} brandColor={primary} /> : null}
-          {onMessages ? <BarButton name="notifications-outline" label="Abrir mensagens" onPress={onMessages} badge={notificationBadge} brandColor={primary} /> : null}
+          {onMessages ? <BarButton name="notifications-outline" label="Abrir mensagens" onPress={onMessages} badge={notificationBadge} brandColor={primary} bare /> : null}
           {onSound ? (
             <BarButton
               name={soundOn ? 'volume-high-outline' : 'volume-mute-outline'}
@@ -102,7 +104,13 @@ export default function AppBar({
               brandColor={primary}
             />
           ) : null}
-          {showIdentity && identity ? <Avatar name={identity.name} id={identity.id} size={38} /> : null}
+          {showIdentity && identity ? (
+            identity.avatarUrl ? (
+              <Image source={{ uri: identity.avatarUrl }} style={styles.identityImage} resizeMode="cover" />
+            ) : (
+              <Avatar name={identity.name} id={identity.id} size={38} />
+            )
+          ) : null}
         </>
       ) : null}
 
@@ -142,6 +150,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: R.md,
     backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.border,
+  },
+  bareButton: {
+    width: TOUCH_TARGET,
+    height: TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  identityImage: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     borderWidth: 1,
     borderColor: C.border,
   },

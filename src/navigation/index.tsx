@@ -145,7 +145,7 @@ function AppBarHost() {
         variant="brand"
         onMessages={() => navigate('Messages')}
         notificationBadge={hasUnreadMessages}
-        identity={student ? { name: student.name, id: student.id } : undefined}
+        identity={student ? { name: student.name, id: student.id, avatarUrl: student.avatarUrl } : undefined}
         showIdentity={!!student}
       />
     );
