@@ -10,16 +10,15 @@ import { Topbar } from '../../components/Topbar';
 import {
   AgendaEntry,
   AttentionList,
+  CoachChatCard,
   ConsistencyChart,
   ConsistencyDay,
   MetricCard,
-  NextStepsCard,
   TodaySchedule,
   WEB,
 } from '../../components/dashboard';
 import { useApp, last7 } from '../../state/appStore';
-import { openModal } from '../../state/uiStore';
-import { WORKOUT_DAYS } from '../../domain/types';
+import { Message, WORKOUT_DAYS } from '../../domain/types';
 import { buildAttentionEntries } from '../../domain/attention';
 import { isUnlimitedStudents, SUBSCRIPTION_LIMITS } from '../../domain/subscriptions';
 
@@ -49,7 +48,7 @@ function plural(count: number, singular: string, pluralForm: string) {
 export default function DashboardWeb() {
   const navigation = useNavigation<any>();
   const { width } = useWindowDimensions();
-  const { coach, students, workouts, sessions, programs, mode } = useApp();
+  const { coach, students, workouts, sessions, programs, messages, mode } = useApp();
   const { primary } = useBrandTheme();
 
   const activeStudents = students.filter((student) => student.status === 'ativo');
@@ -139,6 +138,18 @@ export default function DashboardWeb() {
     () => buildAttentionEntries(students, workouts, sessions, programs),
     [students, workouts, sessions, programs],
   );
+  const latestChatMessage = React.useMemo(
+    () => messages.reduce<Message | undefined>(
+      (latest, message) => !latest || message.ts > latest.ts ? message : latest,
+      undefined,
+    ),
+    [messages],
+  );
+  const chatStudent = students.find((student) => student.id === latestChatMessage?.studentId) ?? students[0] ?? null;
+  const chatMessage = latestChatMessage?.studentId === chatStudent?.id ? latestChatMessage : undefined;
+  const unreadChatCount = messages.filter((message) => message.senderRole === 'student' && !message.readAt).length;
+  const openStudentChat = (studentId: string) => navigation.navigate('ChatRoom', { studentId });
+  const openMessages = () => navigation.navigate('Messages');
 
   const tier = coach.subscriptionTier ?? (mode === 'demo' ? 'pro' : 'free');
   const studentLimit = SUBSCRIPTION_LIMITS[tier];
@@ -200,14 +211,14 @@ export default function DashboardWeb() {
             <View style={[styles.metrics, metricsInRow && styles.metricsSingleRow]}>
               <MetricCard
                 label="Alunos ativos"
-                value={String(active).padStart(2, '0')}
+                value={String(active)}
                 hint={limitHint}
                 compact={width < 768}
                 style={styles.metricCard}
               />
               <MetricCard
                 label="Treinos / semana"
-                value={String(weekTotal).padStart(2, '0')}
+                value={String(weekTotal)}
                 hint="Distribuídos na sua agenda"
                 compact={width < 768}
                 style={styles.metricCard}
@@ -227,9 +238,12 @@ export default function DashboardWeb() {
                 <ConsistencyChart days={consistency} average={consistencyAverage} />
               </View>
               <View style={[styles.sideColumn, !twoColumns && styles.columnFull]}>
-                <NextStepsCard
-                  onInvite={() => openModal({ type: 'studentForm' })}
-                  onAgenda={() => navigation.navigate('Agenda')}
+                <CoachChatCard
+                  student={chatStudent}
+                  latestMessage={chatMessage}
+                  unreadCount={unreadChatCount}
+                  onOpenStudent={openStudentChat}
+                  onOpenMessages={openMessages}
                 />
               </View>
             </View>

@@ -46,15 +46,36 @@ function getMuscleImage(...values: Array<string | null | undefined>): ImageSourc
   return require('../../../assets/peito.jpg');
 }
 
+const WORKOUT_CARD_IMAGES: ImageSourcePropType[] = [
+  require('../../../assets/peito.jpg'),
+  require('../../../assets/pernas.jpg'),
+  require('../../../assets/costas.jpg'),
+  require('../../../assets/ombros.jpg'),
+  require('../../../assets/abdomen.jpg'),
+];
+
+function getUniqueWorkoutImages(workouts: Workout[]): ImageSourcePropType[] {
+  const used = new Set<ImageSourcePropType>();
+  return workouts.map((workout, index) => {
+    const preferred = getMuscleImage(workout.focus, workout.title);
+    const image = used.has(preferred)
+      ? WORKOUT_CARD_IMAGES.find((source) => !used.has(source)) ?? WORKOUT_CARD_IMAGES[index % WORKOUT_CARD_IMAGES.length]
+      : preferred;
+    used.add(image);
+    return image;
+  });
+}
+
 /** Imagem local por grupo muscular, com fallback visual se o asset falhar. */
-function MuscleImage({ focus, title, style, iconSize = 20 }: {
+function MuscleImage({ focus, title, imageSource, style, iconSize = 20 }: {
   focus?: string | null;
   title?: string | null;
+  imageSource?: ImageSourcePropType;
   style: StyleProp<ImageStyle>;
   iconSize?: number;
 }) {
   const [failed, setFailed] = React.useState(false);
-  const source = getMuscleImage(focus, title);
+  const source = imageSource ?? getMuscleImage(focus, title);
 
   React.useEffect(() => setFailed(false), [source]);
 
@@ -130,6 +151,8 @@ export default function StudentHome() {
   );
   const notificationCount = unreadFromCoach + publicationNotifications.filter((item) => item.unread).length;
   const assigned = sortWorkoutsByDay(workoutsOf(st.id));
+  const visibleAssigned = assigned.slice(0, 3);
+  const assignedImages = getUniqueWorkoutImages(visibleAssigned);
   const w = workoutForToday(st.id, workouts);
   const doneToday = mine.some((item) => item.date === todayKey());
   const streak = streakOf(st.id, sessions);
@@ -280,7 +303,7 @@ export default function StudentHome() {
           </Pressable>
         </View>
 
-        {assigned.length ? assigned.slice(0, 3).map((item) => {
+        {visibleAssigned.length ? visibleAssigned.map((item, index) => {
           const videosOk = item.items.length > 0 && item.items.every((ex) => VIDEO_MAP[ex.exId] || ex.video);
           return (
             <Pressable
@@ -290,7 +313,12 @@ export default function StudentHome() {
               accessibilityLabel={`Abrir ${item.title}`}
               style={({ pressed }) => [s.workoutCard, pressed && s.pressed]}
             >
-              <MuscleImage focus={item.focus} title={item.title} style={s.workoutThumb} />
+              <MuscleImage
+                focus={item.focus}
+                title={item.title}
+                imageSource={assignedImages[index]}
+                style={s.workoutThumb}
+              />
               <View style={s.workoutInfo}>
                 <Text style={s.workoutName} numberOfLines={1}>{item.title}</Text>
                 <Text style={s.workoutMeta} numberOfLines={1}>
@@ -313,14 +341,6 @@ export default function StudentHome() {
             <Text style={s.emptyText}>Seu personal vai publicar seus treinos aqui.</Text>
           </View>
         )}
-
-        <Pressable
-          onPress={() => nav.navigate('StudentDetail', { studentId: st.id })}
-          accessibilityRole="button"
-          style={({ pressed }) => [s.outlineButton, pressed && s.pressed]}
-        >
-          <Text style={s.outlineLabel}>Ver visão geral do aluno</Text>
-        </Pressable>
 
         <View style={s.sectionHead}>
           <Text style={s.sectionTitle}>Últimas sessões</Text>
@@ -479,11 +499,6 @@ const s = StyleSheet.create({
     borderRadius: 12, padding: 16,
   },
   emptyText: { color: '#8E8E93', fontFamily: F.body, fontSize: 13 },
-  outlineButton: {
-    height: 48, borderRadius: 12, borderWidth: 1, borderColor: '#2A2B30',
-    alignItems: 'center', justifyContent: 'center', marginTop: 4,
-  },
-  outlineLabel: { color: '#E0E0E0', fontFamily: F.bodyS, fontSize: 14 },
   sessionRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#2A2B30' },
   sessionDate: { color: '#6B7280', fontFamily: F.mono, fontSize: 12, width: 52 },
   sessionInfo: { flex: 1, minWidth: 0 },

@@ -202,6 +202,7 @@ export default function Builder() {
                 value={d.dayOfWeek ?? ''}
                 onChange={(v) => updateDraft((draft) => ({ ...draft, dayOfWeek: v as Workout['dayOfWeek'] }))}
                 options={WORKOUT_DAYS.map((day) => ({ value: day.value, label: day.label.replace('-feira', '') }))}
+                maxHeight={320}
                 placeholder="Dia da semana"
               />
             </View>
@@ -320,13 +321,14 @@ export default function Builder() {
   );
 }
 
-function Dropdown<T extends string>({ value, options, onChange, placeholder, lockedValues, onLocked }: {
+function Dropdown<T extends string>({ value, options, onChange, placeholder, lockedValues, onLocked, maxHeight }: {
   value: T | '';
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
   placeholder?: string;
   lockedValues?: ReadonlySet<T>;
   onLocked?: (v: T) => void;
+  maxHeight?: number;
 }) {
   const [open, setOpen] = React.useState(false);
   const current = options.find((option) => option.value === value);
@@ -346,7 +348,11 @@ function Dropdown<T extends string>({ value, options, onChange, placeholder, loc
       </Pressable>
       {open && (
         <View style={bs.dropdownList}>
-          <ScrollView style={bs.dropdownScroll} nestedScrollEnabled showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={[bs.dropdownScroll, maxHeight !== undefined && { maxHeight }]}
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={false}
+          >
             {options.map((option) => {
               const locked = !!lockedValues?.has(option.value);
               return (

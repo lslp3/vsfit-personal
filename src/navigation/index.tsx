@@ -130,7 +130,7 @@ function AppBarHost() {
   const route = useNavigationState((s) => activeRouteName(s as unknown as MaybeNavState));
 
   // Builder, execucao e telas com cabecalho proprio evitam duplicacao.
-  if (execActive || route === 'Builder' || route === 'Students' || route === 'Home'
+  if (execActive || route === 'Tabs' || route === 'Builder' || route === 'Students' || route === 'Home'
     || route === 'Messages' || route === 'ChatRoom'
     || (!route && role === 'student')
     || (role === 'coach' && (!route || route === 'Profile' || route === 'Dash' || route === 'Agenda' || route === 'Workouts' || route === 'Programs'))) return null;

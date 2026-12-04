@@ -6,19 +6,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { F } from '../../theme';
 import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp, last7 } from '../../state/appStore';
-import { WORKOUT_DAYS } from '../../domain/types';
+import { Message, WORKOUT_DAYS } from '../../domain/types';
 import { buildAttentionEntries, type AttentionEntry } from '../../domain/attention';
 import { isUnlimitedStudents, SUBSCRIPTION_LIMITS } from '../../domain/subscriptions';
 import { Screen } from '../../components/ui';
-import { openModal } from '../../state/uiStore';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { Topbar } from '../../components/Topbar';
 import {
   AgendaEntry,
   AttentionList,
+  CoachChatCard,
   ConsistencyChart,
   MetricCard,
-  NextStepsCard,
   TodaySchedule,
 } from '../../components/dashboard';
 
@@ -184,7 +183,7 @@ export default function Dashboard() {
   const nav = useNavigation<any>();
   const isDesktop = useIsDesktop();
   const { width } = useWindowDimensions();
-  const { coach, students, workouts, sessions, programs, mode } = useApp();
+  const { coach, students, workouts, sessions, programs, messages, mode } = useApp();
   const { primary } = useBrandTheme();
 
   // Tablet (768-1024) mantém as seções em 2 colunas; mobile (<768) empilha.
@@ -273,6 +272,18 @@ export default function Dashboard() {
     () => buildAttentionEntries(students, workouts, sessions, programs),
     [students, workouts, sessions, programs],
   );
+  const latestChatMessage = React.useMemo(
+    () => messages.reduce<Message | undefined>(
+      (latest, message) => !latest || message.ts > latest.ts ? message : latest,
+      undefined,
+    ),
+    [messages],
+  );
+  const chatStudent = students.find((student) => student.id === latestChatMessage?.studentId) ?? students[0] ?? null;
+  const chatMessage = latestChatMessage?.studentId === chatStudent?.id ? latestChatMessage : undefined;
+  const unreadChatCount = messages.filter((message) => message.senderRole === 'student' && !message.readAt).length;
+  const openStudentChat = (studentId: string) => nav.navigate('ChatRoom', { studentId });
+  const openMessages = () => nav.navigate('Messages');
 
   const tier = coach.subscriptionTier ?? (mode === 'demo' ? 'pro' : 'free');
   const studentLimit = SUBSCRIPTION_LIMITS[tier];
@@ -289,7 +300,7 @@ export default function Dashboard() {
     <View style={[ss.metrics, isAndroid && ss.metricsAndroid]}>
       <MetricCard
         label="Alunos ativos"
-        value={String(active).padStart(2, '0')}
+        value={String(active)}
         hint={limitHint}
         compact={isAndroid || !isWide}
         dense={false}
@@ -297,7 +308,7 @@ export default function Dashboard() {
       />
       <MetricCard
         label="Treinos / semana"
-        value={String(weekTotal).padStart(2, '0')}
+        value={String(weekTotal)}
         hint="Distribuídos na sua agenda"
         compact={isAndroid || !isWide}
         dense={false}
@@ -314,7 +325,7 @@ export default function Dashboard() {
       />
       <MetricCard
         label="Revisões pendentes"
-        value={String(pendingReviews.length).padStart(2, '0')}
+        value={String(pendingReviews.length)}
         hint="Treinos precisam da sua atenção"
         tone="red"
         compact={isAndroid || !isWide}
@@ -441,10 +452,13 @@ export default function Dashboard() {
                 )}
               </View>
               <View style={[ss.sideColumn, (isAndroid || !isWide) && ss.columnFull]}>
-                <NextStepsCard
+                <CoachChatCard
                   compact={!isWide}
-                  onInvite={() => openModal({ type: 'studentForm' })}
-                  onAgenda={() => nav.navigate('Agenda')}
+                  student={chatStudent}
+                  latestMessage={chatMessage}
+                  unreadCount={unreadChatCount}
+                  onOpenStudent={openStudentChat}
+                  onOpenMessages={openMessages}
                 />
               </View>
             </View>

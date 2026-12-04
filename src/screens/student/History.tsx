@@ -92,12 +92,10 @@ function SessionCard({ session, programName, onPress }: {
       </View>
 
       <View style={hs.center}>
-        <Text style={hs.sessionName} numberOfLines={1}>{session.title}</Text>
         {!!programName && (
-          <View style={hs.programBadge}>
-            <Text style={hs.programLabel} numberOfLines={1}>{programName}</Text>
-          </View>
+          <Text style={hs.programLabel} numberOfLines={1}>{programName}</Text>
         )}
+        <Text style={hs.sessionName} numberOfLines={1}>{session.title}</Text>
         <View style={hs.metrics}>
           <Text style={hs.volume}>{fmtVol(session.volume)} kg</Text>
           <Text style={hs.metric}>⏱️ {minutes} min</Text>
@@ -297,12 +295,10 @@ const hs = StyleSheet.create({
   dateMonth: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 9, letterSpacing: 0.6 },
   center: { flex: 1, minWidth: 0 },
   sessionName: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 16, fontWeight: '700' },
-  programBadge: {
-    alignSelf: 'flex-start', marginTop: 6, maxWidth: '100%',
-    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999,
-    backgroundColor: 'rgba(232,17,45,0.16)', borderWidth: 1, borderColor: 'rgba(232,17,45,0.32)',
+  programLabel: {
+    alignSelf: 'flex-start', maxWidth: '100%', marginBottom: 6,
+    color: '#E8112D', fontFamily: F.bodyB, fontSize: 18,
   },
-  programLabel: { color: '#E8112D', fontFamily: F.bodyS, fontSize: 10 },
   metrics: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 9 },
   volume: { color: '#22C55E', fontFamily: F.bodyB, fontSize: 12, fontWeight: '700' },
   metric: { color: '#8E8E93', fontFamily: F.body, fontSize: 12 },

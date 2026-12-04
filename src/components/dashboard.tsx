@@ -1,10 +1,12 @@
 import React from 'react';
-import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { Image, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { alpha, F } from '../theme';
 import { useBrandTheme } from '../hooks/useBrandTheme';
 import type { AttentionEntry } from '../domain/attention';
+import type { Message, Student } from '../domain/types';
+import { Avatar } from './ui';
 
 /** Paleta das telas web (Figma) — compartilhada entre Dashboard e Alunos. */
 export const WEB = {
@@ -280,36 +282,69 @@ export function AttentionList({ entries, total, compact, onReview }: {
   );
 }
 
-export function NextStepsCard({ compact, onInvite, onAgenda }: {
+export function CoachChatCard({ compact, student, latestMessage, unreadCount, onOpenStudent, onOpenMessages }: {
   compact?: boolean;
-  onInvite: () => void;
-  onAgenda: () => void;
+  student: Student | null;
+  latestMessage?: Message;
+  unreadCount: number;
+  onOpenStudent: (studentId: string) => void;
+  onOpenMessages: () => void;
 }) {
-  return (
-    <View style={[s.card, s.nextCard, compact && s.cardCompact]}>
-      <Text style={s.cardTitle}>Menos tarefas. Mais evolução.</Text>
-      <Text style={s.cardSub}>Tudo o que você precisa para seguir.</Text>
+  const { primary } = useBrandTheme();
+  const messageText = latestMessage?.text.trim();
+  const preview = messageText
+    ? `${latestMessage?.senderRole === 'coach' ? 'Você: ' : ''}${messageText}`
+    : latestMessage?.attachment
+      ? `📎 ${latestMessage.attachment.name}`
+      : student
+        ? 'Dúvidas sobre treino, carga ou evolução? Converse diretamente.'
+        : 'Adicione um aluno para começar a conversar.';
 
-      <View style={s.nextButtons}>
+  return (
+    <View>
+      <Text style={s.chatSectionTitle}>Chat</Text>
+      <View style={[s.chatCard, compact && s.chatCardCompact]}>
+        {student ? (
+          <Pressable
+            onPress={() => onOpenStudent(student.id)}
+            accessibilityRole="button"
+            accessibilityLabel={`Abrir chat com ${student.name}`}
+            style={({ pressed }) => [s.chatStudent, pressed && s.chatPressed]}
+          >
+            {student.avatarUrl ? (
+              <Image source={{ uri: student.avatarUrl }} style={s.chatAvatar} />
+            ) : (
+              <Avatar name={student.name} id={student.id} size={46} />
+            )}
+            <View style={s.chatStudentCopy}>
+              <Text style={s.chatStudentName} numberOfLines={1}>{student.name}</Text>
+              <Text style={s.chatStudentMeta} numberOfLines={1}>
+                {latestMessage ? 'Conversa recente · toque para abrir' : 'Toque para iniciar uma conversa'}
+              </Text>
+            </View>
+            {!!unreadCount && (
+              <View style={[s.chatUnread, { backgroundColor: primary }]}>
+                <Text style={s.chatUnreadLabel}>{unreadCount > 9 ? '9+' : unreadCount} nova{unreadCount === 1 ? '' : 's'}</Text>
+              </View>
+            )}
+            <Ionicons name="chevron-forward" size={17} color={D.dim} />
+          </Pressable>
+        ) : (
+          <Text style={s.chatPreview}>{preview}</Text>
+        )}
+
+        {!!student && <Text style={s.chatPreview} numberOfLines={2}>{preview}</Text>}
+
         <Pressable
-          onPress={onInvite}
+          onPress={onOpenMessages}
           accessibilityRole="button"
-          style={({ pressed, hovered }: any) => [s.nextButton, (hovered || pressed) && s.nextButtonHover]}
+          accessibilityLabel="Abrir mensagens de todos os alunos"
+          style={({ pressed }) => [s.chatButton, pressed && s.chatPressed]}
         >
-          <Ionicons name="person-add-outline" size={17} color={D.text} />
-          <Text style={s.nextButtonLabel}>Convidar aluno</Text>
-        </Pressable>
-        <Pressable
-          onPress={onAgenda}
-          accessibilityRole="button"
-          style={({ pressed, hovered }: any) => [s.nextButton, (hovered || pressed) && s.nextButtonHover]}
-        >
-          <Ionicons name="calendar-outline" size={17} color={D.text} />
-          <Text style={s.nextButtonLabel}>Abrir agenda</Text>
+          <Ionicons name="chatbubble-outline" size={16} color={D.text} />
+          <Text style={s.chatButtonLabel}>Mensagens</Text>
         </Pressable>
       </View>
-
-      <Text style={s.nextFooter}>Treinos que guiam de verdade.</Text>
     </View>
   );
 }
@@ -516,33 +551,33 @@ const s = StyleSheet.create({
     fontSize: 12.5,
   },
 
-  /* Próximos passos ------------------------------------------------------- */
-  nextCard: { minWidth: 0 },
-  nextButtons: { gap: 10, marginTop: 18 },
-  nextButton: {
+  /* Chat ------------------------------------------------------------------ */
+  chatSectionTitle: { color: D.text, fontFamily: F.disp, fontSize: 18, fontWeight: '700', marginBottom: 10 },
+  chatCard: {
+    minWidth: 0, backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
+    borderRadius: 12, padding: 16,
+  },
+  chatCardCompact: { padding: 16, borderRadius: 12 },
+  chatStudent: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, borderRadius: 10 },
+  chatAvatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: D.card },
+  chatStudentCopy: { flex: 1, minWidth: 0 },
+  chatStudentName: { color: D.text, fontFamily: F.disp, fontSize: 15 },
+  chatStudentMeta: { color: D.muted, fontFamily: F.body, fontSize: 12, marginTop: 3 },
+  chatUnread: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999 },
+  chatUnreadLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 10.5, fontWeight: '700' },
+  chatPreview: { color: D.muted, fontFamily: F.body, fontSize: 13, lineHeight: 18, marginTop: 14 },
+  chatButton: {
+    height: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    minHeight: 44,
-    paddingHorizontal: 16,
-    borderRadius: 10,
+    gap: 8, marginTop: 14, borderRadius: 12,
     borderWidth: 1,
     borderColor: '#2A2B30',
-    backgroundColor: 'transparent',
+    backgroundColor: '#1C1D22',
   },
-  nextButtonHover: { backgroundColor: D.hover, borderColor: '#3A3D46' },
-  nextButtonLabel: {
-    color: D.text,
-    fontFamily: F.bodyM,
-    fontSize: 13.5,
-  },
-  nextFooter: {
-    color: D.dim,
-    fontFamily: F.body,
-    fontSize: 11.5,
-    marginTop: 18,
-  },
+  chatButtonLabel: { color: '#E0E0E0', fontFamily: F.bodyS, fontSize: 14 },
+  chatPressed: { opacity: 0.82 },
 
   empty: {
     alignItems: 'center',
