@@ -84,7 +84,7 @@ export default function Programs() {
           style={({ pressed }) => [ps.newButton, narrow && ps.newButtonNarrow, { backgroundColor: primary }, pressed && ps.pressed]}
         >
           <Ionicons name="add" size={18} color="#FFFFFF" />
-          <Text style={ps.newButtonLabel}>Novo Programa</Text>
+          <Text style={ps.newButtonLabel}>{narrow ? 'Novo' : 'Novo Programa'}</Text>
         </Pressable>
       </View>
 
@@ -204,7 +204,7 @@ function IconAction({ name, label, color = '#8E8E93', onPress }: {
 
 const ps = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
-  headerNarrow: { flexDirection: 'column', alignItems: 'stretch' },
+  headerNarrow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   headerCopy: { flex: 1, minWidth: 0 },
   title: { color: '#FFFFFF', fontFamily: F.disp, fontSize: 24, fontWeight: '700' },
   subtitle: { color: '#8E8E93', fontFamily: F.body, fontSize: 14, marginTop: 4 },
@@ -212,7 +212,7 @@ const ps = StyleSheet.create({
     minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingHorizontal: 14, borderRadius: 20, backgroundColor: '#E8112D', flexShrink: 0, alignSelf: 'flex-start',
   },
-  newButtonNarrow: { alignSelf: 'stretch' },
+  newButtonNarrow: { alignSelf: 'center', marginLeft: 'auto' },
   newButtonLabel: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 14 },
   pressed: { opacity: 0.78 },
   loading: { paddingVertical: 48, alignItems: 'center' },

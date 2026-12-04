@@ -13,7 +13,7 @@ import BrandIdentity from './BrandIdentity';
 /**
  * Sincroniza a caixa de entrada enquanto existir uma topbar montada.
  * O contador evita dois intervalos quando Dashboard e Alunos ficam
- * montados ao mesmo tempo (as abas mantÃƒÂªm a tela anterior viva).
+ * montados ao mesmo tempo (as abas mantêm a tela anterior viva).
  */
 let inboxSubscribers = 0;
 let inboxTimer: ReturnType<typeof setInterval> | null = null;
@@ -41,7 +41,7 @@ function useInboxSync() {
 
 /**
  * Barra superior compartilhada pelas telas principais do coach.
- * Breadcrumb + busca global + notificaÃƒÂ§ÃƒÂµes + plano + avatar.
+ * Breadcrumb + busca global + notificações + plano + avatar.
  */
 export function Topbar({ current, style }: { current: string; style?: StyleProp<ViewStyle> }) {
   const { width } = useWindowDimensions();
@@ -96,7 +96,7 @@ export function Topbar({ current, style }: { current: string; style?: StyleProp<
           <Pressable
             onPress={openNotifications}
             accessibilityRole="button"
-            accessibilityLabel={notificationCount ? `NotificaÃƒÂ§ÃƒÂµes, ${notificationCount} novas` : 'NotificaÃƒÂ§ÃƒÂµes'}
+            accessibilityLabel={notificationCount ? `Notificações, ${notificationCount} novas` : 'Notificações'}
             style={({ pressed, hovered }: any) => [ss.iconButton, (pressed || hovered) && ss.iconButtonHover]}
           >
             <Ionicons name="notifications-outline" size={20} color={WEB.muted} />
