@@ -1,7 +1,16 @@
 ﻿// Fonte unica de video/imagem por exId. O app NUNCA pede URL manual.
+import { Platform } from 'react-native';
+import { EXERCISE_MEDIA } from '../domain/mediaCatalog';
+
 // URL publica correta do Supabase Storage:
 // {PROJECT}/storage/v1/object/public/{bucket}/{path}
 const BASE = 'https://knnoerlkvztlggbeuwvl.supabase.co/storage/v1/object/public/exercise-videos';
+const IMAGE_CACHE_VERSION = '20261204-1';
+
+function imageUrl(file: string): string {
+  const url = `${BASE}/images/${file}.jpg`;
+  return Platform.OS === 'android' ? `${url}?v=${IMAGE_CACHE_VERSION}` : url;
+}
 
 // slug do arquivo (mesmo para video.mp4 e image.jpg) por exId do app
 const FILE: Record<string, string> = {
@@ -35,6 +44,20 @@ const FILE: Record<string, string> = {
   'abd-supra': '0073-abdominal',
 };
 
+const ANDROID_FILE: Record<string, string> = {
+  'remada-baixa': '0288-remada-baixa-com-triangulo-polia',
+  'agacho': '0347-agachamento-barra',
+  'stiff': '0366-stiff',
+  'bulgaro': '0041-agachamento-bulgaro-halteres',
+  'elev-lateral': '0193-elevacao-lateral-halteres',
+  'encolhimento': '0308-encolhimento-halteres',
+  'rosca-martelo': '0134-rosca-martelo-halteres',
+};
+
+function fileFor(exId: string): string | undefined {
+  return Platform.OS === 'android' ? ANDROID_FILE[exId] ?? FILE[exId] : FILE[exId];
+}
+
 // Catalogo remoto (exercise_media): mesma identidade por hevy_id.
 // Registrado em memoria na leitura do catalogo; nunca sobrescreve FILE.
 const EXTRA: Record<string, { video: string; image: string }> = {};
@@ -44,22 +67,38 @@ export function registerExerciseMedia(id: string, video: string, image: string) 
 
 export function getVideoUrl(exId: string, override?: string): string {
   if (override && override.trim()) return override.trim();
-  const f = FILE[exId];
+  const f = fileFor(exId);
   if (f) {
     const url = BASE + '/videos/' + f + '.mp4';
     return exId === 'supino-reto' ? url + '?fit=safe-v2' : url;
+  }
+  if (Platform.OS === 'android' && /^\d{4}$/.test(exId)) {
+    const media = EXERCISE_MEDIA[exId];
+    if (media) return `${BASE}/${media.videoPath}`;
   }
   return EXTRA[exId]?.video ?? '';
 }
 
 export function getImageUrl(exId: string): string {
-  const f = FILE[exId];
-  if (f) return BASE + '/images/' + f.split('-')[0] + '.jpg';
+  const f = fileFor(exId);
+  if (f) return imageUrl(f.split('-')[0]);
+  if (Platform.OS === 'android' && /^\d{4}$/.test(exId)) {
+    return imageUrl(exId);
+  }
   return EXTRA[exId]?.image ?? '';
 }
 
 // usado no chip "video ok" do Builder
-export const VIDEO_MAP: Record<string, string> = Object.keys(FILE).reduce((acc, k) => {
-  acc[k] = BASE + '/videos/' + FILE[k] + '.mp4';
+const videoMap: Record<string, string> = Object.keys(FILE).reduce((acc, k) => {
+  const file = fileFor(k);
+  if (file) acc[k] = BASE + '/videos/' + file + '.mp4';
   return acc;
 }, {} as Record<string, string>);
+
+if (Platform.OS === 'android') {
+  Object.entries(EXERCISE_MEDIA).forEach(([id, media]) => {
+    videoMap[id] = `${BASE}/${media.videoPath}`;
+  });
+}
+
+export const VIDEO_MAP = videoMap;

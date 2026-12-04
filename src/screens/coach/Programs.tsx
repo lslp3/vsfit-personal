@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F } from '../../theme';
 import { Loader, Screen } from '../../components/ui';
 import { Topbar } from '../../components/Topbar';
+import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp } from '../../state/appStore';
 import { openModal, toast } from '../../state/uiStore';
 import { haptic } from '../../services/native';
@@ -34,6 +35,7 @@ export default function Programs() {
   const programs = useApp((s) => s.programs);
   const workouts = useApp((s) => s.workouts);
   const students = useApp((s) => s.students);
+  const { primary } = useBrandTheme();
   const duplicateProgram = useApp((s) => s.duplicateProgram);
   const deleteProgram = useApp((s) => s.deleteProgram);
   const setActiveProgram = useApp((s) => s.setActiveProgram);
@@ -77,7 +79,7 @@ export default function Programs() {
           onPress={openNew}
           accessibilityRole="button"
           accessibilityLabel="Novo programa"
-          style={({ pressed }) => [ps.newButton, pressed && ps.pressed]}
+          style={({ pressed }) => [ps.newButton, { backgroundColor: primary }, pressed && ps.pressed]}
         >
           <Ionicons name="add" size={18} color="#FFFFFF" />
           <Text style={ps.newButtonLabel}>Novo Programa</Text>
@@ -114,7 +116,7 @@ export default function Programs() {
           <Pressable
             onPress={openNew}
             accessibilityRole="button"
-            style={({ pressed }) => [ps.emptyButton, pressed && ps.pressed]}
+            style={({ pressed }) => [ps.emptyButton, { backgroundColor: primary }, pressed && ps.pressed]}
           >
             <Ionicons name="add" size={18} color="#FFFFFF" />
             <Text style={ps.emptyButtonLabel}>Novo Programa</Text>

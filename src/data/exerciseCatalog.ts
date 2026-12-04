@@ -1,5 +1,7 @@
+import { Platform } from 'react-native';
 import { supabase } from './client';
 import { LIB } from '../domain/library';
+import { EXERCISE_MEDIA } from '../domain/mediaCatalog';
 import { Exercise } from '../domain/types';
 import { registerExerciseMedia } from './videoMap';
 
@@ -121,11 +123,19 @@ export async function loadExerciseCatalog(): Promise<Exercise[]> {
     .map((row) => {
       const curated = curatedById.get(row.id);
       if (curated) return curated;
+      const rawName = (row.name ?? '').trim();
+      const mediaFallback = Platform.OS === 'android' ? EXERCISE_MEDIA[row.id] : undefined;
+      const rawGroup = (row.muscle_group ?? '').trim();
+      const rawEquipment = (row.equipment ?? '').trim();
       return {
         id: row.id,
-        name: (row.name ?? '').trim() || row.id,
-        group: (row.muscle_group ?? '').trim() || 'Outros',
-        equip: (row.equipment ?? '').trim() || 'Outros',
+        name: rawName && !/^\d+$/.test(rawName)
+          ? rawName
+          : mediaFallback?.name || rawName || row.id,
+        group: rawGroup && rawGroup !== 'Outros' ? rawGroup : mediaFallback?.group || rawGroup || 'Outros',
+        equip: rawEquipment && rawEquipment !== 'Outros'
+          ? rawEquipment
+          : mediaFallback?.equip || rawEquipment || 'Outros',
         rig: (row.rig ?? '').trim() || 'custom',
         cue: row.cue ?? '',
       };

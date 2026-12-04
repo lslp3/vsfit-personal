@@ -37,6 +37,12 @@ function fullDate() {
   return `${WEEK_FULL[d.getDay()]}, ${d.getDate()} de ${MONTH_FULL[d.getMonth()]} de ${d.getFullYear()}`.toUpperCase();
 }
 
+function greetingForHour(hour: number) {
+  if (hour < 5 || hour >= 18) return 'Boa noite';
+  if (hour < 12) return 'Bom dia';
+  return 'Boa tarde';
+}
+
 function dateKey(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
@@ -275,6 +281,7 @@ export default function Dashboard() {
     : `${students.length} de ${studentLimit} vagas ocupadas`;
 
   const firstName = coach.name.trim().split(/\s+/)[0];
+  const greeting = greetingForHour(new Date().getHours());
   const isAndroid = Platform.OS === 'android';
   const stackPriorities = isAndroid || !isWide;
   const metricCardStyle = isAndroid ? ss.metricAndroid : { flexBasis: '48%' as const, flexGrow: 1 };
@@ -360,9 +367,17 @@ export default function Dashboard() {
                 ) : (
                   <Text style={ss.date}>{fullDate()}</Text>
                 )}
-                <Text style={[ss.greeting, isDesktop && ss.greetingDesktop]}>Vamos evoluir, {firstName}.</Text>
-                <Text style={ss.welcomeSub}>Acompanhe seus alunos e organize o próximo passo.</Text>
-                {isAndroid && !inlineWorkoutButton && renderNewWorkoutButton(false)}
+                <Text style={[ss.greeting, isDesktop && ss.greetingDesktop]}>{greeting}, {firstName}! 👋</Text>
+                {isAndroid && !inlineWorkoutButton ? (
+                  <View style={ss.welcomeSubRow}>
+                    <Text style={[ss.welcomeSub, ss.welcomeSubInRow]}>
+                      Acompanhe seus alunos e organize o próximo passo.
+                    </Text>
+                    {renderNewWorkoutButton(false)}
+                  </View>
+                ) : (
+                  <Text style={ss.welcomeSub}>Acompanhe seus alunos e organize o próximo passo.</Text>
+                )}
               </View>
 
               {!isAndroid && renderNewWorkoutButton(false)}
@@ -477,6 +492,8 @@ const ss = StyleSheet.create({
     lineHeight: 20,
     marginTop: 8,
   },
+  welcomeSubRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+  welcomeSubInRow: { flex: 1, minWidth: 0, marginTop: 0 },
   newWorkout: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -485,12 +502,12 @@ const ss = StyleSheet.create({
     alignSelf: 'flex-start',
     height: 44,
     paddingHorizontal: 18,
-    borderRadius: 10,
+    borderRadius: 20,
     backgroundColor: '#E11D48',
   },
   newWorkoutAndroidInline: { height: 40, paddingHorizontal: 16, alignSelf: 'auto' },
-  newWorkoutAndroidBelow: { height: 44, paddingHorizontal: 14, alignSelf: 'flex-start', marginTop: 16 },
-  newWorkoutHover: { backgroundColor: '#BE123C' },
+  newWorkoutAndroidBelow: { height: 40, paddingHorizontal: 14, alignSelf: 'center' },
+  newWorkoutHover: { opacity: 0.78 },
   newWorkoutLabel: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 13.5 },
   newWorkoutAndroidLabel: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 13 },
 

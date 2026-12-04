@@ -9,7 +9,7 @@ import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp } from '../../state/appStore';
 import { useExec } from '../../state/execStore';
 import { TECHS, estMinutes, exById, flowText } from '../../domain/library';
-import { getVideoUrl } from '../../data/videoMap';
+import { getImageUrl, getVideoUrl } from '../../data/videoMap';
 import { Empty, Screen } from '../../components/ui';
 import { LinearGradient } from '../../components/LinearGradient';
 import { openModal } from '../../state/uiStore';
@@ -50,6 +50,27 @@ function HeroBackdrop({ focus, title, imageHeight, backdropHeight, primary, seco
         end={{ x: 0, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
+    </View>
+  );
+}
+
+function ExerciseThumbnail({ exId, primary }: { exId: string; primary: string }) {
+  const [failed, setFailed] = React.useState(false);
+  const uri = getImageUrl(exId);
+
+  React.useEffect(() => setFailed(false), [uri]);
+
+  return (
+    <View style={[wd.exerciseThumbnail, { borderColor: alpha(primary, 0.3) }]}>
+      <Ionicons name="barbell-outline" size={19} color={primary} />
+      {!!uri && !failed && (
+        <Image
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+          onError={() => setFailed(true)}
+        />
+      )}
     </View>
   );
 }
@@ -131,7 +152,7 @@ export default function WorkoutDetail() {
             const hasVideo = !!getVideoUrl(item.exId, item.video) && (!combined || !!getVideoUrl(item.partnerId));
             return (
               <View key={item.eid} style={wd.card}>
-                <Text style={[wd.index, { color: primary }]}>{String(index + 1).padStart(2, '0')}</Text>
+                <ExerciseThumbnail exId={item.exId} primary={primary} />
                 <View style={wd.cardBody}>
                   <Text style={wd.exName} numberOfLines={2}>
                     {ex.name}
@@ -211,7 +232,11 @@ const wd = StyleSheet.create({
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
     borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6, marginBottom: 10,
   },
-  index: { width: 30, color: '#E8112D', fontFamily: F.disp, fontSize: 18, fontWeight: '700' },
+  exerciseThumbnail: {
+    width: 48, height: 48, borderRadius: 12, overflow: 'hidden',
+    borderWidth: 1, backgroundColor: '#1D2028',
+    alignSelf: 'center', alignItems: 'center', justifyContent: 'center',
+  },
   cardBody: { flex: 1, minWidth: 0 },
   exName: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 15 },
   techPill: { alignSelf: 'flex-start', borderRadius: 20, paddingHorizontal: 8, paddingVertical: 2, marginTop: 4 },

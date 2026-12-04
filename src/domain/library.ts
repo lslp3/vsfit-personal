@@ -1,5 +1,7 @@
+import { Platform } from 'react-native';
 import { C, TECH_COLOR } from '../theme';
 import { Exercise, TechMeta, Technique, Tempo, WorkoutItem } from './types';
+import { EXERCISE_MEDIA } from './mediaCatalog';
 
 export const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
 export const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
@@ -88,7 +90,30 @@ export function setExerciseCatalog(list: Exercise[]) {
 export function allExercises(): Exercise[] { return catalog; }
 
 const FALLBACK: Exercise = { id: '?', name: 'Exercício', group: '—', equip: '—', rig: 'curl', cue: '' };
-export const exById = (id: string): Exercise => catalog.find((e) => e.id === id) ?? { ...FALLBACK, id, name: id };
+export const exById = (id: string): Exercise => {
+  const exercise = catalog.find((e) => e.id === id);
+  const media = Platform.OS === 'android' ? EXERCISE_MEDIA[id] : undefined;
+  if (exercise) {
+    const rawName = exercise.name.trim();
+    return {
+      ...exercise,
+      name: media && (!rawName || /^\d+$/.test(rawName)) ? media.name : exercise.name,
+      group: media && (!exercise.group.trim() || exercise.group === 'Outros') ? media.group : exercise.group,
+      equip: media && (!exercise.equip.trim() || exercise.equip === 'Outros') ? media.equip : exercise.equip,
+    };
+  }
+  if (media) {
+    return {
+      id,
+      name: media.name,
+      group: media.group,
+      equip: media.equip,
+      rig: 'custom',
+      cue: '',
+    };
+  }
+  return { ...FALLBACK, id, name: id };
+};
 
 export const DEFAULT_TEMPO: Tempo = [3, 1, 2, 0];
 

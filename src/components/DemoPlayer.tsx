@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Video, ResizeMode } from 'expo-av';
 import { C, F, R, T, alpha } from '../theme';
@@ -9,6 +9,8 @@ import { WorkoutItem } from '../domain/types';
 import { haptic } from '../services/native';
 import { Row } from './ui';
 import { getVideoUrl } from '../data/videoMap';
+
+const DEFAULT_VIDEO_ASPECT_RATIO = Platform.OS === 'android' ? 16 / 9 : 4 / 3;
 
 interface Props {
   exId: string; item?: WorkoutItem | null; compact?: boolean; activeBadge?: boolean;
@@ -21,6 +23,7 @@ export function DemoPlayer({ exId, item, compact, playing = true, onPlayingChang
   const url = getVideoUrl(exId, item?.video);
   const [localPlay, setLocalPlay] = React.useState(playing);
   const [failed, setFailed] = React.useState(false);
+  const [videoAspectRatio, setVideoAspectRatio] = React.useState(DEFAULT_VIDEO_ASPECT_RATIO);
   const videoRef = React.useRef<Video>(null);
   const lastPhase = React.useRef<PhaseKey | null>(null);
 
@@ -30,6 +33,9 @@ export function DemoPlayer({ exId, item, compact, playing = true, onPlayingChang
     lastPhase.current = null;
     onPhase?.(null);
   }, [url, onPhase]);
+  React.useEffect(() => {
+    setVideoAspectRatio(DEFAULT_VIDEO_ASPECT_RATIO);
+  }, [url]);
 
   React.useEffect(() => {
     if (url && localPlay) videoRef.current?.playAsync().catch(() => {});
@@ -53,52 +59,51 @@ export function DemoPlayer({ exId, item, compact, playing = true, onPlayingChang
   const toggle = () => { const n = !localPlay; setLocalPlay(n); onPlayingChange?.(n); haptic.tap(); };
 
   return (
-    <View style={dp.wrap}>
-      
-<Video
-  ref={videoRef}
-  source={{ uri: url }}
-  style={dp.video}
-  resizeMode={ResizeMode.CONTAIN}
-  isLooping
-  isMuted
-  shouldPlay={localPlay}
-  useNativeControls={false}
-  onLayout={(e) => {
-    console.log('[VSFIT VIDEO LAYOUT]', e.nativeEvent.layout);
-  }}
-  onReadyForDisplay={(e) => {
-    console.log('[VSFIT VIDEO NATURAL]', e.naturalSize);
-  }}
-  onError={() => {
-    setFailed(true);
-    lastPhase.current = null;
-    onPhase?.(null);
-  }}
-  onPlaybackStatusUpdate={(status) => {
-    if (!status.isLoaded) return;
+    <View style={[dp.wrap, Platform.OS === 'android' && dp.androidWrap]}>
+      <Video
+        ref={videoRef}
+        source={{ uri: url }}
+        style={[dp.video, { aspectRatio: videoAspectRatio }]}
+        resizeMode={ResizeMode.CONTAIN}
+        isLooping
+        isMuted
+        shouldPlay={localPlay}
+        useNativeControls={false}
+        onReadyForDisplay={(e) => {
+          const { width, height } = e.naturalSize;
+          if (Platform.OS === 'android' && width > 0 && height > 0) {
+            setVideoAspectRatio(width / height);
+          }
+        }}
+        onError={() => {
+          setFailed(true);
+          lastPhase.current = null;
+          onPhase?.(null);
+        }}
+        onPlaybackStatusUpdate={(status) => {
+          if (!status.isLoaded) return;
 
-    if (!status.isPlaying) {
-      if (lastPhase.current !== null) {
-        lastPhase.current = null;
-        onPhase?.(null);
-      }
-      return;
-    }
+          if (!status.isPlaying) {
+            if (lastPhase.current !== null) {
+              lastPhase.current = null;
+              onPhase?.(null);
+            }
+            return;
+          }
 
-    const nextPhase = poseAt(
-      status.positionMillis / 1000,
-      item?.tempo ?? DEFAULT_TEMPO,
-      getRig(ex.rig),
-      item?.repsMax ?? 10
-    ).phase;
+          const nextPhase = poseAt(
+            status.positionMillis / 1000,
+            item?.tempo ?? DEFAULT_TEMPO,
+            getRig(ex.rig),
+            item?.repsMax ?? 10
+          ).phase;
 
-    if (lastPhase.current !== nextPhase) {
-      lastPhase.current = nextPhase;
-      onPhase?.(nextPhase);
-    }
-  }}
-/>
+          if (lastPhase.current !== nextPhase) {
+            lastPhase.current = nextPhase;
+            onPhase?.(nextPhase);
+          }
+        }}
+      />
 
       {!localPlay && !hideControls && (
         <Pressable onPress={toggle} style={dp.playBtn}>
@@ -134,9 +139,11 @@ const dp = StyleSheet.create({
     borderColor: C.line2,
     backgroundColor: '#000',
   },
+  androidWrap: {
+    borderWidth: 0,
+  },
   video: {
     width: '100%',
-    aspectRatio: 4 / 3,
     backgroundColor: '#000',
   },
   overlay: {

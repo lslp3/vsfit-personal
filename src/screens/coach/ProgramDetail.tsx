@@ -32,6 +32,17 @@ const DAY_CARD_STYLE: Record<string, { accent: string; background: string }> = {
   default: { accent: '#6B7280', background: 'rgba(107, 114, 128, 0.15)' },
 };
 
+function workoutLetter(index: number): string {
+  let value = index + 1;
+  let label = '';
+  while (value > 0) {
+    const remainder = (value - 1) % 26;
+    label = String.fromCharCode(65 + remainder) + label;
+    value = Math.floor((value - 1) / 26);
+  }
+  return label;
+}
+
 export default function ProgramDetail() {
   const nav = useNavigation<any>();
   const route = useRoute<any>();
@@ -127,6 +138,7 @@ export default function ProgramDetail() {
             <React.Fragment key={workout.id}>
               <WorkoutRow
                 workout={workout}
+                letter={workoutLetter(index)}
                 onEdit={() => nav.navigate('Builder', { id: workout.id, programId: program.id })}
                 onStart={() => start(workout)}
                 onDelete={() => deleteWorkout(workout.id)}
@@ -161,8 +173,9 @@ function SettingRow({ icon, label, value }: { icon: 'document-outline' | 'trash-
   );
 }
 
-function WorkoutRow({ workout, onEdit, onStart, onDelete }: {
+function WorkoutRow({ workout, letter, onEdit, onStart, onDelete }: {
   workout: Workout;
+  letter: string;
   onEdit: () => void;
   onStart: () => void;
   onDelete: () => void;
@@ -170,7 +183,6 @@ function WorkoutRow({ workout, onEdit, onStart, onDelete }: {
   const day = workout.dayOfWeek ?? '';
   const dayLabel = day ? DAY_LABEL[day] ?? day : 'Livre';
   const dayStyle = DAY_CARD_STYLE[day] ?? DAY_CARD_STYLE.default;
-  const letter = workout.title.match(/\b([A-Z])\b/i)?.[1]?.toUpperCase();
   const duration = estMinutes(workout.items);
   const durationLabel = Number.isFinite(duration) ? `~${duration} min` : '— min';
 

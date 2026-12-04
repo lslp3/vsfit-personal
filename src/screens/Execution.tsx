@@ -306,10 +306,10 @@ function VideoCard({ step, playing, onPlayingChange, onPhase }: {
         onPress={() => onPlayingChange(!playing)}
         accessibilityRole="button"
         accessibilityLabel={playing ? 'Pausar vídeo' : 'Reproduzir vídeo'}
-        style={xs.videoPlay}
+        style={Platform.OS === 'android' ? xs.videoPlayAndroid : xs.videoPlay}
       >
-        <View style={xs.videoPlayCircle}>
-          <Ionicons name={playing ? 'pause' : 'play'} size={48} color="#FFFFFF" />
+        <View style={Platform.OS === 'android' ? xs.videoPlayCircleAndroid : xs.videoPlayCircle}>
+          <Ionicons name={playing ? 'pause' : 'play'} size={Platform.OS === 'android' ? 20 : 48} color="#FFFFFF" />
         </View>
       </Pressable>
     </View>
@@ -1159,8 +1159,17 @@ const xs = StyleSheet.create({
     position: 'absolute', top: '50%', left: '50%', marginTop: -32, marginLeft: -32,
     width: 64, height: 64, alignItems: 'center', justifyContent: 'center',
   },
+  videoPlayAndroid: {
+    position: 'absolute', right: 12, bottom: 12,
+    width: 48, height: 48, alignItems: 'center', justifyContent: 'center',
+  },
   videoPlayCircle: {
     width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(0,0,0,0.6)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  videoPlayCircleAndroid: {
+    width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(10,11,14,0.82)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.24)',
     alignItems: 'center', justifyContent: 'center',
   },
 
