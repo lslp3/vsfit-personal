@@ -719,7 +719,7 @@ const ss = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
-    height: 42,
+    height: 48,
     paddingHorizontal: 14,
     borderRadius: 10,
     borderWidth: 1,
