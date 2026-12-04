@@ -88,6 +88,8 @@ begin
     if linked_student_id is null then
       raise exception 'Código de convite inválido, já utilizado ou sem confirmação de idade/autorização do responsável.';
     end if;
+
+    update public.profiles set role = 'student' where id = new.id;
   end if;
   return new;
 end; $$;

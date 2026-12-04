@@ -72,6 +72,7 @@ interface AppState extends AppData {
   getBrandColors: () => { primary: string; secondary: string };
   sendMessage: (text: string, studentId?: string, attachment?: PendingMessageAttachment) => Promise<void>;
   syncThread: (studentId: string) => Promise<void>;
+  syncStudents: () => Promise<void>;
   /** Atualiza mensagens/sessoes do painel e marca os avisos de sessao como vistos. */
   syncInbox: () => Promise<void>;
   syncStudentUpdates: () => Promise<void>;
@@ -498,6 +499,18 @@ export const useApp = create<AppState>((set, get) => ({
         ...currentMessages.filter((message) => message.studentId !== studentId && !threadIds.has(message.id)),
       ],
     });
+  },
+
+  async syncStudents() {
+    if (get().role !== 'coach') return;
+    try {
+      const students = await repo.loadStudents();
+      if (get().role !== 'coach') return;
+      set({ students: uniqueById(students) });
+    } catch (error) {
+      console.warn('Não foi possível atualizar os alunos:', error);
+      toast(error instanceof Error ? error.message : 'Não foi possível atualizar os alunos.', 'err');
+    }
   },
 
   async syncInbox() {

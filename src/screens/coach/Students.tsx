@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Btn, Card, Empty, Loader, Row, Screen, Select, Spacer } from '../../components/ui';
@@ -69,6 +69,7 @@ export default function Students() {
   const mode = useApp((s) => s.mode);
   const subscriptionTier = useApp((s) => s.coach.subscriptionTier);
   const deleteStudents = useApp((s) => s.deleteStudents);
+  const syncStudents = useApp((s) => s.syncStudents);
 
   const isDesktop = useIsDesktop();
   const { width } = useWindowDimensions();
@@ -83,6 +84,10 @@ export default function Students() {
   const [sel, setSel] = React.useState<Set<string>>(new Set());
   const [selectMode, setSelectMode] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
+
+  useFocusEffect(React.useCallback(() => {
+    if (mode === 'supabase') void syncStudents();
+  }, [mode, syncStudents]));
 
   const list = React.useMemo(() => {
     let arr = [...students];

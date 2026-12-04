@@ -46,7 +46,7 @@ export function StatusBadge({ status }: { status: StudentStatus }) {
 export function AdherenceMeter({ pct, compact }: { pct: number; compact?: boolean }) {
   const color = pct >= 70 ? WEB.green : pct > 0 ? WEB.muted : WEB.dim;
   return (
-    <View style={s.meterRow}>
+    <View style={[s.meterRow, compact && s.meterRowCompact]}>
       <View style={[s.meterTrack, compact && s.meterTrackCompact]}>
         <View style={[s.meterFill, { width: `${Math.max(0, Math.min(100, pct))}%`, backgroundColor: color }]} />
       </View>
@@ -468,6 +468,7 @@ const s = StyleSheet.create({
 
   /* Adesao ------------------------------------------------------------------ */
   meterRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  meterRowCompact: { width: '100%' },
   meterTrack: {
     width: 76,
     height: 6,
@@ -475,7 +476,7 @@ const s = StyleSheet.create({
     backgroundColor: WEB.bar,
     overflow: 'hidden',
   },
-  meterTrackCompact: { width: 60 },
+  meterTrackCompact: { flex: 1, minWidth: 0, width: 'auto' },
   meterFill: { height: 6, borderRadius: 3 },
   meterLabel: { fontFamily: F.bodyS, fontSize: 12, minWidth: 34 },
 

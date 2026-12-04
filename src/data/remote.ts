@@ -144,6 +144,22 @@ async function loadMessages(rows: any[], knownMessages: Message[] = []): Promise
 export const remoteRepo: Repo = {
   mode: 'supabase',
 
+  async loadStudents() {
+    const cid = await coachId();
+    const { data, error } = await sb()
+      .from('students')
+      .select('*, student_profile:profiles!students_profile_id_fkey(name, avatar_url)')
+      .eq('coach_id', cid)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+
+    return (data ?? []).map((row: any) => rowToStudent(
+      row,
+      row.student_profile?.name,
+      row.student_profile?.avatar_url ?? null,
+    ));
+  },
+
   async load(): Promise<AppData> {
     const cid = await coachId();
     const base = emptyData();

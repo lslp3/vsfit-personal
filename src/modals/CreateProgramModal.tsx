@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { C, F } from '../theme';
 import { Btn, Field, Input, Select } from '../components/ui';
@@ -70,6 +70,7 @@ export default function CreateProgramModal({ id }: { id?: string }) {
   const [allowPdf, setAllowPdf] = React.useState(existing?.settings.allow_pdf_download ?? DEFAULT_PROGRAM_SETTINGS.allow_pdf_download);
   const [autoDelete, setAutoDelete] = React.useState(existing?.settings.auto_delete_expired ?? DEFAULT_PROGRAM_SETTINGS.auto_delete_expired);
   const [saving, setSaving] = React.useState(false);
+  const [saveError, setSaveError] = React.useState<string | null>(null);
 
   const nameError = !name.trim() ? 'Informe o nome do programa.' : null;
   const dateError = dKey(endDate) < dKey(startDate)
@@ -79,6 +80,7 @@ export default function CreateProgramModal({ id }: { id?: string }) {
 
   const save = async () => {
     if (error || saving) return;
+    setSaveError(null);
     setSaving(true);
     const program: Program = {
       id: existing?.id ?? generateUUID(),
@@ -100,8 +102,14 @@ export default function CreateProgramModal({ id }: { id?: string }) {
       await upsertProgram(program);
       toast(existing ? 'Programa atualizado.' : 'Programa criado.', 'ok');
       closeModal();
-    } catch (e: any) {
-      toast(e?.message ?? 'Não foi possível salvar o programa.', 'err');
+    } catch (e: unknown) {
+      const message = e instanceof Error
+        ? e.message
+        : typeof e === 'object' && e !== null && 'message' in e && typeof e.message === 'string'
+          ? e.message
+          : 'Não foi possível salvar o programa.';
+      setSaveError(message);
+      toast(message, 'err');
       setSaving(false);
     }
   };
@@ -112,7 +120,7 @@ export default function CreateProgramModal({ id }: { id?: string }) {
   ];
 
   return (
-    <ScrollView style={cp.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <View style={cp.scroll}>
       <View style={cp.header}>
         <View style={cp.headerCopy}>
           <Text style={cp.title}>{existing ? 'Editar Programa' : 'Novo Programa'}</Text>
@@ -198,6 +206,7 @@ export default function CreateProgramModal({ id }: { id?: string }) {
       </View>
 
       {!!nameError && <Text style={cp.error}>{nameError}</Text>}
+      {!!saveError && <Text accessibilityRole="alert" style={cp.saveError}>{saveError}</Text>}
 
       <Btn
         label={existing ? 'Salvar Programa' : 'Criar Programa'}
@@ -207,7 +216,7 @@ export default function CreateProgramModal({ id }: { id?: string }) {
         disabled={!!error}
         loading={saving}
       />
-    </ScrollView>
+    </View>
   );
 }
 
@@ -231,6 +240,7 @@ const cp = StyleSheet.create({
   dateValue: { color: '#FFFFFF', fontFamily: F.body, fontSize: 14 },
   calendarIcon: { color: '#D1D5DB', fontSize: 17 },
   dateError: { color: '#E8112D', fontFamily: F.body, fontSize: 11, marginTop: 5 },
+  saveError: { color: '#E8112D', fontFamily: F.body, fontSize: 13, marginBottom: 12 },
   switchCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',

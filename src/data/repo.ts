@@ -3,6 +3,7 @@ import { AppData, BillingCycle, Message, Program, ProgressMeasurement, ProgressP
 export interface Repo {
   mode: 'supabase' | 'demo';
   load(): Promise<AppData>;
+  loadStudents(): Promise<Student[]>;
   loadStudentUpdates(): Promise<Pick<AppData, 'programs' | 'workouts'>>;
   saveStudent(s: Student): Promise<void>;
   removeStudents(ids: string[]): Promise<void>;

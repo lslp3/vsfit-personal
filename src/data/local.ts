@@ -50,6 +50,9 @@ export const localRepo: Repo = {
   async loadStudentUpdates() {
     return { programs: mem.programs, workouts: mem.workouts };
   },
+  async loadStudents() {
+    return mem.students;
+  },
   async saveStudent(s) {
     const i = mem.students.findIndex((x) => x.id === s.id);
     if (i >= 0) mem.students[i] = s; else mem.students.unshift(s);
