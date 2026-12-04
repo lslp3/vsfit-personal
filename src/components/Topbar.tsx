@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  Image, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle, useWindowDimensions,
+  Image, Platform, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle, useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { alpha, F, initials } from '../theme';
@@ -13,7 +13,7 @@ import BrandIdentity from './BrandIdentity';
 /**
  * Sincroniza a caixa de entrada enquanto existir uma topbar montada.
  * O contador evita dois intervalos quando Dashboard e Alunos ficam
- * montados ao mesmo tempo (as abas mantêm a tela anterior viva).
+ * montados ao mesmo tempo (as abas mantÃƒÂªm a tela anterior viva).
  */
 let inboxSubscribers = 0;
 let inboxTimer: ReturnType<typeof setInterval> | null = null;
@@ -41,11 +41,12 @@ function useInboxSync() {
 
 /**
  * Barra superior compartilhada pelas telas principais do coach.
- * Breadcrumb + busca global + notificações + plano + avatar.
+ * Breadcrumb + busca global + notificaÃƒÂ§ÃƒÂµes + plano + avatar.
  */
 export function Topbar({ current, style }: { current: string; style?: StyleProp<ViewStyle> }) {
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
+  const compact = Platform.OS === 'web' && width < 430;
 
   const coach = useApp((s) => s.coach);
   const coachAvatarUri = useApp((s) => s.coachAvatarUri);
@@ -77,21 +78,25 @@ export function Topbar({ current, style }: { current: string; style?: StyleProp<
   return (
     <View style={[ss.topbar, isWide ? ss.topbarWide : ss.topbarMobile, style]}>
       <View style={ss.breadcrumb}>
-        <BrandIdentity size={46} textSize={isWide ? 20 : 18} />
+        <BrandIdentity
+          size={compact ? 38 : 46}
+          textSize={isWide ? 20 : 18}
+          showName={!compact}
+        />
         {isWide && (
           <>
-            <Text style={ss.crumbSeparator}>·</Text>
+            <Text style={ss.crumbSeparator}>/</Text>
             <Text style={ss.crumbActive}>{current}</Text>
           </>
         )}
       </View>
 
       <View style={[ss.actions, !isWide && ss.actionsMobile]}>
-        <View style={ss.icons}>
+        <View style={[ss.icons, compact && ss.iconsCompact]}>
           <Pressable
             onPress={openNotifications}
             accessibilityRole="button"
-            accessibilityLabel={notificationCount ? `Notificações, ${notificationCount} novas` : 'Notificações'}
+            accessibilityLabel={notificationCount ? `NotificaÃƒÂ§ÃƒÂµes, ${notificationCount} novas` : 'NotificaÃƒÂ§ÃƒÂµes'}
             style={({ pressed, hovered }: any) => [ss.iconButton, (pressed || hovered) && ss.iconButtonHover]}
           >
             <Ionicons name="notifications-outline" size={20} color={WEB.muted} />
@@ -105,7 +110,7 @@ export function Topbar({ current, style }: { current: string; style?: StyleProp<
           </Pressable>
 
           <View style={[ss.planBadge, { backgroundColor: alpha(primary, 0.14), borderColor: alpha(primary, 0.38) }]}>
-            <Text style={[ss.planLabel, { color: primary }]}>{planLabel}</Text>
+            <Text style={[ss.planLabel, { color: primary }]} numberOfLines={1}>{planLabel}</Text>
           </View>
 
           <View style={ss.avatar}>
@@ -148,8 +153,9 @@ const ss = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  actionsMobile: { flex: 0 },
+  actionsMobile: { flex: 0, flexShrink: 0 },
   icons: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
+  iconsCompact: { gap: 6 },
   iconButton: {
     width: 36,
     height: 36,
