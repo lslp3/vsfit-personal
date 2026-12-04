@@ -396,7 +396,7 @@ const s = StyleSheet.create({
     letterSpacing: -0.8,
     marginTop: 10,
   },
-  metricValueCompact: { fontSize: 28, marginTop: 8 },
+  metricValueCompact: { fontSize: 20, lineHeight: 22, marginTop: 2, letterSpacing: -0.2 },
   metricCardDense: { padding: 6, borderRadius: 12 },
   metricLabelDense: { fontSize: 12, lineHeight: 14 },
   metricValueDense: { fontSize: 24, lineHeight: 27, letterSpacing: -0.3, marginTop: 4 },

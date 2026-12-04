@@ -40,18 +40,18 @@ const PAGE_SIZE = 8;
 const GOALS = [
   { value: 'todos', label: 'todos' },
   { value: 'hipertrofia', label: 'hipertrofia' },
-  { value: 'forca', label: 'forÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§a' },
+  { value: 'forca', label: 'força' },
   { value: 'emagrecimento', label: 'emagrecimento' },
   { value: 'condicionamento', label: 'condicionamento' },
 ];
 
 const SORTS: { value: Sort; label: string }[] = [
-  { value: 'nome', label: 'Nome AÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œZ' },
-  { value: 'adesao', label: 'Maior adesÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o' },
+  { value: 'nome', label: 'Nome A–Z' },
+  { value: 'adesao', label: 'Maior adesão' },
   { value: 'recente', label: 'Mais recentes' },
 ];
 
-/** Remove acentos para comparar objetivos ("ForÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§a" -> "forca"). */
+/** Remove acentos para comparar objetivos ("Força" -> "forca"). */
 const normalize = (value: string) =>
   value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
 
@@ -176,7 +176,7 @@ export default function Students() {
     openModal({
       type: 'confirm',
       title: 'Excluir alunos selecionados?',
-      body: `${ids.length} aluno(s) serÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o removidos. Os treinos vinculados ficarÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o como modelos.`,
+      body: `${ids.length} aluno(s) serão removidos. Os treinos vinculados ficarão como modelos.`,
       confirmLabel: 'Excluir',
       danger: true,
       onConfirm: async () => {
@@ -211,14 +211,14 @@ export default function Students() {
     }
     if (exporting) return;
     if (!list.length) {
-      toast('NÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o hÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ alunos para exportar com os filtros atuais.', 'info');
+      toast('Não há alunos para exportar com os filtros atuais.', 'info');
       return;
     }
 
     setExporting(true);
     let temporaryUri: string | null = null;
     try {
-      const headers = ['Nome', 'E-mail', 'Objetivo', 'Status', 'AdesÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o', 'Cadastro', 'ÃƒÆ’Ã†â€™Ãƒâ€¦Ã‚Â¡ltimo treino'];
+      const headers = ['Nome', 'E-mail', 'Objetivo', 'Status', 'Adesão', 'Cadastro', 'Último treino'];
       const rows = list.map((student) => {
         const lastSessionTs = lastSession.get(student.id);
         const statusLabel = student.status === 'ativo' ? 'Ativo'
@@ -230,7 +230,7 @@ export default function Students() {
           statusLabel,
           `${adherencePct(student)}%`,
           student.since,
-          lastSessionTs ? new Date(lastSessionTs).toLocaleDateString('pt-BR') : 'Ainda nÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o treinou',
+          lastSessionTs ? new Date(lastSessionTs).toLocaleDateString('pt-BR') : 'Ainda não treinou',
         ];
       });
       const csv = `\uFEFF${[headers, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n')}`;
@@ -246,11 +246,11 @@ export default function Students() {
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       } else {
-        if (!FileSystem.cacheDirectory) throw new Error('O armazenamento temporÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡rio nÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o estÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ disponÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­vel.');
+        if (!FileSystem.cacheDirectory) throw new Error('O armazenamento temporário não está disponível.');
         temporaryUri = `${FileSystem.cacheDirectory}${fileName}`;
         await FileSystem.writeAsStringAsync(temporaryUri, csv, { encoding: FileSystem.EncodingType.UTF8 });
         const sharingAvailable = await Sharing.isAvailableAsync();
-        if (!sharingAvailable) throw new Error('O compartilhamento de arquivos nÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o estÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ disponÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­vel neste dispositivo.');
+        if (!sharingAvailable) throw new Error('O compartilhamento de arquivos não está disponível neste dispositivo.');
         await Sharing.shareAsync(temporaryUri, {
           mimeType: 'text/csv',
           dialogTitle: 'Exportar lista de alunos',
@@ -259,11 +259,11 @@ export default function Students() {
       }
       toast(`Lista de ${list.length} alunos exportada.`, 'ok');
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'NÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o foi possÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­vel exportar a lista de alunos.', 'err');
+      toast(error instanceof Error ? error.message : 'Não foi possível exportar a lista de alunos.', 'err');
     } finally {
       if (temporaryUri) {
         await FileSystem.deleteAsync(temporaryUri, { idempotent: true }).catch((error) => {
-          console.warn('NÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o foi possÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­vel remover o arquivo CSV temporÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡rio:', error);
+          console.warn('Não foi possível remover o arquivo CSV temporário:', error);
         });
       }
       setExporting(false);
@@ -280,17 +280,17 @@ export default function Students() {
             {/* Cabecalho da pagina */}
             <View style={[ss.pageHead, isWide && ss.pageHeadWide]}>
               <View style={ss.pageHeadCopy}>
-                <Text style={ss.eyebrow}>GESTÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢O DE ALUNOS</Text>
-                <Text style={[ss.title, isDesktop && ss.titleDesktop]}>Cada aluno, uma evoluÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o.</Text>
+                <Text style={ss.eyebrow}>GESTÃO DE ALUNOS</Text>
+                <Text style={[ss.title, isDesktop && ss.titleDesktop]}>Cada aluno, uma evolução.</Text>
                 <Text style={ss.subtitle}>
-                  Acompanhe a consistÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âªncia e mantenha seus alunos por perto.
+                  Acompanhe a consistência e mantenha seus alunos por perto.
                 </Text>
               </View>
 
               <Pressable
                 onPress={openAddStudent}
                 accessibilityRole="button"
-                accessibilityLabel={atLimit ? 'Limite de alunos atingido ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ver planos' : 'Convidar aluno'}
+                accessibilityLabel={atLimit ? 'Limite de alunos atingido — ver planos' : 'Convidar aluno'}
                 style={({ pressed, hovered }: any) => [
                   ss.inviteButton,
                   atLimit && ss.inviteButtonLocked,
@@ -306,14 +306,14 @@ export default function Students() {
               <Pressable
                 onPress={() => openModal({ type: 'studentLimit' })}
                 accessibilityRole="button"
-                accessibilityLabel="Limite do plano atingido ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ver planos"
+                accessibilityLabel="Limite do plano atingido — ver planos"
                 style={({ pressed, hovered }: any) => [ss.limitNotice, (hovered || pressed) && ss.limitNoticeHover]}
               >
                 <Ionicons name="alert-circle-outline" size={16} color={WEB.amber} />
                 <Text style={ss.limitNoticeText}>
-                  Limite do plano atingido ({studentCount}/{studentLimit}). FaÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§a upgrade para convidar mais alunos.
+                  Limite do plano atingido ({studentCount}/{studentLimit}). Faça upgrade para convidar mais alunos.
                 </Text>
-                <Text style={ss.limitNoticeLink}>Ver planos ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢</Text>
+                <Text style={ss.limitNoticeLink}>Ver planos →</Text>
               </Pressable>
             )}
 
@@ -336,9 +336,9 @@ export default function Students() {
                 style={metricsInline ? [ss.metricWide, Platform.OS === 'android' && ss.metricAndroid] : undefined}
               />
               <MetricCard
-                label="AdesÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o"
+                label="Adesão"
                 value={`${averageAdherence}%`}
-                hint="consistÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âªncia da base"
+                hint="consistência da base"
                 compact={!isDesktop}
                 style={metricsInline ? [ss.metricWide, Platform.OS === 'android' && ss.metricAndroid] : undefined}
               />
@@ -436,8 +436,8 @@ export default function Students() {
                 {students.length === 0 ? (
                   <Empty
                     icon="person-add-outline"
-                    title="Sua equipe comeÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§a com uma conexÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o."
-                    body="Crie um convite e acompanhe cada etapa da evoluÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o dos seus alunos."
+                    title="Sua equipe começa com uma conexão."
+                    body="Crie um convite e acompanhe cada etapa da evolução dos seus alunos."
                     action={
                       <Btn
                         label={atLimit ? 'Limite atingido' : 'Convidar aluno'}
@@ -496,7 +496,7 @@ export default function Students() {
                   icon="notifications-outline"
                   size="sm"
                   onPress={() => {
-                    toast(`Lembrete enviado para ${sel.size} aluno(s) ÃƒÆ’Ã‚Â°Ãƒâ€¦Ã‚Â¸ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â€šÂ¬Ã‚Â`);
+                    toast(`Lembrete enviado para  aluno(s) 🔔`);
                     setSel(new Set());
                     setSelectMode(false);
                   }}
@@ -542,8 +542,8 @@ function StudentCard({
   const streak = streakOf(student.id, sessions);
   const pct = adherencePct(student);
   const footer = latest
-    ? `${timeAgo(latest.ts)} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ ${streak} dias de sequÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âªncia`
-    : 'Ainda nÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o treinou';
+    ? `${timeAgo(latest.ts)} •  dias de sequência`
+    : 'Ainda não treinou';
 
   return (
     <View style={[cs.card, selected && cs.cardSelected]}>
@@ -568,7 +568,7 @@ function StudentCard({
           onPress={onDetails}
           onLongPress={onToggle}
           accessibilityRole="button"
-          accessibilityLabel={`Ver visÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o geral de ${student.name}`}
+          accessibilityLabel={`Ver visão geral de ${student.name}`}
           style={({ pressed }) => [cs.main, pressed && cs.pressed]}
         >
           <Row gap={12} style={cs.top}>
@@ -595,7 +595,7 @@ function StudentCard({
             <Pressable
               onPress={onDetails}
               accessibilityRole="button"
-              accessibilityLabel="Ver visÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o geral"
+              accessibilityLabel="Ver visão geral"
               hitSlop={8}
               style={({ pressed }) => [cs.actionButton, pressed && cs.actionPressed]}
             >
