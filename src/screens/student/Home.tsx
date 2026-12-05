@@ -12,6 +12,7 @@ import { sortWorkoutsByDay } from '../../domain/programs';
 import { WORKOUT_DAYS, Workout } from '../../domain/types';
 import { VIDEO_MAP } from '../../data/videoMap';
 import { Avatar, Screen } from '../../components/ui';
+import { MetricCard } from '../../components/dashboard';
 import { LinearGradient } from '../../components/LinearGradient';
 import { openModal } from '../../state/uiStore';
 import { buildStudentPublicationNotifications } from '../../domain/studentNotifications';
@@ -233,18 +234,27 @@ export default function StudentHome() {
         )}
 
         <View style={s.metrics}>
-          <View style={s.metricCard}>
-            <Text style={s.metricValue}>{String(weekSessions).padStart(2, '0')}</Text>
-            <Text style={s.metricLabel}>Esta semana</Text>
-          </View>
-          <View style={s.metricCard}>
-            <Text style={s.metricValue}>{String(streak).padStart(2, '0')}</Text>
-            <Text style={s.metricLabel}>Dias seguidos</Text>
-          </View>
-          <View style={s.metricCard}>
-            <Text style={s.metricValue}>{fmtTon(totalVolume)}</Text>
-            <Text style={s.metricLabel}>Volume total</Text>
-          </View>
+          <MetricCard
+            label="Esta semana"
+            value={String(weekSessions)}
+            compact
+            centered
+            style={s.metricCard}
+          />
+          <MetricCard
+            label="Dias seguidos"
+            value={String(streak)}
+            compact
+            centered
+            style={s.metricCard}
+          />
+          <MetricCard
+            label="Volume total"
+            value={fmtTon(totalVolume)}
+            compact
+            centered
+            style={s.metricCard}
+          />
         </View>
 
         <View style={s.weekRow}>
@@ -425,12 +435,7 @@ const s = StyleSheet.create({
   },
   restButtonLabel: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 14 },
   metrics: { flexDirection: 'row', gap: 12, marginTop: 24 },
-  metricCard: {
-    flex: 1, backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
-    borderRadius: 12, padding: 12,
-  },
-  metricValue: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 20 },
-  metricLabel: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, marginTop: 4 },
+  metricCard: { flex: 1, minWidth: 0 },
   weekRow: { flexDirection: 'row', gap: 7, marginTop: 16 },
   weekDay: {
     flex: 1, maxWidth: 62, alignItems: 'center', paddingVertical: 10, borderRadius: 12,

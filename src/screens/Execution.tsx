@@ -735,20 +735,26 @@ function RestScreen({ step, color }: { step: Step; color: string }) {
 function InstructionCard({ step }: { step: Step }) {
   const ex = step.k === 'switch' ? step.exB! : step.ex;
   const partner = step.tech === 'bi' ? exById(step.entry.partnerId) : null;
+  const hasTechniqueGuide = step.tech !== 'normal';
 
   return (
     <View style={xs.instruction}>
-      <Row gap={10} style={xs.tipRow}>
-        <Ionicons name="flash" size={18} color="#FBBF24" style={xs.tipIcon} />
-        <Text style={xs.tipText}>{guideFor(step)}</Text>
-      </Row>
-      <View style={xs.divider} />
-      <Text style={xs.sectionLabel}>EXECUÇÃO</Text>
-      <Text style={xs.bodyText}>{ex.cue}</Text>
+      <Text style={xs.instructionTitle}>Execução</Text>
+      <Text style={xs.bodyText}>{ex.cue || 'Instrução não cadastrada para este exercício.'}</Text>
       {!!partner && (
         <>
           <Text style={xs.sectionLabelPartner}>{`A2 · ${partner.name}`}</Text>
-          <Text style={xs.bodyText}>{partner.cue}</Text>
+          <Text style={xs.bodyText}>{partner.cue || 'Instrução não cadastrada para este exercício.'}</Text>
+        </>
+      )}
+      {hasTechniqueGuide && (
+        <>
+          <View style={xs.divider} />
+          <Text style={xs.sectionLabel}>ORIENTAÇÃO DA SÉRIE</Text>
+          <Row gap={10} style={xs.tipRow}>
+            <Ionicons name="flash" size={18} color="#FBBF24" style={xs.tipIcon} />
+            <Text style={xs.tipText}>{guideFor(step)}</Text>
+          </Row>
         </>
       )}
     </View>
@@ -1190,6 +1196,7 @@ const xs = StyleSheet.create({
     width: '100%', backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
     borderRadius: 16, padding: 16,
   },
+  instructionTitle: { color: '#FFFFFF', fontFamily: F.disp, fontSize: 16, fontWeight: '700', marginBottom: 8 },
   tipRow: { alignItems: 'flex-start' },
   tipIcon: { marginTop: 2 },
   tipText: { flex: 1, color: '#D1D5DB', fontFamily: F.body, fontSize: 14, lineHeight: 20 },

@@ -8,7 +8,6 @@ import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp, last7 } from '../../state/appStore';
 import { Message, WORKOUT_DAYS } from '../../domain/types';
 import { buildAttentionEntries, type AttentionEntry } from '../../domain/attention';
-import { isUnlimitedStudents, SUBSCRIPTION_LIMITS } from '../../domain/subscriptions';
 import { Screen } from '../../components/ui';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { Topbar } from '../../components/Topbar';
@@ -100,7 +99,7 @@ function AndroidAttentionList({
   return (
     <View style={ss.nativeCard}>
       <View style={ss.nativeAttentionHead}>
-        <Text style={ss.nativeAttentionTitle}>Precisam da sua atenção</Text>
+        <Text style={ss.nativeAttentionTitle}>Precisando da sua atenção</Text>
         {total > 0 && (
           <View style={ss.revisionBadge}>
             <Text style={ss.revisionBadgeText}>{total} {total === 1 ? 'revisão' : 'revisões'}</Text>
@@ -126,7 +125,6 @@ function AndroidAttentionList({
         ))}
         {!entries.length && (
           <View style={ss.nativeEmpty}>
-            <Ionicons name="checkmark-circle-outline" size={22} color="#22C55E" />
             <Text style={ss.nativeEmptyText}>Nenhum treino previsto ficou pendente nos últimos 7 dias.</Text>
           </View>
         )}
@@ -183,7 +181,7 @@ export default function Dashboard() {
   const nav = useNavigation<any>();
   const isDesktop = useIsDesktop();
   const { width } = useWindowDimensions();
-  const { coach, students, workouts, sessions, programs, messages, mode } = useApp();
+  const { coach, students, workouts, sessions, programs, messages } = useApp();
   const { primary } = useBrandTheme();
 
   // Tablet (768-1024) mantém as seções em 2 colunas; mobile (<768) empilha.
@@ -285,12 +283,6 @@ export default function Dashboard() {
   const openStudentChat = (studentId: string) => nav.navigate('ChatRoom', { studentId });
   const openMessages = () => nav.navigate('Messages');
 
-  const tier = coach.subscriptionTier ?? (mode === 'demo' ? 'pro' : 'free');
-  const studentLimit = SUBSCRIPTION_LIMITS[tier];
-  const limitHint = isUnlimitedStudents(studentLimit)
-    ? 'Alunos ilimitados no seu plano'
-    : `${students.length} de ${studentLimit} vagas ocupadas`;
-
   const firstName = coach.name.trim().split(/\s+/)[0];
   const greeting = greetingForHour(new Date().getHours());
   const isAndroid = Platform.OS === 'android';
@@ -301,34 +293,34 @@ export default function Dashboard() {
       <MetricCard
         label="Alunos ativos"
         value={String(active)}
-        hint={limitHint}
         compact={isAndroid || !isWide}
+        centered
         dense={false}
         style={metricCardStyle}
       />
       <MetricCard
         label="Treinos / semana"
         value={String(weekTotal)}
-        hint="Distribuídos na sua agenda"
         compact={isAndroid || !isWide}
+        centered
         dense={false}
         style={metricCardStyle}
       />
       <MetricCard
         label="Adesão média"
         value={`${adherence}%`}
-        hint="Consistência dos seus alunos"
         tone="green"
         compact={isAndroid || !isWide}
+        centered
         dense={false}
         style={metricCardStyle}
       />
       <MetricCard
         label="Revisões pendentes"
         value={String(pendingReviews.length)}
-        hint="Treinos precisam da sua atenção"
         tone="red"
         compact={isAndroid || !isWide}
+        centered
         dense={false}
         style={metricCardStyle}
       />
@@ -563,8 +555,8 @@ const ss = StyleSheet.create({
   scheduleCopy: { flex: 1, minWidth: 0 },
   scheduleName: { color: '#FFFFFF', fontFamily: F.bodyS, fontSize: 14 },
   scheduleWorkout: { color: '#9CA3AF', fontFamily: F.body, fontSize: 12.5, marginTop: 1 },
-  nativeAttentionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  nativeAttentionTitle: { color: '#FFFFFF', fontFamily: F.disp, fontSize: 17, fontWeight: '700', flexShrink: 1 },
+  nativeAttentionHead: { alignItems: 'center', gap: 8 },
+  nativeAttentionTitle: { color: '#FFFFFF', fontFamily: F.disp, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   revisionBadge: { backgroundColor: 'rgba(225,29,72,0.14)', borderWidth: 1, borderColor: 'rgba(225,29,72,0.38)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   revisionBadgeText: { color: '#FB7185', fontFamily: F.bodyS, fontSize: 11 },
   attentionRows: { marginTop: 8 },

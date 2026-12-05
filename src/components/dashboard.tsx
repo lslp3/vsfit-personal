@@ -30,32 +30,45 @@ const D = WEB;
 
 type Tone = 'default' | 'green' | 'red' | 'amber';
 
-export function MetricCard({ label, value, hint, tone = 'default', compact, dense, style }: {
+export function MetricCard({ label, value, hint, tone = 'default', compact, dense, centered, style }: {
   label: string;
   value: string;
-  hint: string;
+  hint?: string;
   tone?: Tone;
   compact?: boolean;
   dense?: boolean;
+  centered?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { primary } = useBrandTheme();
   return (
-    <View style={[s.card, s.metricCard, compact && s.cardCompact, dense && s.metricCardDense, style]}>
-      <Text style={[s.metricLabel, dense && s.metricLabelDense]}>{label}</Text>
+    <View style={[
+      s.card,
+      s.metricCard,
+      compact && s.cardCompact,
+      dense && s.metricCardDense,
+      centered && s.metricCardCentered,
+      style,
+    ]}>
+      <Text style={[s.metricLabel, dense && s.metricLabelDense, centered && s.metricLabelCentered]}>
+        {label}
+      </Text>
       <Text
         style={[
           s.metricValue,
           compact && s.metricValueCompact,
           dense && s.metricValueDense,
+          centered && s.metricValueCentered,
           tone === 'green' && { color: D.green },
           tone === 'red' && { color: primary },
           tone === 'amber' && { color: D.amber },
         ]}
+        numberOfLines={centered ? 1 : undefined}
+        adjustsFontSizeToFit={centered}
       >
         {value}
       </Text>
-      <Text style={[s.metricHint, dense && s.metricHintDense]}>{hint}</Text>
+      {!!hint && <Text style={[s.metricHint, dense && s.metricHintDense]}>{hint}</Text>}
     </View>
   );
 }
@@ -386,11 +399,19 @@ const s = StyleSheet.create({
 
   /* Métricas -------------------------------------------------------------- */
   metricCard: { justifyContent: 'flex-start' },
+  metricCardCentered: {
+    minHeight: 92,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 12,
+  },
   metricLabel: {
     color: D.muted,
     fontFamily: F.bodyM,
     fontSize: 12.5,
   },
+  metricLabelCentered: { textAlign: 'center', lineHeight: 15 },
   metricValue: {
     color: D.text,
     fontFamily: F.disp,
@@ -400,6 +421,14 @@ const s = StyleSheet.create({
     marginTop: 10,
   },
   metricValueCompact: { fontSize: 20, lineHeight: 22, marginTop: 2, letterSpacing: -0.2 },
+  metricValueCentered: {
+    fontFamily: F.dispX,
+    fontSize: 28,
+    lineHeight: 33,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    marginTop: 5,
+  },
   metricCardDense: { padding: 6, borderRadius: 12 },
   metricLabelDense: { fontSize: 12, lineHeight: 14 },
   metricValueDense: { fontSize: 24, lineHeight: 27, letterSpacing: -0.3, marginTop: 4 },

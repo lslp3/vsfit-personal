@@ -8,6 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { F, initials } from '../../theme';
 import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { Btn } from '../../components/ui';
+import { MetricCard } from '../../components/dashboard';
 import { useApp } from '../../state/appStore';
 import { monthShort } from '../../domain/library';
 import { signOut } from '../../data/auth';
@@ -16,15 +17,6 @@ import { toast } from '../../state/uiStore';
 function dayStart(ts: number): number {
   const d = new Date(ts);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
-
-function MetricCard({ value, label }: { value: string; label: string }) {
-  return (
-    <View style={sp.metricCard}>
-      <Text style={sp.metricValue} numberOfLines={1}>{value}</Text>
-      <Text style={sp.metricLabel} numberOfLines={2}>{label}</Text>
-    </View>
-  );
 }
 
 export default function StudentProfile() {
@@ -193,10 +185,10 @@ export default function StudentProfile() {
         </View>
 
         <View style={sp.metricGrid}>
-          <MetricCard value={String(stats.total)} label="Treinos no total" />
-          <MetricCard value={stats.volume} label="Volume acumulado" />
-          <MetricCard value={`${stats.streak} dias`} label="Maior sequência" />
-          <MetricCard value={String(stats.trainedDays)} label="Dias treinados" />
+          <MetricCard label="Treinos no total" value={String(stats.total)} compact centered style={sp.metricCard} />
+          <MetricCard label="Volume acumulado" value={stats.volume} compact centered style={sp.metricCard} />
+          <MetricCard label="Maior sequência" value={`${stats.streak} dias`} compact centered style={sp.metricCard} />
+          <MetricCard label="Dias treinados" value={String(stats.trainedDays)} compact centered style={sp.metricCard} />
         </View>
 
         <Text style={sp.sectionTitle}>Preferências</Text>
@@ -285,13 +277,7 @@ const sp = StyleSheet.create({
   goal: { color: '#D1D5DB', fontFamily: F.body, fontSize: 12, marginTop: 4 },
   link: { color: '#6B7280', fontFamily: F.body, fontSize: 10, marginTop: 2 },
   metricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 24 },
-  metricCard: {
-    width: '48%', minHeight: 92, justifyContent: 'center',
-    backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
-    borderRadius: 12, padding: 16,
-  },
-  metricValue: { color: '#FFFFFF', fontFamily: F.dispX, fontSize: 24, fontWeight: '700' },
-  metricLabel: { color: '#8E8E93', fontFamily: F.body, fontSize: 11, marginTop: 6 },
+  metricCard: { flexBasis: '48%', flexGrow: 1, minWidth: 0 },
   sectionTitle: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 18, fontWeight: '700', marginBottom: 12 },
   prefList: { gap: 12 },
   prefCard: {

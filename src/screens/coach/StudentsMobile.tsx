@@ -139,9 +139,6 @@ export default function Students() {
   const unlimited = isUnlimitedStudents(studentLimit);
   const studentCount = students.length;
   const atLimit = studentCount >= studentLimit;
-  const planHint = unlimited
-    ? 'sem limite de vagas no seu plano'
-    : `${studentCount} de ${studentLimit} vagas ocupadas`;
 
   const openAddStudent = () => {
     haptic.tap();
@@ -323,25 +320,25 @@ export default function Students() {
               <MetricCard
                 label="Ativos"
                 value={String(activeCount)}
-                hint={planHint}
                 tone="green"
                 compact={!isDesktop}
-                style={metricsInline ? [ss.metricWide, Platform.OS === 'android' && ss.metricAndroid] : undefined}
+                centered
+                style={metricsInline ? ss.metricWide : undefined}
               />
               <MetricCard
                 label="Pendentes"
                 value={String(pendingCount)}
-                hint="aguardando aceite"
                 tone="amber"
                 compact={!isDesktop}
-                style={metricsInline ? [ss.metricWide, Platform.OS === 'android' && ss.metricAndroid] : undefined}
+                centered
+                style={metricsInline ? ss.metricWide : undefined}
               />
               <MetricCard
                 label="Adesão"
                 value={`${averageAdherence}%`}
-                hint="consistência da base"
                 compact={!isDesktop}
-                style={metricsInline ? [ss.metricWide, Platform.OS === 'android' && ss.metricAndroid] : undefined}
+                centered
+                style={metricsInline ? ss.metricWide : undefined}
               />
             </View>
 
@@ -724,7 +721,6 @@ const ss = StyleSheet.create({
   metricsRow: { flexDirection: 'row', alignItems: 'stretch', gap: 10 },
   metricsColumn: { flexDirection: 'column' },
   metricWide: { flex: 1, minWidth: 0 },
-  metricAndroid: { padding: 10 },
 
   /* Toolbar ----------------------------------------------------------------- */
   toolbar: { gap: 12, marginTop: 22, zIndex: 20 },
