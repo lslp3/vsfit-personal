@@ -583,7 +583,7 @@ const ss = StyleSheet.create({
   chartAverageLabel: { color: '#6B7280', fontFamily: F.body, fontSize: 11, marginTop: 2 },
   barsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 6, marginTop: 18 },
   barColumn: { flex: 1, minWidth: 0, alignItems: 'center' },
-  barTrack: { height: 74, width: '100%', maxWidth: 28, justifyContent: 'flex-end', overflow: 'hidden', borderRadius: 6, backgroundColor: '#0A0B0E' },
+  barTrack: { height: 74, width: '100%', maxWidth: 16, justifyContent: 'flex-end', overflow: 'hidden', borderRadius: 6 },
   barFill: { width: '100%', borderRadius: 6, backgroundColor: '#262A33' },
   barToday: { backgroundColor: '#E11D48' },
   barPct: { color: '#9CA3AF', fontFamily: F.bodyS, fontSize: 10, marginTop: 5 },

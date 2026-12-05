@@ -191,9 +191,11 @@ export default function App() {
             watchProfile(u.id);
             void initPushNotifications(u.id);
           });
-        } else {
+        } else if (__DEV__) {
           console.log('⚠️ Modo DEMO: Supabase não configurado no .env');
           await Promise.all([bootstrap(), primeExerciseCatalog()]);
+        } else {
+          console.error('❌ Supabase não configurado para o build de produção.');
         }
       } catch (error) {
         console.error('❌ Erro na inicialização do App:', error);
@@ -221,11 +223,20 @@ export default function App() {
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaProvider>
           <StatusBar style="light" />
-          <View style={{ flex: 1 }}>
-            <Navigation />
-            <ModalHost />
-            <Toasts />
-          </View>
+          {__DEV__ ? (
+            <View style={{ flex: 1 }}>
+              <Navigation />
+              <ModalHost />
+              <Toasts />
+            </View>
+          ) : (
+            <View style={styles.errorScreen}>
+              <Text style={[T.hero, { textAlign: 'center' }]}>Configuração incompleta</Text>
+              <Text style={[T.body, { textAlign: 'center', marginTop: 12 }]}>
+                Este app não está conectado ao serviço de autenticação. Gere novamente o build de produção com a configuração Supabase.
+              </Text>
+            </View>
+          )}
         </SafeAreaProvider>
       </GestureHandlerRootView>
     );
