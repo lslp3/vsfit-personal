@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions, Platform } from 'react-native';
 import type { ImageSourcePropType } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
@@ -15,10 +15,11 @@ import { getImageUrl, getVideoUrl } from '../../data/videoMap';
 import { Empty, Screen } from '../../components/ui';
 import { LinearGradient } from '../../components/LinearGradient';
 import { openModal } from '../../state/uiStore';
+import { DESKTOP_BREAKPOINT } from '../../hooks/useIsDesktop';
 
 /** Fundo unico e independente: a imagem cobre o topo e desaparece em #0A0B0E atras dos cards. */
-function HeroBackdrop({ imageSource, imageHeight, backdropHeight, primary, secondary }: {
-  imageSource: ImageSourcePropType; imageHeight: number; backdropHeight: number;
+function HeroBackdrop({ imageSource, imageHeight, backdropHeight, primary, secondary, showFullImage }: {
+  imageSource: ImageSourcePropType; imageHeight: number; backdropHeight: number; showFullImage: boolean;
   primary: string; secondary: string;
 }) {
   const [failed, setFailed] = React.useState(false);
@@ -30,10 +31,17 @@ function HeroBackdrop({ imageSource, imageHeight, backdropHeight, primary, secon
       {failed ? (
         <LinearGradient colors={[primary, secondary]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       ) : (
-        <Image source={imageSource} style={[wd.backdropImage, { height: imageHeight }]} resizeMode="cover" onError={() => setFailed(true)} />
+        <Image
+          source={imageSource}
+          style={[wd.backdropImage, { height: imageHeight }, showFullImage && wd.backdropImageFull]}
+          resizeMode={showFullImage ? 'contain' : 'cover'}
+          onError={() => setFailed(true)}
+        />
       )}
       <LinearGradient
-        colors={['rgba(10,11,14,0.20)', 'rgba(10,11,14,0.78)', 'rgba(10,11,14,0.98)', '#0A0B0E']}
+        colors={showFullImage
+          ? ['rgba(10,11,14,0)', 'rgba(10,11,14,0)', 'rgba(10,11,14,0)', 'rgba(10,11,14,0.2)', '#0A0B0E']
+          : ['rgba(10,11,14,0.20)', 'rgba(10,11,14,0.78)', 'rgba(10,11,14,0.98)', '#0A0B0E']}
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}
         style={StyleSheet.absoluteFill}
@@ -70,6 +78,8 @@ export default function WorkoutDetail() {
   const { width } = useWindowDimensions();
   const { primary, secondary } = useBrandTheme();
   const { workouts, role } = useApp();
+  const isPwaMobile = Platform.OS === 'web' && width <= DESKTOP_BREAKPOINT;
+  const showFullImage = Platform.OS === 'android' || isPwaMobile;
   const syncStudentUpdates = useApp((state) => state.syncStudentUpdates);
   const start = useExec((s) => s.start);
   const w = workouts.find((item) => item.id === route.params?.workoutId);
@@ -102,7 +112,13 @@ export default function WorkoutDetail() {
   }
 
   const imageSource = getWorkoutImage(w, imageWorkouts);
-  const imageHeight = Math.max(220, width);
+  const imageDimensions = Image.resolveAssetSource(imageSource);
+  const imageAspectRatio = imageDimensions && imageDimensions.width > 0
+    ? imageDimensions.height / imageDimensions.width
+    : 1;
+  const imageHeight = showFullImage
+    ? width * imageAspectRatio
+    : Math.max(220, width);
   const backdropHeight = imageHeight + 108;
   const withVideo = w.items.filter((item) => (
     !!getVideoUrl(item.exId, item.video) && (item.tech !== 'bi' || !!getVideoUrl(item.partnerId))
@@ -113,7 +129,14 @@ export default function WorkoutDetail() {
     <View style={[wd.root, { backgroundColor: secondary }]}>
       <StatusBar barStyle="light-content" backgroundColor={secondary} translucent={false} />
 
-      <HeroBackdrop imageSource={imageSource} imageHeight={imageHeight} backdropHeight={backdropHeight} primary={primary} secondary={secondary} />
+      <HeroBackdrop
+        imageSource={imageSource}
+        imageHeight={imageHeight}
+        backdropHeight={backdropHeight}
+        primary={primary}
+        secondary={secondary}
+        showFullImage={showFullImage}
+      />
 
       <ScrollView
         style={wd.scroll}
@@ -196,6 +219,7 @@ const wd = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0B0E' },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
   backdropImage: { position: 'absolute', top: -21, left: 0, width: '100%' },
+  backdropImageFull: { top: 0 },
   scroll: { flex: 1, backgroundColor: 'transparent' },
   scrollContent: { width: '100%', maxWidth: 1100, alignSelf: 'center' },
   heroInfo: { paddingTop: 76, paddingHorizontal: 20 },

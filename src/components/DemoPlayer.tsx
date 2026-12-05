@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Platform, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Video, ResizeMode } from 'expo-av';
 import { C, F, R, T, alpha } from '../theme';
@@ -9,8 +9,7 @@ import { WorkoutItem } from '../domain/types';
 import { haptic } from '../services/native';
 import { Row } from './ui';
 import { getVideoUrl } from '../data/videoMap';
-
-const DEFAULT_VIDEO_ASPECT_RATIO = Platform.OS === 'android' ? 16 / 9 : 4 / 3;
+import { DESKTOP_BREAKPOINT } from '../hooks/useIsDesktop';
 
 interface Props {
   exId: string; item?: WorkoutItem | null; compact?: boolean; activeBadge?: boolean;
@@ -21,9 +20,12 @@ interface Props {
 export function DemoPlayer({ exId, item, compact, playing = true, onPlayingChange, hideControls, hideBadge, onPhase }: Props) {
   const ex = exById(exId);
   const url = getVideoUrl(exId, item?.video);
+  const { width } = useWindowDimensions();
+  const isPwaMobile = Platform.OS === 'web' && width <= DESKTOP_BREAKPOINT;
+  const defaultVideoAspectRatio = Platform.OS === 'android' || isPwaMobile ? 16 / 9 : 4 / 3;
   const [localPlay, setLocalPlay] = React.useState(playing);
   const [failed, setFailed] = React.useState(false);
-  const [videoAspectRatio, setVideoAspectRatio] = React.useState(DEFAULT_VIDEO_ASPECT_RATIO);
+  const [videoAspectRatio, setVideoAspectRatio] = React.useState(defaultVideoAspectRatio);
   const videoRef = React.useRef<Video>(null);
   const lastPhase = React.useRef<PhaseKey | null>(null);
 
@@ -34,8 +36,8 @@ export function DemoPlayer({ exId, item, compact, playing = true, onPlayingChang
     onPhase?.(null);
   }, [url, onPhase]);
   React.useEffect(() => {
-    setVideoAspectRatio(DEFAULT_VIDEO_ASPECT_RATIO);
-  }, [url]);
+    setVideoAspectRatio(defaultVideoAspectRatio);
+  }, [url, defaultVideoAspectRatio]);
 
   React.useEffect(() => {
     if (url && localPlay) videoRef.current?.playAsync().catch(() => {});
@@ -70,9 +72,15 @@ export function DemoPlayer({ exId, item, compact, playing = true, onPlayingChang
         shouldPlay={localPlay}
         useNativeControls={false}
         onReadyForDisplay={(e) => {
-          const { width, height } = e.naturalSize;
-          if (Platform.OS === 'android' && width > 0 && height > 0) {
-            setVideoAspectRatio(width / height);
+          const webEvent = e as typeof e & {
+            currentTarget?: { videoWidth?: number; videoHeight?: number };
+            target?: { videoWidth?: number; videoHeight?: number };
+          };
+          const webVideo = webEvent.currentTarget ?? webEvent.target;
+          const naturalWidth = Platform.OS === 'android' ? e.naturalSize.width : webVideo?.videoWidth;
+          const naturalHeight = Platform.OS === 'android' ? e.naturalSize.height : webVideo?.videoHeight;
+          if ((Platform.OS === 'android' || isPwaMobile) && naturalWidth && naturalHeight) {
+            setVideoAspectRatio(naturalWidth / naturalHeight);
           }
         }}
         onError={() => {
