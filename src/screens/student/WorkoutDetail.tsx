@@ -10,16 +10,16 @@ import { useApp } from '../../state/appStore';
 import { useExec } from '../../state/execStore';
 import { TECHS, estMinutes, exById, flowText } from '../../domain/library';
 import { sortWorkoutsByDay } from '../../domain/programs';
-import { getWorkoutImage } from '../../domain/workoutImages';
+import { getWorkoutBackgroundImage } from '../../domain/workoutImages';
 import { getImageUrl, getVideoUrl } from '../../data/videoMap';
 import { Empty, Screen } from '../../components/ui';
 import { LinearGradient } from '../../components/LinearGradient';
 import { openModal } from '../../state/uiStore';
 import { DESKTOP_BREAKPOINT } from '../../hooks/useIsDesktop';
 
-/** Fundo unico e independente: a imagem cobre o topo e desaparece em #0A0B0E atras dos cards. */
-function HeroBackdrop({ imageSource, imageHeight, backdropHeight, primary, secondary, showFullImage }: {
-  imageSource: ImageSourcePropType; imageHeight: number; backdropHeight: number; showFullImage: boolean;
+/** Fundo de tela cheia com a imagem escurecida por um degradê. */
+function HeroBackdrop({ imageSource, imageHeight, backdropHeight, primary, secondary, fullScreenBackground }: {
+  imageSource: ImageSourcePropType; imageHeight: number; backdropHeight: number; fullScreenBackground: boolean;
   primary: string; secondary: string;
 }) {
   const [failed, setFailed] = React.useState(false);
@@ -27,20 +27,28 @@ function HeroBackdrop({ imageSource, imageHeight, backdropHeight, primary, secon
   React.useEffect(() => setFailed(false), [imageSource]);
 
   return (
-    <View style={[wd.backdrop, { height: backdropHeight }]} pointerEvents="none">
+    <View
+      style={[
+        wd.backdrop,
+        fullScreenBackground ? StyleSheet.absoluteFill : { height: backdropHeight },
+      ]}
+      pointerEvents="none"
+    >
       {failed ? (
         <LinearGradient colors={[primary, secondary]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       ) : (
         <Image
           source={imageSource}
-          style={[wd.backdropImage, { height: imageHeight }, showFullImage && wd.backdropImageFull]}
-          resizeMode={showFullImage ? 'contain' : 'cover'}
+          style={fullScreenBackground
+            ? StyleSheet.absoluteFill
+            : [wd.backdropImage, { height: imageHeight }]}
+          resizeMode="cover"
           onError={() => setFailed(true)}
         />
       )}
       <LinearGradient
-        colors={showFullImage
-          ? ['rgba(10,11,14,0)', 'rgba(10,11,14,0)', 'rgba(10,11,14,0)', 'rgba(10,11,14,0.2)', '#0A0B0E']
+        colors={fullScreenBackground
+          ? ['rgba(10,11,14,0.14)', 'rgba(10,11,14,0.3)', 'rgba(10,11,14,0.72)', 'rgba(10,11,14,0.96)']
           : ['rgba(10,11,14,0.20)', 'rgba(10,11,14,0.78)', 'rgba(10,11,14,0.98)', '#0A0B0E']}
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}
@@ -79,7 +87,7 @@ export default function WorkoutDetail() {
   const { primary, secondary } = useBrandTheme();
   const { workouts, role } = useApp();
   const isPwaMobile = Platform.OS === 'web' && width <= DESKTOP_BREAKPOINT;
-  const showFullImage = Platform.OS === 'android' || isPwaMobile;
+  const fullScreenBackground = Platform.OS === 'android' || isPwaMobile;
   const syncStudentUpdates = useApp((state) => state.syncStudentUpdates);
   const start = useExec((s) => s.start);
   const w = workouts.find((item) => item.id === route.params?.workoutId);
@@ -111,10 +119,8 @@ export default function WorkoutDetail() {
     );
   }
 
-  const imageSource = getWorkoutImage(w, imageWorkouts);
-  const imageHeight = showFullImage
-    ? width
-    : Math.max(220, width);
+  const imageSource = getWorkoutBackgroundImage(w, imageWorkouts);
+  const imageHeight = Math.max(220, width);
   const backdropHeight = imageHeight + 108;
   const withVideo = w.items.filter((item) => (
     !!getVideoUrl(item.exId, item.video) && (item.tech !== 'bi' || !!getVideoUrl(item.partnerId))
@@ -131,7 +137,7 @@ export default function WorkoutDetail() {
         backdropHeight={backdropHeight}
         primary={primary}
         secondary={secondary}
-        showFullImage={showFullImage}
+        fullScreenBackground={fullScreenBackground}
       />
 
       <ScrollView
@@ -196,7 +202,7 @@ export default function WorkoutDetail() {
         </View>
       </ScrollView>
 
-      <View style={[wd.footer, { paddingBottom: insets.bottom + 12 }]}>
+      <View style={[wd.footer, fullScreenBackground && wd.footerTransparent, { paddingBottom: insets.bottom + 12 }]}>
         <Pressable
           onPress={() => start(w, false)}
           accessibilityRole="button"
@@ -215,7 +221,6 @@ const wd = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0B0E' },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
   backdropImage: { position: 'absolute', top: -21, left: 0, width: '100%' },
-  backdropImageFull: { top: 0 },
   scroll: { flex: 1, backgroundColor: 'transparent' },
   scrollContent: { width: '100%', maxWidth: 1100, alignSelf: 'center' },
   heroInfo: { paddingTop: 76, paddingHorizontal: 20 },
@@ -267,6 +272,7 @@ const wd = StyleSheet.create({
     backgroundColor: '#0A0B0E', borderTopWidth: 1, borderTopColor: '#2A2B30',
     paddingHorizontal: 20, paddingTop: 12,
   },
+  footerTransparent: { backgroundColor: 'transparent', borderTopColor: 'rgba(42,43,48,0.55)' },
   startButton: {
     height: 56, borderRadius: 16, backgroundColor: '#E8112D',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,

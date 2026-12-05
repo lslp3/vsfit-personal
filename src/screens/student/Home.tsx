@@ -15,7 +15,7 @@ import { Avatar, Screen } from '../../components/ui';
 import { LinearGradient } from '../../components/LinearGradient';
 import { openModal } from '../../state/uiStore';
 import { buildStudentPublicationNotifications } from '../../domain/studentNotifications';
-import { getWorkoutImageForFocus, getWorkoutImages } from '../../domain/workoutImages';
+import { getWorkoutCardImageForFocus, getWorkoutImages } from '../../domain/workoutImages';
 import BrandIdentity from '../../components/BrandIdentity';
 
 function fmtTon(kg: number) {
@@ -43,7 +43,7 @@ function MuscleImage({ focus, title, imageSource, style, iconSize = 20 }: {
   iconSize?: number;
 }) {
   const [failed, setFailed] = React.useState(false);
-  const source = imageSource ?? getWorkoutImageForFocus(focus, title);
+  const source = imageSource ?? getWorkoutCardImageForFocus(focus, title);
 
   React.useEffect(() => setFailed(false), [source]);
 

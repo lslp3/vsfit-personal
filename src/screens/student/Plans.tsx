@@ -12,7 +12,7 @@ import {
 } from '../../domain/programs';
 import { Program, Workout } from '../../domain/types';
 import { getVideoUrl } from '../../data/videoMap';
-import { getWorkoutImageForFocus, getWorkoutImages } from '../../domain/workoutImages';
+import { getWorkoutCardImageForFocus, getWorkoutImages } from '../../domain/workoutImages';
 import { Btn, Card, Empty, Screen } from '../../components/ui';
 import { openModal, toast } from '../../state/uiStore';
 import { generateProgramPDF } from '../../services/programPdf';
@@ -205,7 +205,7 @@ export default function Plans() {
                         <WorkoutCard
                           key={workout.id}
                           workout={workout}
-                          imageSource={workoutImages.get(workout.id) ?? getWorkoutImageForFocus(workout.focus, workout.title)}
+                          imageSource={workoutImages.get(workout.id) ?? getWorkoutCardImageForFocus(workout.focus, workout.title)}
                           onOpen={() => nav.navigate('WorkoutDetail', { workoutId: workout.id })}
                         />
                       ))}
@@ -225,7 +225,7 @@ export default function Plans() {
                 <WorkoutCard
                   key={workout.id}
                   workout={workout}
-                  imageSource={workoutImages.get(workout.id) ?? getWorkoutImageForFocus(workout.focus, workout.title)}
+                  imageSource={workoutImages.get(workout.id) ?? getWorkoutCardImageForFocus(workout.focus, workout.title)}
                   onOpen={() => nav.navigate('WorkoutDetail', { workoutId: workout.id })}
                 />
               ))}

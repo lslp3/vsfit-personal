@@ -1,43 +1,67 @@
 import type { ImageSourcePropType } from 'react-native';
 import { Workout } from './types';
 
-const WORKOUT_CARD_IMAGES: ImageSourcePropType[] = [
-  require('../../assets/peito.jpg'),
-  require('../../assets/pernas.jpg'),
-  require('../../assets/costas.jpg'),
-  require('../../assets/ombros.jpg'),
-  require('../../assets/abdomen.jpg'),
+type MuscleImageKey = 'peito' | 'pernas' | 'costas' | 'ombros' | 'abdomen' | 'bracos';
+
+const MUSCLE_IMAGE_KEYS: MuscleImageKey[] = [
+  'peito', 'pernas', 'costas', 'ombros', 'abdomen', 'bracos',
 ];
 
-function getMuscleImage(...values: Array<string | null | undefined>): ImageSourcePropType {
+const WORKOUT_CARD_IMAGES: Record<MuscleImageKey, ImageSourcePropType> = {
+  peito: require('../../assets/peito-card.jpg'),
+  pernas: require('../../assets/pernas-card.jpg'),
+  costas: require('../../assets/costas-card.jpg'),
+  ombros: require('../../assets/ombros-card.jpg'),
+  abdomen: require('../../assets/abdomen-card.jpg'),
+  bracos: require('../../assets/bracos-card.jpg'),
+};
+
+const WORKOUT_BACKGROUND_IMAGES: Record<MuscleImageKey, ImageSourcePropType> = {
+  peito: require('../../assets/peito.png'),
+  pernas: require('../../assets/pernas.jpg'),
+  costas: require('../../assets/costas.png'),
+  ombros: require('../../assets/ombros.png'),
+  abdomen: require('../../assets/abdomen.png'),
+  bracos: require('../../assets/bracos.png'),
+};
+
+function getMuscleImageKey(...values: Array<string | null | undefined>): MuscleImageKey {
   const text = values.filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
 
-  if (/(peito|tr[íi]ceps|supino)/.test(text)) return WORKOUT_CARD_IMAGES[0];
-  if (/(pernas|inferiores|quadr[íi]ceps|posterior|gl[úu]teo|agachamento)/.test(text)) return WORKOUT_CARD_IMAGES[1];
-  if (/(costas|dorsal|b[íi]ceps|remada|puxada)/.test(text)) return WORKOUT_CARD_IMAGES[2];
-  if (/(ombros|deltoide|eleva[çc][ãa]o)/.test(text)) return WORKOUT_CARD_IMAGES[3];
-  if (/(abd[ôo]men|core|abdominal)/.test(text)) return WORKOUT_CARD_IMAGES[4];
+  if (/(peito|tr[íi]ceps|supino)/.test(text)) return 'peito';
+  if (/(pernas|inferiores|quadr[íi]ceps|posterior|gl[úu]teo|agachamento)/.test(text)) return 'pernas';
+  if (/(costas|dorsal|b[íi]ceps|remada|puxada)/.test(text)) return 'costas';
+  if (/(ombros|deltoide|eleva[çc][ãa]o)/.test(text)) return 'ombros';
+  if (/(abd[ôo]men|core|abdominal)/.test(text)) return 'abdomen';
+  if (/(bra[çc]os|rosca)/.test(text)) return 'bracos';
 
-  return WORKOUT_CARD_IMAGES[0];
+  return 'peito';
 }
 
-export function getWorkoutImageForFocus(focus?: string | null, title?: string | null): ImageSourcePropType {
-  return getMuscleImage(focus, title);
-}
-
-export function getWorkoutImages(workouts: Workout[]): ImageSourcePropType[] {
-  const used = new Set<ImageSourcePropType>();
+function workoutImageKeys(workouts: Workout[]): MuscleImageKey[] {
+  const used = new Set<MuscleImageKey>();
   return workouts.map((workout, index) => {
-    const preferred = getMuscleImage(workout.focus, workout.title);
+    const preferred = getMuscleImageKey(workout.focus, workout.title);
     const image = used.has(preferred)
-      ? WORKOUT_CARD_IMAGES.find((source) => !used.has(source)) ?? WORKOUT_CARD_IMAGES[index % WORKOUT_CARD_IMAGES.length]
+      ? MUSCLE_IMAGE_KEYS.find((key) => !used.has(key)) ?? MUSCLE_IMAGE_KEYS[index % MUSCLE_IMAGE_KEYS.length]
       : preferred;
     used.add(image);
     return image;
   });
 }
 
-export function getWorkoutImage(workout: Workout, workouts: Workout[]): ImageSourcePropType {
+export function getWorkoutCardImageForFocus(focus?: string | null, title?: string | null): ImageSourcePropType {
+  return WORKOUT_CARD_IMAGES[getMuscleImageKey(focus, title)];
+}
+
+export function getWorkoutImages(workouts: Workout[]): ImageSourcePropType[] {
+  return workoutImageKeys(workouts).map((key) => WORKOUT_CARD_IMAGES[key]);
+}
+
+export function getWorkoutBackgroundImage(workout: Workout, workouts: Workout[]): ImageSourcePropType {
   const index = workouts.findIndex((item) => item.id === workout.id);
-  return index < 0 ? getWorkoutImageForFocus(workout.focus, workout.title) : getWorkoutImages(workouts)[index];
+  const key = index < 0
+    ? getMuscleImageKey(workout.focus, workout.title)
+    : workoutImageKeys(workouts)[index];
+  return WORKOUT_BACKGROUND_IMAGES[key];
 }
