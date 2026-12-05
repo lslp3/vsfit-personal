@@ -1,4 +1,3 @@
-import { Platform } from 'react-native';
 import { C, TECH_COLOR } from '../theme';
 import { Exercise, TechMeta, Technique, Tempo, WorkoutItem } from './types';
 import { EXERCISE_MEDIA } from './mediaCatalog';
@@ -92,7 +91,7 @@ export function allExercises(): Exercise[] { return catalog; }
 const FALLBACK: Exercise = { id: '?', name: 'Exercício', group: '—', equip: '—', rig: 'curl', cue: '' };
 export const exById = (id: string): Exercise => {
   const exercise = catalog.find((e) => e.id === id);
-  const media = Platform.OS === 'android' ? EXERCISE_MEDIA[id] : undefined;
+  const media = EXERCISE_MEDIA[id];
   if (exercise) {
     const rawName = exercise.name.trim();
     return {

@@ -15,6 +15,7 @@ import { Avatar, Screen } from '../../components/ui';
 import { LinearGradient } from '../../components/LinearGradient';
 import { openModal } from '../../state/uiStore';
 import { buildStudentPublicationNotifications } from '../../domain/studentNotifications';
+import { getWorkoutImageForFocus, getWorkoutImages } from '../../domain/workoutImages';
 import BrandIdentity from '../../components/BrandIdentity';
 
 function fmtTon(kg: number) {
@@ -33,39 +34,6 @@ function nextWorkout(workouts: Workout[], studentId: string) {
   return null;
 }
 
-/** Foco/categoria do treino -> imagem local do grupo muscular (case insensitive). */
-function getMuscleImage(...values: Array<string | null | undefined>): ImageSourcePropType {
-  const text = values.filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
-
-  if (/(peito|tr[íi]ceps|supino)/.test(text)) return require('../../../assets/peito.jpg');
-  if (/(pernas|inferiores|quadr[íi]ceps|posterior|gl[úu]teo|agachamento)/.test(text)) return require('../../../assets/pernas.jpg');
-  if (/(costas|dorsal|b[íi]ceps|remada|puxada)/.test(text)) return require('../../../assets/costas.jpg');
-  if (/(ombros|deltoide|eleva[çc][ãa]o)/.test(text)) return require('../../../assets/ombros.jpg');
-  if (/(abd[ôo]men|core|abdominal)/.test(text)) return require('../../../assets/abdomen.jpg');
-
-  return require('../../../assets/peito.jpg');
-}
-
-const WORKOUT_CARD_IMAGES: ImageSourcePropType[] = [
-  require('../../../assets/peito.jpg'),
-  require('../../../assets/pernas.jpg'),
-  require('../../../assets/costas.jpg'),
-  require('../../../assets/ombros.jpg'),
-  require('../../../assets/abdomen.jpg'),
-];
-
-function getUniqueWorkoutImages(workouts: Workout[]): ImageSourcePropType[] {
-  const used = new Set<ImageSourcePropType>();
-  return workouts.map((workout, index) => {
-    const preferred = getMuscleImage(workout.focus, workout.title);
-    const image = used.has(preferred)
-      ? WORKOUT_CARD_IMAGES.find((source) => !used.has(source)) ?? WORKOUT_CARD_IMAGES[index % WORKOUT_CARD_IMAGES.length]
-      : preferred;
-    used.add(image);
-    return image;
-  });
-}
-
 /** Imagem local por grupo muscular, com fallback visual se o asset falhar. */
 function MuscleImage({ focus, title, imageSource, style, iconSize = 20 }: {
   focus?: string | null;
@@ -75,7 +43,7 @@ function MuscleImage({ focus, title, imageSource, style, iconSize = 20 }: {
   iconSize?: number;
 }) {
   const [failed, setFailed] = React.useState(false);
-  const source = imageSource ?? getMuscleImage(focus, title);
+  const source = imageSource ?? getWorkoutImageForFocus(focus, title);
 
   React.useEffect(() => setFailed(false), [source]);
 
@@ -152,7 +120,7 @@ export default function StudentHome() {
   const notificationCount = unreadFromCoach + publicationNotifications.filter((item) => item.unread).length;
   const assigned = sortWorkoutsByDay(workoutsOf(st.id));
   const visibleAssigned = assigned.slice(0, 3);
-  const assignedImages = getUniqueWorkoutImages(visibleAssigned);
+  const assignedImages = getWorkoutImages(assigned);
   const w = workoutForToday(st.id, workouts);
   const doneToday = mine.some((item) => item.date === todayKey());
   const streak = streakOf(st.id, sessions);

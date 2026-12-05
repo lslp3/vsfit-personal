@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { View, Text, StyleSheet, Linking } from 'react-native';
+import { View, Text, StyleSheet, Linking, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -14,6 +14,7 @@ import Toasts from './src/components/Toasts';
 import Auth from './src/screens/Auth';
 import { onAuthChange, getCurrentUser, signOut, restorePasswordRecovery, getSubscriptionProfile, isRecoveryUrl, INVALID_RECOVERY_LINK_MESSAGE, getAuthErrorMessage } from './src/data/auth';
 import { hasSupabase, supabase } from './src/data/client';
+import { primeExerciseCatalog } from './src/data/exerciseCatalog';
 import { Btn } from './src/components/ui';
 import PasswordRecovery from './src/screens/PasswordRecovery';
 import Subscription from './src/screens/auth/Subscription';
@@ -48,6 +49,7 @@ export default function App() {
   const [recoveryReady, setRecoveryReady] = React.useState(false);
   const [recoveryError, setRecoveryError] = React.useState<string | null>(null);
   const [authMode, setAuthMode] = React.useState<'login' | 'reset'>('login');
+  const [navigationKey, setNavigationKey] = React.useState(0);
   const bootstrap = useApp((s) => s.bootstrap);
   const appError = useApp((s) => s.error);
   const role = useApp((s) => s.role);
@@ -122,6 +124,9 @@ export default function App() {
         await Promise.allSettled([initAudio(), initNotifications(), initPushNotifications()]);
 
         if (hasSupabase) {
+          // Já inicia o catálogo em paralelo: ele não depende de sessão e deixa
+          // os nomes dos exercícios prontos antes da navegação montar.
+          void primeExerciseCatalog();
           const handleRecoveryUrl = async (url: string | null) => {
             if (!url || !isRecoveryUrl(url)) return;
             if (isMounted) {
@@ -155,7 +160,7 @@ export default function App() {
             const u = await getCurrentUser();
             if (u) {
               activeUserId = u.id;
-              await bootstrap();
+              await Promise.all([bootstrap(), primeExerciseCatalog()]);
               await applySubscriptionProfile(u.id);
               watchProfile(u.id);
               if (isMounted) setUser(u);
@@ -188,7 +193,7 @@ export default function App() {
           });
         } else {
           console.log('⚠️ Modo DEMO: Supabase não configurado no .env');
-          await bootstrap();
+          await Promise.all([bootstrap(), primeExerciseCatalog()]);
         }
       } catch (error) {
         console.error('❌ Erro na inicialização do App:', error);
@@ -267,7 +272,7 @@ export default function App() {
             <Subscription onDone={() => { void bootstrap(); }} />
           ) : (
             <>
-              <Navigation />
+              <Navigation key={navigationKey} />
               <ModalHost />
               <Toasts />
             </>
@@ -276,8 +281,18 @@ export default function App() {
           <Auth
             key={authMode}
             initialMode={authMode}
-            onAuthed={(authenticatedUser) => {
+            onAuthed={async (authenticatedUser) => {
               setAuthMode('login');
+              // No PWA, a URL da sessão anterior (ex.: /Profile após sair) é
+              // restaurada pelo linking. Ao entrar, volta para a raiz para abrir
+              // sempre a primeira aba do papel (Início/Dashboard).
+              if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                window.history.replaceState(null, '', '/');
+              }
+              // Garante o catálogo de exercícios carregado antes de montar a
+              // navegação, para o aluno ver os nomes (e não os ids "0001"...).
+              await primeExerciseCatalog();
+              setNavigationKey((key) => key + 1);
               setUser(authenticatedUser);
             }}
           />

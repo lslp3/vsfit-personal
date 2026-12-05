@@ -9,40 +9,28 @@ import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp } from '../../state/appStore';
 import { useExec } from '../../state/execStore';
 import { TECHS, estMinutes, exById, flowText } from '../../domain/library';
+import { sortWorkoutsByDay } from '../../domain/programs';
+import { getWorkoutImage } from '../../domain/workoutImages';
 import { getImageUrl, getVideoUrl } from '../../data/videoMap';
 import { Empty, Screen } from '../../components/ui';
 import { LinearGradient } from '../../components/LinearGradient';
 import { openModal } from '../../state/uiStore';
 
-/** Mesmo mapeamento da Home: foco/titulo do treino -> imagem local do grupo muscular. */
-function getMuscleImage(...values: Array<string | null | undefined>): ImageSourcePropType {
-  const text = values.filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
-
-  if (/(peito|tr[íi]ceps|supino)/.test(text)) return require('../../../assets/peito.jpg');
-  if (/(pernas|inferiores|quadr[íi]ceps|posterior|gl[úu]teo|agachamento)/.test(text)) return require('../../../assets/pernas.jpg');
-  if (/(costas|dorsal|b[íi]ceps|remada|puxada)/.test(text)) return require('../../../assets/costas.jpg');
-  if (/(ombros|deltoide|eleva[çc][ãa]o)/.test(text)) return require('../../../assets/ombros.jpg');
-  if (/(abd[ôo]men|core|abdominal)/.test(text)) return require('../../../assets/abdomen.jpg');
-
-  return require('../../../assets/peito.jpg');
-}
-
 /** Fundo unico e independente: a imagem cobre o topo e desaparece em #0A0B0E atras dos cards. */
-function HeroBackdrop({ focus, title, imageHeight, backdropHeight, primary, secondary }: {
-  focus?: string | null; title?: string | null; imageHeight: number; backdropHeight: number;
+function HeroBackdrop({ imageSource, imageHeight, backdropHeight, primary, secondary }: {
+  imageSource: ImageSourcePropType; imageHeight: number; backdropHeight: number;
   primary: string; secondary: string;
 }) {
   const [failed, setFailed] = React.useState(false);
-  const source = getMuscleImage(focus, title);
 
-  React.useEffect(() => setFailed(false), [source]);
+  React.useEffect(() => setFailed(false), [imageSource]);
 
   return (
     <View style={[wd.backdrop, { height: backdropHeight }]} pointerEvents="none">
       {failed ? (
         <LinearGradient colors={[primary, secondary]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       ) : (
-        <Image source={source} style={[wd.backdropImage, { height: imageHeight }]} resizeMode="cover" onError={() => setFailed(true)} />
+        <Image source={imageSource} style={[wd.backdropImage, { height: imageHeight }]} resizeMode="cover" onError={() => setFailed(true)} />
       )}
       <LinearGradient
         colors={['rgba(10,11,14,0.20)', 'rgba(10,11,14,0.78)', 'rgba(10,11,14,0.98)', '#0A0B0E']}
@@ -85,6 +73,9 @@ export default function WorkoutDetail() {
   const syncStudentUpdates = useApp((state) => state.syncStudentUpdates);
   const start = useExec((s) => s.start);
   const w = workouts.find((item) => item.id === route.params?.workoutId);
+  const imageWorkouts = role === 'student'
+    ? sortWorkoutsByDay(workouts)
+    : w ? [w] : [];
   const [updatesLoaded, setUpdatesLoaded] = React.useState(role !== 'student');
 
   useFocusEffect(React.useCallback(() => {
@@ -110,6 +101,7 @@ export default function WorkoutDetail() {
     );
   }
 
+  const imageSource = getWorkoutImage(w, imageWorkouts);
   const imageHeight = Math.max(220, width);
   const backdropHeight = imageHeight + 108;
   const withVideo = w.items.filter((item) => (
@@ -121,7 +113,7 @@ export default function WorkoutDetail() {
     <View style={[wd.root, { backgroundColor: secondary }]}>
       <StatusBar barStyle="light-content" backgroundColor={secondary} translucent={false} />
 
-      <HeroBackdrop focus={w.focus} title={w.title} imageHeight={imageHeight} backdropHeight={backdropHeight} primary={primary} secondary={secondary} />
+      <HeroBackdrop imageSource={imageSource} imageHeight={imageHeight} backdropHeight={backdropHeight} primary={primary} secondary={secondary} />
 
       <ScrollView
         style={wd.scroll}

@@ -1,6 +1,5 @@
-import { Platform } from 'react-native';
 import { supabase } from './client';
-import { LIB } from '../domain/library';
+import { LIB, setExerciseCatalog } from '../domain/library';
 import { EXERCISE_MEDIA } from '../domain/mediaCatalog';
 import { Exercise } from '../domain/types';
 import { registerExerciseMedia } from './videoMap';
@@ -124,7 +123,7 @@ export async function loadExerciseCatalog(): Promise<Exercise[]> {
       const curated = curatedById.get(row.id);
       if (curated) return curated;
       const rawName = (row.name ?? '').trim();
-      const mediaFallback = Platform.OS === 'android' ? EXERCISE_MEDIA[row.id] : undefined;
+      const mediaFallback = EXERCISE_MEDIA[row.id];
       const rawGroup = (row.muscle_group ?? '').trim();
       const rawEquipment = (row.equipment ?? '').trim();
       return {
@@ -142,4 +141,23 @@ export async function loadExerciseCatalog(): Promise<Exercise[]> {
     });
 
   return result.length ? result : LIB;
+}
+
+/**
+ * Carrega o catálogo remoto uma única vez e o deixa disponível para todas as
+ * telas (inclusive as do aluno). Sem isso, a tela de treino do aluno no PWA
+ * resolvia os ids fora do catálogo local e exibia "0001", "0002", etc. no
+ * lugar dos nomes dos exercícios.
+ */
+let primePromise: Promise<void> | null = null;
+export function primeExerciseCatalog(): Promise<void> {
+  if (!primePromise) {
+    primePromise = loadExerciseCatalog()
+      .then((list) => { setExerciseCatalog(list); })
+      .catch((error) => {
+        primePromise = null;
+        console.warn('Não foi possível carregar o catálogo de exercícios:', error);
+      });
+  }
+  return primePromise;
 }

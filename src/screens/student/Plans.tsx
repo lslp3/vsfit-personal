@@ -1,6 +1,5 @@
 import React from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { ImageSourcePropType } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { alpha, F, S } from '../../theme';
@@ -13,28 +12,15 @@ import {
 } from '../../domain/programs';
 import { Program, Workout } from '../../domain/types';
 import { getVideoUrl } from '../../data/videoMap';
+import { getWorkoutImageForFocus, getWorkoutImages } from '../../domain/workoutImages';
 import { Btn, Card, Empty, Screen } from '../../components/ui';
 import { openModal, toast } from '../../state/uiStore';
 import { generateProgramPDF } from '../../services/programPdf';
 
-/** Mesmo mapeamento da Home: foco/titulo do treino -> imagem local do grupo muscular. */
-function getMuscleImage(...values: Array<string | null | undefined>): ImageSourcePropType {
-  const text = values.filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
-
-  if (/(peito|tr[íi]ceps|supino)/.test(text)) return require('../../../assets/peito.jpg');
-  if (/(pernas|inferiores|quadr[íi]ceps|posterior|gl[úu]teo|agachamento)/.test(text)) return require('../../../assets/pernas.jpg');
-  if (/(costas|dorsal|b[íi]ceps|remada|puxada)/.test(text)) return require('../../../assets/costas.jpg');
-  if (/(ombros|deltoide|eleva[çc][ãa]o)/.test(text)) return require('../../../assets/ombros.jpg');
-  if (/(abd[ôo]men|core|abdominal)/.test(text)) return require('../../../assets/abdomen.jpg');
-
-  return require('../../../assets/peito.jpg');
-}
-
-function Thumb({ focus, title }: { focus?: string | null; title?: string | null }) {
+function Thumb({ imageSource }: { imageSource: ReturnType<typeof getWorkoutImages>[number] }) {
   const [failed, setFailed] = React.useState(false);
-  const source = getMuscleImage(focus, title);
 
-  React.useEffect(() => setFailed(false), [source]);
+  React.useEffect(() => setFailed(false), [imageSource]);
 
   if (failed) {
     return (
@@ -46,7 +32,7 @@ function Thumb({ focus, title }: { focus?: string | null; title?: string | null 
 
   return (
     <Image
-      source={source}
+      source={imageSource}
       style={ps.thumb}
       resizeMode="cover"
       onError={() => setFailed(true)}
@@ -55,7 +41,11 @@ function Thumb({ focus, title }: { focus?: string | null; title?: string | null 
 }
 
 /** Card de treino inalterado — agora reaproveitado nas duas secoes. */
-function WorkoutCard({ workout, onOpen }: { workout: Workout; onOpen: () => void }) {
+function WorkoutCard({ workout, imageSource, onOpen }: {
+  workout: Workout;
+  imageSource: ReturnType<typeof getWorkoutImages>[number];
+  onOpen: () => void;
+}) {
   const { primary } = useBrandTheme();
   const withVideo = workout.items.filter((item) => !!getVideoUrl(item.exId, item.video)).length;
   const allVideo = workout.items.length > 0 && withVideo === workout.items.length;
@@ -67,7 +57,7 @@ function WorkoutCard({ workout, onOpen }: { workout: Workout; onOpen: () => void
       accessibilityLabel={`Abrir ${workout.title}`}
       style={({ pressed }) => [ps.card, pressed && ps.pressed]}
     >
-      <Thumb focus={workout.focus} title={workout.title} />
+      <Thumb imageSource={imageSource} />
       <View style={ps.info}>
         <Text style={ps.name} numberOfLines={1}>{workout.title}</Text>
         <Text style={ps.meta} numberOfLines={1}>
@@ -118,6 +108,9 @@ export default function Plans() {
 
   const mine = visibleWorkouts(programs, workouts)
     .filter((w) => w.studentId === st?.id || (!!w.programId && programs.some((p) => p.id === w.programId && !!profileId && p.studentId === profileId)));
+  const imageWorkouts = sortWorkoutsByDay(mine);
+  const imageSources = getWorkoutImages(imageWorkouts);
+  const workoutImages = new Map(imageWorkouts.map((workout, index) => [workout.id, imageSources[index]]));
 
   const assigned = programs
     .filter((program) => !!profileId && program.studentId === profileId)
@@ -212,6 +205,7 @@ export default function Plans() {
                         <WorkoutCard
                           key={workout.id}
                           workout={workout}
+                          imageSource={workoutImages.get(workout.id) ?? getWorkoutImageForFocus(workout.focus, workout.title)}
                           onOpen={() => nav.navigate('WorkoutDetail', { workoutId: workout.id })}
                         />
                       ))}
@@ -231,6 +225,7 @@ export default function Plans() {
                 <WorkoutCard
                   key={workout.id}
                   workout={workout}
+                  imageSource={workoutImages.get(workout.id) ?? getWorkoutImageForFocus(workout.focus, workout.title)}
                   onOpen={() => nav.navigate('WorkoutDetail', { workoutId: workout.id })}
                 />
               ))}

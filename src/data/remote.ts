@@ -410,7 +410,8 @@ export const remoteRepo: Repo = {
       updated_at: new Date(w.updatedAt).toISOString(),
     });
     if (error) throw error;
-    await sb().from('workout_items').delete().eq('workout_id', w.id);
+    const { error: deleteError } = await sb().from('workout_items').delete().eq('workout_id', w.id);
+    if (deleteError) throw deleteError;
     if (w.items.length) {
       const rows = w.items.map((it, i) => ({
         workout_id: w.id, position: i, exercise_id: it.exId, technique: it.tech, params: it,
