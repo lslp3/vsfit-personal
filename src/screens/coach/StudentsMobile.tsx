@@ -513,7 +513,7 @@ export default function Students() {
                   icon="notifications-outline"
                   size="sm"
                   onPress={() => {
-                    toast(`Lembrete enviado para ${sel.size} aluno(s) ðŸ””`);
+                    toast(`Lembrete enviado para ${sel.size} aluno(s) 🔔`);
                     setSel(new Set());
                     setSelectMode(false);
                   }}

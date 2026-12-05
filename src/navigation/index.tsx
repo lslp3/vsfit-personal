@@ -199,12 +199,21 @@ function AppBarHost() {
   }
 
   const isPush = route === 'Progress' || route === 'StudentDetail' || route === 'WorkoutDetail' || route === 'ProgramDetail' || route === 'SessionDetail';
+  const backFallback = route === 'ProgramDetail'
+    ? 'Programs'
+    : route === 'StudentDetail'
+      ? 'Students'
+      : route === 'WorkoutDetail'
+        ? (role === 'coach' ? 'Workouts' : 'Plans')
+        : route === 'SessionDetail'
+          ? (role === 'coach' ? 'Agenda' : 'History')
+          : (role === 'coach' ? 'Dash' : 'Home');
 
   const appBar = (
     <AppBar
       variant={isPush ? 'back' : 'action'}
       title={title}
-      onBack={isPush ? goBack : undefined}
+      onBack={isPush ? () => goBack(backFallback) : undefined}
       action={action}
       transparent={overlayWorkoutDetail}
     />

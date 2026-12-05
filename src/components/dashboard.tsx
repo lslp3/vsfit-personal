@@ -231,15 +231,17 @@ export function TodaySchedule({ entries, subtitle, compact, dense, onOpen }: {
   );
 }
 
-export function AttentionList({ entries, total, compact, onReview }: {
+export function AttentionList({ entries, total, compact, dense, hideEmptyIcon, onReview }: {
   entries: AttentionEntry[];
   total: number;
   compact?: boolean;
+  dense?: boolean;
+  hideEmptyIcon?: boolean;
   onReview: (studentId: string) => void;
 }) {
   const { primary } = useBrandTheme();
   return (
-    <View style={[s.card, s.attentionCard, compact && s.cardCompact]}>
+    <View style={[s.card, s.attentionCard, compact && s.cardCompact, dense && s.attentionCardDense]}>
       <View style={s.attentionHead}>
         <Text style={[s.cardTitle, s.attentionTitle]}>Precisam da sua atenção</Text>
         {total > 0 && (
@@ -249,7 +251,7 @@ export function AttentionList({ entries, total, compact, onReview }: {
         )}
       </View>
 
-      <View style={s.attentionList}>
+      <View style={[s.attentionList, dense && s.attentionListDense]}>
         {entries.map((entry, index) => (
           <Pressable
             key={entry.id}
@@ -258,6 +260,7 @@ export function AttentionList({ entries, total, compact, onReview }: {
             accessibilityLabel={`Ver ${entry.studentName}: ${entry.meta}`}
             style={({ pressed, hovered }: any) => [
               s.attentionRow,
+              dense && s.attentionRowDense,
               index > 0 && s.rowDivider,
               (hovered || pressed) && s.rowHover,
             ]}
@@ -272,8 +275,8 @@ export function AttentionList({ entries, total, compact, onReview }: {
         ))}
 
         {!entries.length && (
-          <View style={s.empty}>
-            <Ionicons name="checkmark-circle-outline" size={24} color={D.green} />
+          <View style={[s.empty, dense && s.emptyDense]}>
+            {!hideEmptyIcon && <Ionicons name="checkmark-circle-outline" size={24} color={D.green} />}
             <Text style={s.emptyText}>Nenhum treino previsto ficou pendente nos últimos 7 dias.</Text>
           </View>
         )}
@@ -496,6 +499,7 @@ const s = StyleSheet.create({
 
   /* Revisões -------------------------------------------------------------- */
   attentionCard: { minWidth: 0 },
+  attentionCardDense: { padding: 14, borderRadius: 14 },
   attentionHead: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -518,6 +522,7 @@ const s = StyleSheet.create({
     fontSize: 11,
   },
   attentionList: { marginTop: 8 },
+  attentionListDense: { marginTop: 2 },
   attentionRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -527,6 +532,7 @@ const s = StyleSheet.create({
     marginHorizontal: -8,
     borderRadius: 10,
   },
+  attentionRowDense: { gap: 10, paddingVertical: 9 },
   attentionNumber: {
     color: D.dim,
     fontFamily: F.mono,
@@ -584,6 +590,9 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     paddingVertical: 26,
+  },
+  emptyDense: {
+    paddingVertical: 10,
   },
   emptyText: {
     color: D.dim,

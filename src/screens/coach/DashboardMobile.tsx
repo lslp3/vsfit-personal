@@ -429,6 +429,8 @@ export default function Dashboard() {
                     entries={pendingReviews.slice(0, 3)}
                     total={pendingReviews.length}
                     compact={stackPriorities}
+                    dense={!isWide}
+                    hideEmptyIcon={!isWide}
                     onReview={(studentId) => nav.navigate('StudentDetail', { studentId, tab: 'overview' })}
                   />
                 )}
