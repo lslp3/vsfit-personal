@@ -42,7 +42,7 @@ function HeroBackdrop({ imageSource, imageHeight, backdropHeight, primary, secon
           style={fullScreenBackground
             ? StyleSheet.absoluteFill
             : [wd.backdropImage, { height: imageHeight }]}
-          resizeMode="cover"
+          resizeMode={fullScreenBackground ? 'contain' : 'cover'}
           onError={() => setFailed(true)}
         />
       )}
