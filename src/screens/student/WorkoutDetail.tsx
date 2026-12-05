@@ -112,12 +112,8 @@ export default function WorkoutDetail() {
   }
 
   const imageSource = getWorkoutImage(w, imageWorkouts);
-  const imageDimensions = Image.resolveAssetSource(imageSource);
-  const imageAspectRatio = imageDimensions && imageDimensions.width > 0
-    ? imageDimensions.height / imageDimensions.width
-    : 1;
   const imageHeight = showFullImage
-    ? width * imageAspectRatio
+    ? width
     : Math.max(220, width);
   const backdropHeight = imageHeight + 108;
   const withVideo = w.items.filter((item) => (
