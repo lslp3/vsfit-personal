@@ -27,6 +27,7 @@ interface Props {
   identity?: { name: string; id: string; avatarUrl?: string | null };
   showIdentity?: boolean;
   notificationBadge?: boolean;
+  transparent?: boolean;
   /** Reduz a altura da variante brand nas telas de Início, aproximando o Figma. */
   compact?: boolean;
 }
@@ -74,6 +75,7 @@ export default function AppBar({
   identity,
   showIdentity,
   notificationBadge,
+  transparent = false,
   compact,
 }: Props) {
   const insets = useSafeAreaInsets();
@@ -82,7 +84,7 @@ export default function AppBar({
   const { primary, secondary, brandName } = useBrandTheme();
 
   return (
-    <View style={[styles.bar, { backgroundColor: secondary }, {
+    <View style={[styles.bar, transparent && styles.transparent, { backgroundColor: transparent ? 'transparent' : secondary }, {
       paddingTop: insets.top + (compact ? 4 : 8),
       paddingBottom: compact ? 6 : 10,
       paddingHorizontal: 16,
@@ -142,6 +144,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: C.border,
   },
+  transparent: { borderBottomWidth: 0 },
   spacer: { flex: 1 },
   button: {
     width: TOUCH_TARGET,

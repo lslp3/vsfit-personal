@@ -18,8 +18,9 @@ import { openModal } from '../../state/uiStore';
 import { DESKTOP_BREAKPOINT } from '../../hooks/useIsDesktop';
 
 /** Fundo de tela cheia com a imagem escurecida por um degradê. */
-function HeroBackdrop({ imageSource, imageHeight, backdropHeight, primary, secondary, fullScreenBackground }: {
-  imageSource: ImageSourcePropType; imageHeight: number; backdropHeight: number; fullScreenBackground: boolean;
+function HeroBackdrop({ imageSource, imageWidth, imageHeight, screenWidth, backdropHeight, primary, secondary, fullScreenBackground }: {
+  imageSource: ImageSourcePropType; imageWidth: number; imageHeight: number; screenWidth: number;
+  backdropHeight: number; fullScreenBackground: boolean;
   primary: string; secondary: string;
 }) {
   const [failed, setFailed] = React.useState(false);
@@ -40,7 +41,7 @@ function HeroBackdrop({ imageSource, imageHeight, backdropHeight, primary, secon
         <Image
           source={imageSource}
           style={fullScreenBackground
-            ? StyleSheet.absoluteFill
+            ? [wd.backdropImageFull, { width: imageWidth, height: imageHeight, left: (screenWidth - imageWidth) / 2 }]
             : [wd.backdropImage, { height: imageHeight }]}
           resizeMode={fullScreenBackground ? 'contain' : 'cover'}
           onError={() => setFailed(true)}
@@ -83,7 +84,7 @@ function ExerciseThumbnail({ exId, primary }: { exId: string; primary: string })
 export default function WorkoutDetail() {
   const route = useRoute<any>();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const { primary, secondary } = useBrandTheme();
   const { workouts, role } = useApp();
   const isPwaMobile = Platform.OS === 'web' && width <= DESKTOP_BREAKPOINT;
@@ -120,7 +121,8 @@ export default function WorkoutDetail() {
   }
 
   const imageSource = getWorkoutBackgroundImage(w, imageWorkouts);
-  const imageHeight = Math.max(220, width);
+  const imageWidth = fullScreenBackground ? Math.min(width, height * 9 / 16) : width;
+  const imageHeight = fullScreenBackground ? imageWidth * 16 / 9 : Math.max(220, width);
   const backdropHeight = imageHeight + 108;
   const withVideo = w.items.filter((item) => (
     !!getVideoUrl(item.exId, item.video) && (item.tech !== 'bi' || !!getVideoUrl(item.partnerId))
@@ -133,7 +135,9 @@ export default function WorkoutDetail() {
 
       <HeroBackdrop
         imageSource={imageSource}
+        imageWidth={imageWidth}
         imageHeight={imageHeight}
+        screenWidth={width}
         backdropHeight={backdropHeight}
         primary={primary}
         secondary={secondary}
@@ -221,6 +225,7 @@ const wd = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0B0E' },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
   backdropImage: { position: 'absolute', top: -21, left: 0, width: '100%' },
+  backdropImageFull: { position: 'absolute', top: 0 },
   scroll: { flex: 1, backgroundColor: 'transparent' },
   scrollContent: { width: '100%', maxWidth: 1100, alignSelf: 'center' },
   heroInfo: { paddingTop: 76, paddingHorizontal: 20 },

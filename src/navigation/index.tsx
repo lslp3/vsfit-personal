@@ -4,7 +4,7 @@ import { CommonActions, NavigationContainer, DefaultTheme, useNavigationState } 
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { C, F } from '../theme';
 import { useBrandTheme } from '../hooks/useBrandTheme';
 import { useApp } from '../state/appStore';
@@ -83,6 +83,7 @@ const linking = {
 };
 
 const ns = StyleSheet.create({
+  overlayAppBar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 },
   tabBar: {
     position: 'absolute',
     bottom: 20,
@@ -128,6 +129,9 @@ function AppBarHost() {
   const messages = useApp((s) => s.messages);
   const execActive = useExec((s) => s.active);
   const route = useNavigationState((s) => activeRouteName(s as unknown as MaybeNavState));
+  const isDesktop = useIsDesktop();
+  const overlayWorkoutDetail = route === 'WorkoutDetail'
+    && (Platform.OS === 'android' || (Platform.OS === 'web' && !isDesktop));
 
   // Builder, execucao e telas com cabecalho proprio evitam duplicacao.
   if (execActive || route === 'Tabs' || route === 'Builder' || route === 'Students' || route === 'Home'
@@ -196,14 +200,18 @@ function AppBarHost() {
 
   const isPush = route === 'Progress' || route === 'StudentDetail' || route === 'WorkoutDetail' || route === 'ProgramDetail' || route === 'SessionDetail';
 
-  return (
+  const appBar = (
     <AppBar
       variant={isPush ? 'back' : 'action'}
       title={title}
       onBack={isPush ? goBack : undefined}
       action={action}
+      transparent={overlayWorkoutDetail}
     />
   );
+  return overlayWorkoutDetail
+    ? <View style={ns.overlayAppBar} pointerEvents="box-none">{appBar}</View>
+    : appBar;
 }
 
 interface TabRoute {
