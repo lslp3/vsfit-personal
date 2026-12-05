@@ -49,7 +49,7 @@ function HeroBackdrop({ imageSource, imageWidth, imageHeight, screenWidth, backd
       )}
       <LinearGradient
         colors={fullScreenBackground
-          ? ['rgba(10,11,14,0.24)', 'rgba(10,11,14,0.42)', 'rgba(10,11,14,0.8)', 'rgba(10,11,14,0.98)']
+          ? ['rgba(10,11,14,0.78)', 'rgba(10,11,14,0.78)', 'rgba(10,11,14,0.78)', 'rgba(10,11,14,0.78)']
           : ['rgba(10,11,14,0.20)', 'rgba(10,11,14,0.78)', 'rgba(10,11,14,0.98)', '#0A0B0E']}
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}
