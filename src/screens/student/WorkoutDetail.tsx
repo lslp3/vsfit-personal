@@ -18,9 +18,9 @@ import { openModal } from '../../state/uiStore';
 import { DESKTOP_BREAKPOINT } from '../../hooks/useIsDesktop';
 
 /** Fundo de tela cheia com a imagem escurecida por um degradê. */
-function HeroBackdrop({ imageSource, imageWidth, imageHeight, screenWidth, backdropHeight, primary, secondary, fullScreenBackground }: {
-  imageSource: ImageSourcePropType; imageWidth: number; imageHeight: number; screenWidth: number;
-  backdropHeight: number; fullScreenBackground: boolean;
+function HeroBackdrop({ imageSource, imageHeight, backdropHeight, headerHeight, primary, secondary, fullScreenBackground }: {
+  imageSource: ImageSourcePropType; imageHeight: number; backdropHeight: number; headerHeight: number;
+  fullScreenBackground: boolean;
   primary: string; secondary: string;
 }) {
   const [failed, setFailed] = React.useState(false);
@@ -29,10 +29,9 @@ function HeroBackdrop({ imageSource, imageWidth, imageHeight, screenWidth, backd
 
   return (
     <View
-      style={[
-        wd.backdrop,
-        fullScreenBackground ? StyleSheet.absoluteFill : { height: backdropHeight },
-      ]}
+      style={fullScreenBackground
+        ? [wd.backdrop, StyleSheet.absoluteFill, { top: headerHeight }]
+        : [wd.backdrop, { height: backdropHeight }]}
       pointerEvents="none"
     >
       {failed ? (
@@ -40,10 +39,8 @@ function HeroBackdrop({ imageSource, imageWidth, imageHeight, screenWidth, backd
       ) : (
         <Image
           source={imageSource}
-          style={fullScreenBackground
-            ? [wd.backdropImageFull, { width: imageWidth, height: imageHeight, left: (screenWidth - imageWidth) / 2 }]
-            : [wd.backdropImage, { height: imageHeight }]}
-          resizeMode={fullScreenBackground ? 'contain' : 'cover'}
+          style={fullScreenBackground ? StyleSheet.absoluteFill : [wd.backdropImage, { height: imageHeight }]}
+          resizeMode="cover"
           onError={() => setFailed(true)}
         />
       )}
@@ -84,7 +81,7 @@ function ExerciseThumbnail({ exId, primary }: { exId: string; primary: string })
 export default function WorkoutDetail() {
   const route = useRoute<any>();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const { primary, secondary } = useBrandTheme();
   const { workouts, role } = useApp();
   const isPwaMobile = Platform.OS === 'web' && width <= DESKTOP_BREAKPOINT;
@@ -121,9 +118,9 @@ export default function WorkoutDetail() {
   }
 
   const imageSource = getWorkoutBackgroundImage(w, imageWorkouts);
-  const imageWidth = fullScreenBackground ? Math.min(width, height * 9 / 16) : width;
-  const imageHeight = fullScreenBackground ? imageWidth * 16 / 9 : Math.max(220, width);
+  const imageHeight = Math.max(220, width);
   const backdropHeight = imageHeight + 108;
+  const headerHeight = insets.top + 62;
   const withVideo = w.items.filter((item) => (
     !!getVideoUrl(item.exId, item.video) && (item.tech !== 'bi' || !!getVideoUrl(item.partnerId))
   )).length;
@@ -135,10 +132,9 @@ export default function WorkoutDetail() {
 
       <HeroBackdrop
         imageSource={imageSource}
-        imageWidth={imageWidth}
         imageHeight={imageHeight}
-        screenWidth={width}
         backdropHeight={backdropHeight}
+        headerHeight={headerHeight}
         primary={primary}
         secondary={secondary}
         fullScreenBackground={fullScreenBackground}
@@ -225,7 +221,6 @@ const wd = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0B0E' },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
   backdropImage: { position: 'absolute', top: -21, left: 0, width: '100%' },
-  backdropImageFull: { position: 'absolute', top: 0 },
   scroll: { flex: 1, backgroundColor: 'transparent' },
   scrollContent: { width: '100%', maxWidth: 1100, alignSelf: 'center' },
   heroInfo: { paddingTop: 76, paddingHorizontal: 20 },
