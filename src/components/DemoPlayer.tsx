@@ -28,13 +28,15 @@ export function DemoPlayer({ exId, item, compact, playing = true, onPlayingChang
   const [videoAspectRatio, setVideoAspectRatio] = React.useState(defaultVideoAspectRatio);
   const videoRef = React.useRef<Video>(null);
   const lastPhase = React.useRef<PhaseKey | null>(null);
+  const onPhaseRef = React.useRef(onPhase);
 
   React.useEffect(() => { setLocalPlay(playing); }, [playing]);
+  React.useEffect(() => { onPhaseRef.current = onPhase; }, [onPhase]);
   React.useEffect(() => {
     setFailed(false);
     lastPhase.current = null;
-    onPhase?.(null);
-  }, [url, onPhase]);
+    onPhaseRef.current?.(null);
+  }, [url]);
   React.useEffect(() => {
     setVideoAspectRatio(defaultVideoAspectRatio);
   }, [url, defaultVideoAspectRatio]);
