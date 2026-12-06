@@ -10,8 +10,11 @@ import { estMinutes } from '../../domain/library';
 import { openModal } from '../../state/uiStore';
 import { Student, Workout } from '../../domain/types';
 import { haptic } from '../../services/native';
+import { getWorkoutPhotoBackground } from '../../domain/workoutImages';
 import { Loader, Screen } from '../../components/ui';
 import { Topbar } from '../../components/Topbar';
+import { LinearGradient } from '../../components/LinearGradient';
+import { RightAlignedCoverImage } from '../../components/RightAlignedCoverImage';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 
 type Filter = 'todos' | 'modelos' | 'atribuidos' | 'recentes';
@@ -202,12 +205,22 @@ function WorkoutCard({
 }) {
   const withVideo = workout.items.filter((item) => !!getVideoUrl(item.exId, item.video)).length;
   const allVideo = workout.items.length > 0 && withVideo === workout.items.length;
-  const videoLabel = allVideo ? 'Vídeos ok' : `${withVideo}/${workout.items.length} vídeos`;
-  const videoStyle = allVideo ? ss.videoOk : withVideo > 0 ? ss.videoPartial : ss.videoMissing;
+  const videoLabel = `${withVideo}/${workout.items.length} vídeos`;
+  const videoStyle = withVideo > 0 ? ss.videoPartial : ss.videoMissing;
   const category = categoryStyle(workout.focus);
 
   return (
     <View style={[ss.card, grid && ss.cardGrid]}>
+      <RightAlignedCoverImage
+        source={getWorkoutPhotoBackground(workout.focus, workout.title)}
+        sourceAspectRatio={3}
+      />
+      <LinearGradient
+        colors={['rgba(10,11,14,0.62)', 'rgba(10,11,14,0.38)', 'rgba(10,11,14,0.16)']}
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
+        style={StyleSheet.absoluteFill}
+      />
       <Pressable
         onPress={onPreview}
         accessibilityRole="button"
@@ -223,8 +236,12 @@ function WorkoutCard({
             <Text style={ss.metaText}>{workout.items.length} exercícios</Text>
             <Text style={ss.metaDot}>•</Text>
             <Text style={ss.metaText}>~{estMinutes(workout.items)} min</Text>
-            <Text style={ss.metaDot}>•</Text>
-            <Text style={[ss.metaText, videoStyle]}>{videoLabel}</Text>
+            {!allVideo && (
+              <>
+                <Text style={ss.metaDot}>•</Text>
+                <Text style={[ss.metaText, videoStyle]}>{videoLabel}</Text>
+              </>
+            )}
           </View>
         </View>
 
@@ -358,6 +375,8 @@ const ss = StyleSheet.create({
     borderRadius: 16,
     padding: 14,
     marginBottom: 10,
+    overflow: 'hidden',
+    position: 'relative',
   },
   cardGrid: {
     flexBasis: 320,
@@ -406,7 +425,6 @@ const ss = StyleSheet.create({
     fontSize: 14,
   },
   metaDot: { color: '#6B7280', fontFamily: F.body, fontSize: 14 },
-  videoOk: { color: '#22C55E', fontFamily: F.bodyM, fontSize: 14 },
   videoPartial: { color: '#8E8E93', fontFamily: F.bodyM, fontSize: 14 },
   videoMissing: { color: '#E8112D', fontFamily: F.bodyM, fontSize: 14 },
   footer: {

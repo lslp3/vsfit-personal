@@ -420,7 +420,7 @@ const s = StyleSheet.create({
     fontSize: 12.5,
   },
   metricLabelCentered: { textAlign: 'center', lineHeight: 15 },
-  metricLabelCenteredDense: { fontSize: 10.5, lineHeight: 12 },
+  metricLabelCenteredDense: { fontSize: 12, lineHeight: 14 },
   metricValue: {
     color: D.text,
     fontFamily: F.disp,

@@ -1,5 +1,6 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { ImageSourcePropType } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { F, S } from '../../theme';
@@ -11,16 +12,17 @@ import {
   studentProfileId, visibleWorkouts, workoutLetter,
 } from '../../domain/programs';
 import { Program, Workout } from '../../domain/types';
-import { getWorkoutPhotoBackground } from '../../domain/workoutImages';
+import { getWorkoutPhotoBackground, getWorkoutPhotoBackgrounds } from '../../domain/workoutImages';
 import { Btn, Card, Empty, Screen } from '../../components/ui';
 import { LinearGradient } from '../../components/LinearGradient';
 import { RightAlignedCoverImage } from '../../components/RightAlignedCoverImage';
 import { openModal, toast } from '../../state/uiStore';
 import { generateProgramPDF } from '../../services/programPdf';
 
-function WorkoutCard({ workout, letter, onOpen }: {
+function WorkoutCard({ workout, letter, image, onOpen }: {
   workout: Workout;
   letter: string;
+  image: ImageSourcePropType;
   onOpen: () => void;
 }) {
   return (
@@ -31,7 +33,7 @@ function WorkoutCard({ workout, letter, onOpen }: {
       style={({ pressed }) => [ps.card, pressed && ps.pressed]}
     >
       <RightAlignedCoverImage
-        source={getWorkoutPhotoBackground(workout.focus, workout.title)}
+        source={image}
         sourceAspectRatio={3}
       />
       <LinearGradient
@@ -97,6 +99,15 @@ export default function Plans() {
       || a.program.startDate.localeCompare(b.program.startDate));
 
   const others = sortWorkoutsByDay(mine.filter((w) => !w.programId));
+  const displayedWorkouts = [
+    ...assigned.filter(({ status }) => status !== 'expirado').flatMap(({ items }) => items),
+    ...others,
+  ];
+  const displayedWorkoutImages = getWorkoutPhotoBackgrounds(displayedWorkouts);
+  const workoutImageById = new Map<string, ImageSourcePropType>();
+  displayedWorkouts.forEach((workout, index) => {
+    workoutImageById.set(workout.id, displayedWorkoutImages[index]);
+  });
 
   const download = async (program: Program) => {
     if (downloadingId) return;
@@ -180,6 +191,7 @@ export default function Plans() {
                           key={workout.id}
                           workout={workout}
                           letter={workoutLetter(index)}
+                          image={workoutImageById.get(workout.id) ?? getWorkoutPhotoBackground(workout.focus, workout.title)}
                           onOpen={() => nav.navigate('WorkoutDetail', { workoutId: workout.id })}
                         />
                       ))}
@@ -200,6 +212,7 @@ export default function Plans() {
                   key={workout.id}
                   workout={workout}
                   letter={workoutLetter(index)}
+                  image={workoutImageById.get(workout.id) ?? getWorkoutPhotoBackground(workout.focus, workout.title)}
                   onOpen={() => nav.navigate('WorkoutDetail', { workoutId: workout.id })}
                 />
               ))}
@@ -282,7 +295,7 @@ const ps = StyleSheet.create({
   card: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
-    borderRadius: 16, padding: 12, marginBottom: 12,
+    borderRadius: 16, padding: 12, marginBottom: 12, minHeight: 132, alignSelf: 'stretch',
     overflow: 'hidden', position: 'relative',
   },
   letter: {

@@ -33,19 +33,45 @@ const WORKOUT_PHOTO_IMAGES: Record<'biceps' | 'peito' | 'pernas' | 'costas' | 'f
   funcional: require('../../assets/images/workouts/treino-funcional.png'),
 };
 
-export function getWorkoutPhotoBackground(focus?: string | null, title?: string | null): ImageSourcePropType {
+type WorkoutPhotoKey = keyof typeof WORKOUT_PHOTO_IMAGES;
+
+const WORKOUT_PHOTO_KEYS: WorkoutPhotoKey[] = ['biceps', 'peito', 'pernas', 'costas', 'funcional'];
+
+const WORKOUT_PHOTO_FALLBACKS: ImageSourcePropType[] = [
+  ...Object.values(WORKOUT_CARD_IMAGES),
+  ...Object.values(WORKOUT_BACKGROUND_IMAGES),
+];
+
+function getWorkoutPhotoKey(focus?: string | null, title?: string | null): WorkoutPhotoKey {
   const text = `${focus ?? ''} ${title ?? ''}`
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 
-  if (/(biceps|bracos|rosca|triceps)/.test(text)) return WORKOUT_PHOTO_IMAGES.biceps;
-  if (/(peito|peitoral|supino)/.test(text)) return WORKOUT_PHOTO_IMAGES.peito;
+  if (/(biceps|bracos|rosca|triceps)/.test(text)) return 'biceps';
+  if (/(peito|peitoral|supino)/.test(text)) return 'peito';
   if (/(pernas|inferiores|quadriceps|posterior|gluteo|agachamento)/.test(text)) {
-    return WORKOUT_PHOTO_IMAGES.pernas;
+    return 'pernas';
   }
-  if (/(costas|dorsal|remada|puxada)/.test(text)) return WORKOUT_PHOTO_IMAGES.costas;
-  return WORKOUT_PHOTO_IMAGES.funcional;
+  if (/(costas|dorsal|remada|puxada)/.test(text)) return 'costas';
+  return 'funcional';
+}
+
+export function getWorkoutPhotoBackground(focus?: string | null, title?: string | null): ImageSourcePropType {
+  return WORKOUT_PHOTO_IMAGES[getWorkoutPhotoKey(focus, title)];
+}
+
+export function getWorkoutPhotoBackgrounds(workouts: Workout[]): ImageSourcePropType[] {
+  const used = new Set<ImageSourcePropType>();
+  const photoSources = WORKOUT_PHOTO_KEYS.map((key) => WORKOUT_PHOTO_IMAGES[key]);
+  return workouts.map((workout) => {
+    const preferred = WORKOUT_PHOTO_IMAGES[getWorkoutPhotoKey(workout.focus, workout.title)];
+    const selected = used.has(preferred)
+      ? [...photoSources, ...WORKOUT_PHOTO_FALLBACKS].find((source) => !used.has(source)) ?? preferred
+      : preferred;
+    used.add(selected);
+    return selected;
+  });
 }
 
 function getMuscleImageKey(...values: Array<string | null | undefined>): MuscleImageKey {

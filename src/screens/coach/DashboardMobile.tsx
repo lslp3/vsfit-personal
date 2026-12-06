@@ -293,7 +293,12 @@ export default function Dashboard() {
   const stackPriorities = isAndroid || !isWide;
   const metricCardStyle = compactMetrics ? ss.metricSingleRow : { flexBasis: '48%' as const, flexGrow: 1 };
   const metrics = (
-    <View style={[ss.metrics, compactMetrics && ss.metricsSingleRow, isAndroid && ss.metricsAndroid]}>
+    <View style={[
+      ss.metrics,
+      compactMetrics && ss.metricsSingleRow,
+      stackPriorities && ss.metricsStacked,
+      isAndroid && ss.metricsAndroid,
+    ]}>
       <MetricCard
         label="Alunos ativos"
         value={String(active)}
@@ -364,7 +369,11 @@ export default function Dashboard() {
             <Topbar current="Dashboard" />
 
             {/* 2. Boas-vindas */}
-            <View style={[ss.welcome, isWide && ss.welcomeWide]}>
+            <View style={[
+              ss.welcome,
+              (isAndroid || !isWide) && ss.welcomeMobile,
+              isWide && ss.welcomeWide,
+            ]}>
               <RightAlignedCoverImage source={PERSONAL_BANNER} sourceAspectRatio={8 / 3} />
               <LinearGradient
                 colors={['rgba(10,11,14,0.62)', 'rgba(10,11,14,0.38)', 'rgba(10,11,14,0.16)']}
@@ -419,7 +428,7 @@ export default function Dashboard() {
                   />
                 )}
               </View>
-              {isAndroid && metrics}
+              {stackPriorities && metrics}
               <View style={[ss.sideColumn, stackPriorities && ss.columnFull]}>
                 {isAndroid ? (
                   <AndroidAttentionList
@@ -441,7 +450,7 @@ export default function Dashboard() {
             </View>
 
             {/* 4. Resumo da base */}
-            {!isAndroid && metrics}
+            {!stackPriorities && metrics}
 
             {/* 5. Consistência e atalhos */}
             <View style={[ss.columns, ss.columnsBottom, (isAndroid || !isWide) && ss.columnsStack]}>
@@ -485,6 +494,7 @@ const ss = StyleSheet.create({
     marginTop: 24, gap: 18, padding: 18, borderRadius: 18,
     overflow: 'hidden', backgroundColor: '#141519',
   },
+  welcomeMobile: { minHeight: Platform.OS === 'android' ? 138 : 180 },
   welcomeWide: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 24, marginTop: 28 },
   welcomeCopy: { flex: 1, minWidth: 0 },
   welcomeCopyAndroid: { width: '100%' },
@@ -541,6 +551,7 @@ const ss = StyleSheet.create({
     marginTop: 24,
   },
   metricsSingleRow: { flexWrap: 'nowrap', gap: 6 },
+  metricsStacked: { marginTop: 0 },
   metricsAndroid: { marginTop: 0 },
   metricSingleRow: { flexBasis: 0, flexGrow: 1, minWidth: 0 },
 

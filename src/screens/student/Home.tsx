@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ImageSourcePropType, ImageStyle, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -16,7 +16,9 @@ import { LinearGradient } from '../../components/LinearGradient';
 import { RightAlignedCoverImage } from '../../components/RightAlignedCoverImage';
 import { openModal } from '../../state/uiStore';
 import { buildStudentPublicationNotifications } from '../../domain/studentNotifications';
-import { getWorkoutCardImageForFocus, getWorkoutPhotoBackground } from '../../domain/workoutImages';
+import {
+  getWorkoutCardImageForFocus, getWorkoutPhotoBackgrounds,
+} from '../../domain/workoutImages';
 import BrandIdentity from '../../components/BrandIdentity';
 
 const STUDENT_BANNER = require('../../../assets/images/banner/banner-aluno.jpg');
@@ -123,6 +125,7 @@ export default function StudentHome() {
   const notificationCount = unreadFromCoach + publicationNotifications.filter((item) => item.unread).length;
   const assigned = sortWorkoutsByDay(workoutsOf(st.id));
   const visibleAssigned = assigned.slice(0, 3);
+  const visibleWorkoutImages = getWorkoutPhotoBackgrounds(visibleAssigned);
   const w = workoutForToday(st.id, workouts);
   const doneToday = mine.some((item) => item.date === todayKey());
   const streak = streakOf(st.id, sessions);
@@ -299,7 +302,7 @@ export default function StudentHome() {
               style={({ pressed }) => [s.workoutCard, pressed && s.pressed]}
             >
               <RightAlignedCoverImage
-                source={getWorkoutPhotoBackground(item.focus, item.title)}
+                source={visibleWorkoutImages[index]}
                 sourceAspectRatio={3}
               />
               <LinearGradient
@@ -396,7 +399,8 @@ const s = StyleSheet.create({
   header: { gap: 12 },
   welcomeBanner: {
     gap: 8, padding: 16, borderRadius: 18, overflow: 'hidden',
-    backgroundColor: '#141519',
+    backgroundColor: '#141519', minHeight: Platform.OS === 'android' ? 138 : 180,
+    justifyContent: 'center',
   },
   headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   headerCopy: { minWidth: 0 },
@@ -468,7 +472,7 @@ const s = StyleSheet.create({
   workoutCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
-    borderRadius: 12, padding: 12, marginBottom: 12,
+    borderRadius: 16, padding: 12, marginBottom: 12, minHeight: 132, alignSelf: 'stretch',
     overflow: 'hidden', position: 'relative',
   },
   workoutLetter: {
