@@ -37,12 +37,30 @@ function HeroBackdrop({ imageSource, imageHeight, backdropHeight, headerHeight, 
       {failed ? (
         <LinearGradient colors={[primary, secondary]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       ) : (
-        <Image
-          source={imageSource}
-          style={fullScreenBackground ? StyleSheet.absoluteFill : [wd.backdropImage, { height: imageHeight }]}
-          resizeMode="cover"
-          onError={() => setFailed(true)}
-        />
+        fullScreenBackground ? (
+          <>
+            <Image
+              source={imageSource}
+              style={[StyleSheet.absoluteFill, wd.backdropFill]}
+              resizeMode="cover"
+              blurRadius={18}
+              onError={() => setFailed(true)}
+            />
+            <Image
+              source={imageSource}
+              style={StyleSheet.absoluteFill}
+              resizeMode="contain"
+              onError={() => setFailed(true)}
+            />
+          </>
+        ) : (
+          <Image
+            source={imageSource}
+            style={[wd.backdropImage, { height: imageHeight }]}
+            resizeMode="cover"
+            onError={() => setFailed(true)}
+          />
+        )
       )}
       <LinearGradient
         colors={fullScreenBackground
@@ -220,6 +238,7 @@ export default function WorkoutDetail() {
 const wd = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0B0E' },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
+  backdropFill: { opacity: 0.45 },
   backdropImage: { position: 'absolute', top: -21, left: 0, width: '100%' },
   scroll: { flex: 1, backgroundColor: 'transparent' },
   scrollContent: { width: '100%', maxWidth: 1100, alignSelf: 'center' },
