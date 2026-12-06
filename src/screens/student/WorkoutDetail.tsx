@@ -41,14 +41,14 @@ function HeroBackdrop({ imageSource, imageHeight, backdropHeight, headerHeight, 
           <>
             <Image
               source={imageSource}
-              style={[StyleSheet.absoluteFill, wd.backdropFill]}
+              style={[StyleSheet.absoluteFill, wd.fullScreenImage, wd.backdropFill]}
               resizeMode="cover"
               blurRadius={18}
               onError={() => setFailed(true)}
             />
             <Image
               source={imageSource}
-              style={StyleSheet.absoluteFill}
+              style={[StyleSheet.absoluteFill, wd.fullScreenImage]}
               resizeMode="contain"
               onError={() => setFailed(true)}
             />
@@ -238,6 +238,7 @@ export default function WorkoutDetail() {
 const wd = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0B0E' },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
+  fullScreenImage: { width: '100%', height: '100%' },
   backdropFill: { opacity: 0.45 },
   backdropImage: { position: 'absolute', top: -21, left: 0, width: '100%' },
   scroll: { flex: 1, backgroundColor: 'transparent' },
