@@ -154,7 +154,8 @@ const dp = StyleSheet.create({
     borderWidth: 0,
   },
   video: {
-    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
     backgroundColor: '#000',
   },
   videoFrame: { width: '100%', backgroundColor: '#000' },
