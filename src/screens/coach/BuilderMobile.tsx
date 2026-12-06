@@ -19,6 +19,13 @@ const RANGE: Record<string, [number, number, number]> = {
   miniMin: [1, 20, 1], miniMax: [1, 20, 1], repsB: [1, 50, 1], loadB: [0, 600, 2.5], hold: [10, 120, 5], dur: [20, 180, 5],
 };
 
+const TEMPO_PHASES = [
+  { short: 'EXC', label: 'Excêntrica', color: '#22C55E' },
+  { short: 'PAUSA', label: 'Pausa', color: '#8E8E93' },
+  { short: 'CON', label: 'Concêntrica', color: '#E8112D' },
+  { short: 'DESC', label: 'Descanso', color: '#6B7280' },
+] as const;
+
 export function makeDraft(id?: string, studentId?: string, programId?: string | null): Workout {
   const existing = id ? useApp.getState().workouts.find((w) => w.id === id) : null;
   if (existing) {
@@ -518,15 +525,24 @@ function ExerciseItem({ item, idx, patch, expanded, canUseAdvanced, onUpgrade, o
             onLocked={onUpgrade}
           />
           <ParamGrid item={item} idx={idx} patch={patch} />
-          <View style={bs.tempoRow}>
-            {(['EXC', 'PAUSA', 'CON', 'DESC'] as const).map((label, position) => (
-              <View key={`${label}-${position}`} style={bs.tempoBox}>
-                <Text style={[bs.tempoValue, position === 0 && bs.tempoExc, position === 1 && bs.tempoPauseA, position === 2 && bs.tempoCon, position === 3 && bs.tempoPauseB]}>
-                  {safeItem.tempo[position]}s
-                </Text>
-                <Text style={bs.tempoLabel}>{label}</Text>
-              </View>
-            ))}
+          <View style={bs.tempoSection}>
+            <Text style={bs.tempoSectionTitle}>Cadência (segundos)</Text>
+            <View style={bs.tempoRow}>
+              {TEMPO_PHASES.map(({ short, label, color }, position) => (
+                <TempoField
+                  key={label}
+                  label={short}
+                  accessibilityLabel={label}
+                  color={color}
+                  value={safeItem.tempo[position]}
+                  onChange={(value) => {
+                    const tempo = [...safeItem.tempo] as WorkoutItem['tempo'];
+                    tempo[position] = value;
+                    patch(idx, { tempo });
+                  }}
+                />
+              ))}
+            </View>
           </View>
           <Text style={bs.flowText}>{flowText(safeItem)}</Text>
         </View>
@@ -580,6 +596,38 @@ function NumField({ label, value, onChange, k }: { label: string; value: number;
         style={bs.paramInput}
       />
       <Text style={bs.paramLabel} numberOfLines={1}>{label}</Text>
+    </View>
+  );
+}
+
+function TempoField({ label, accessibilityLabel, color, value, onChange }: {
+  label: string;
+  accessibilityLabel: string;
+  color: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const [text, setText] = React.useState(String(value));
+
+  React.useEffect(() => setText(String(value)), [value]);
+
+  return (
+    <View style={bs.tempoBox}>
+      <TextInput
+        value={text}
+        keyboardType="numeric"
+        maxLength={2}
+        onChangeText={setText}
+        onEndEditing={() => {
+          const parsed = Number.parseInt(text, 10);
+          const next = Number.isNaN(parsed) ? value : Math.max(0, Math.min(60, parsed));
+          setText(String(next));
+          onChange(next);
+        }}
+        accessibilityLabel={accessibilityLabel}
+        style={[bs.tempoInput, { color }]}
+      />
+      <Text style={bs.tempoLabel}>{label}</Text>
     </View>
   );
 }
@@ -891,6 +939,8 @@ const bs = StyleSheet.create({
     minWidth: 44,
   },
   paramLabel: { color: '#6B7280', fontFamily: F.body, fontSize: 10, marginTop: 4 },
+  tempoSection: { gap: 6 },
+  tempoSectionTitle: { color: '#8E8E93', fontFamily: F.bodyB, fontSize: 11 },
   tempoRow: { flexDirection: 'row', gap: 6 },
   tempoBox: {
     flex: 1,
@@ -902,11 +952,7 @@ const bs = StyleSheet.create({
     paddingHorizontal: 4,
     alignItems: 'center',
   },
-  tempoValue: { fontFamily: F.bodyB, fontSize: 15, fontWeight: '700' },
-  tempoCon: { color: '#E8112D' },
-  tempoPauseA: { color: '#8E8E93' },
-  tempoExc: { color: '#22C55E' },
-  tempoPauseB: { color: '#6B7280' },
+  tempoInput: { fontFamily: F.bodyB, fontSize: 15, fontWeight: '700', textAlign: 'center', padding: 0, minWidth: 28 },
   tempoLabel: { color: '#6B7280', fontFamily: F.body, fontSize: 10, marginTop: 3 },
   flowText: { color: '#D1D5DB', fontFamily: F.body, fontSize: 12 },
   emptyCard: {

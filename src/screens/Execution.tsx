@@ -13,9 +13,10 @@ import { currentStep } from '../state/execStore';
 import { Step, isEffort } from '../engine/compile';
 import { ctaLabel, guideFor } from '../engine/guidance';
 import { SetLog, Technique } from '../domain/types';
-import { exById, fmtKg, fmtVol, mmss, repsLabel } from '../domain/library';
+import { DEFAULT_TEMPO, exById, fmtKg, fmtVol, mmss, repsLabel } from '../domain/library';
 import { PhaseKey } from '../domain/rigs';
 import { DemoPlayer } from '../components/DemoPlayer';
+import { TempoStrip } from '../components/TempoStrip';
 import { TimerRing } from '../components/TimerRing';
 import { Btn, IconBtn, Row, Toggle } from '../components/ui';
 import { LinearGradient } from '../components/LinearGradient';
@@ -145,6 +146,7 @@ export default function Execution() {
               {isoMode ? (
                 <IsoScreen
                   step={step}
+                  phase={phase}
                   playing={ex.demoPlaying}
                   onPlayingChange={(v) => ex.setDemo(v)}
                   onPhase={(p) => setPhase(p)}
@@ -153,6 +155,7 @@ export default function Execution() {
                 <>
                   <VideoCard
                     step={step}
+                    phase={phase}
                     playing={ex.demoPlaying}
                     onPlayingChange={(v) => ex.setDemo(v)}
                     onPhase={(p) => setPhase(p)}
@@ -285,33 +288,45 @@ function exerciseTitle(step: Step): string {
   return sameName ? current.name : `${current.name} + ${partner.name}`;
 }
 
-function VideoCard({ step, playing, onPlayingChange, onPhase }: {
+function VideoCard({ step, phase, playing, onPlayingChange, onPhase }: {
   step: Step;
+  phase: PhaseKey | null;
   playing: boolean;
   onPlayingChange: (v: boolean) => void;
   onPhase: (p: PhaseKey | null) => void;
 }) {
+  const videoItem = step.k === 'pause' ? step.next?.entry ?? step.entry : step.entry;
+
   return (
-    <View style={xs.videoCard}>
-      <DemoPlayer
-        exId={step.k === 'switch' ? (step.exB?.id ?? step.ex.id) : step.k === 'pause' ? (step.next?.ex.id ?? step.ex.id) : step.ex.id}
-        item={step.k === 'pause' ? step.next?.entry ?? step.entry : step.entry}
-        compact={step.k === 'pause' || step.k === 'swap'}
-        playing={playing}
-        onPlayingChange={onPlayingChange}
-        hideControls
-        onPhase={onPhase}
-      />
-      <Pressable
-        onPress={() => onPlayingChange(!playing)}
-        accessibilityRole="button"
-        accessibilityLabel={playing ? 'Pausar vídeo' : 'Reproduzir vídeo'}
-        style={Platform.OS === 'android' ? xs.videoPlayAndroid : xs.videoPlay}
-      >
-        <View style={Platform.OS === 'android' ? xs.videoPlayCircleAndroid : xs.videoPlayCircle}>
-          <Ionicons name={playing ? 'pause' : 'play'} size={Platform.OS === 'android' ? 20 : 48} color="#FFFFFF" />
-        </View>
-      </Pressable>
+    <View style={xs.videoSection}>
+      <View style={xs.videoCard}>
+        <DemoPlayer
+          exId={step.k === 'switch' ? (step.exB?.id ?? step.ex.id) : step.k === 'pause' ? (step.next?.ex.id ?? step.ex.id) : step.ex.id}
+          item={videoItem}
+          compact={step.k === 'pause' || step.k === 'swap'}
+          playing={playing}
+          onPlayingChange={onPlayingChange}
+          hideControls
+          onPhase={onPhase}
+        />
+        {Platform.OS === 'android' && (
+          <Pressable
+            onPress={() => onPlayingChange(!playing)}
+            accessibilityRole="button"
+            accessibilityLabel={playing ? 'Pausar vídeo' : 'Reproduzir vídeo'}
+            style={xs.videoPlayAndroid}
+          >
+            <View style={xs.videoPlayCircleAndroid}>
+              <Ionicons name={playing ? 'pause' : 'play'} size={20} color="#FFFFFF" />
+            </View>
+          </Pressable>
+        )}
+      </View>
+      <View style={xs.cadenceHeading}>
+        <Ionicons name="timer-outline" size={15} color={C.orange} />
+        <Text style={xs.cadenceHeadingText}>CADÊNCIA DO EXERCÍCIO</Text>
+      </View>
+      <TempoStrip tempo={videoItem.tempo ?? DEFAULT_TEMPO} phase={phase} />
     </View>
   );
 }
@@ -436,8 +451,9 @@ function IsoRpe({ value, onChange }: { value: number | null; onChange: (v: numbe
   );
 }
 
-function IsoScreen({ step, playing, onPlayingChange, onPhase }: {
+function IsoScreen({ step, phase, playing, onPlayingChange, onPhase }: {
   step: Step;
+  phase: PhaseKey | null;
   playing: boolean;
   onPlayingChange: (v: boolean) => void;
   onPhase: (p: PhaseKey | null) => void;
@@ -459,6 +475,7 @@ function IsoScreen({ step, playing, onPlayingChange, onPhase }: {
     <View style={xs.isoScreen}>
       <VideoCard
         step={step}
+        phase={phase}
         playing={playing}
         onPlayingChange={onPlayingChange}
         onPhase={onPhase}
@@ -1160,18 +1177,13 @@ const xs = StyleSheet.create({
   stepWrapCenter: { flex: 1, justifyContent: 'center' },
 
   /* Video: o controle fica sobre o player, sem barra separada. */
+  videoSection: { width: '100%', gap: 8 },
   videoCard: { width: '100%', borderRadius: 20, overflow: 'hidden', backgroundColor: '#141519' },
-  videoPlay: {
-    position: 'absolute', top: '50%', left: '50%', marginTop: -32, marginLeft: -32,
-    width: 64, height: 64, alignItems: 'center', justifyContent: 'center',
-  },
+  cadenceHeading: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
+  cadenceHeadingText: { color: C.mut, fontFamily: F.bodyB, fontSize: 10, letterSpacing: 0.8 },
   videoPlayAndroid: {
     position: 'absolute', right: 12, bottom: 12,
     width: 48, height: 48, alignItems: 'center', justifyContent: 'center',
-  },
-  videoPlayCircle: {
-    width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(0,0,0,0.6)',
-    alignItems: 'center', justifyContent: 'center',
   },
   videoPlayCircleAndroid: {
     width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(10,11,14,0.82)',
