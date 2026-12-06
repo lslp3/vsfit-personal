@@ -14,10 +14,13 @@ import { VIDEO_MAP } from '../../data/videoMap';
 import { Avatar, Screen } from '../../components/ui';
 import { MetricCard } from '../../components/dashboard';
 import { LinearGradient } from '../../components/LinearGradient';
+import { RightAlignedCoverImage } from '../../components/RightAlignedCoverImage';
 import { openModal } from '../../state/uiStore';
 import { buildStudentPublicationNotifications } from '../../domain/studentNotifications';
 import { getWorkoutCardImageForFocus, getWorkoutImages } from '../../domain/workoutImages';
 import BrandIdentity from '../../components/BrandIdentity';
+
+const STUDENT_BANNER = require('../../../assets/images/banner/banner-aluno.jpg');
 
 function fmtTon(kg: number) {
   return `${(kg / 1000).toLocaleString('pt-BR', {
@@ -143,6 +146,13 @@ export default function StudentHome() {
     <Screen pad={false} padTop={0}>
       <View style={[s.root, { paddingTop: insets.top + S.sm, backgroundColor: secondary }]}>
         <View style={s.header}>
+          <RightAlignedCoverImage source={STUDENT_BANNER} sourceAspectRatio={7 / 4} />
+          <LinearGradient
+            colors={['rgba(10,11,14,0.94)', 'rgba(10,11,14,0.76)', 'rgba(10,11,14,0.34)']}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={StyleSheet.absoluteFill}
+          />
           <View style={s.headerTop}>
             <BrandIdentity size={46} textSize={18} />
             <View style={s.headerActions}>
@@ -385,7 +395,10 @@ export default function StudentHome() {
 
 const s = StyleSheet.create({
   root: { paddingHorizontal: 16, paddingBottom: 90 },
-  header: { gap: 12 },
+  header: {
+    gap: 12, padding: 16, borderRadius: 18, overflow: 'hidden',
+    backgroundColor: '#141519',
+  },
   headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   headerCopy: { minWidth: 0 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },

@@ -9,6 +9,8 @@ import { useApp, last7 } from '../../state/appStore';
 import { Message, WORKOUT_DAYS } from '../../domain/types';
 import { buildAttentionEntries, type AttentionEntry } from '../../domain/attention';
 import { Screen } from '../../components/ui';
+import { LinearGradient } from '../../components/LinearGradient';
+import { RightAlignedCoverImage } from '../../components/RightAlignedCoverImage';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { Topbar } from '../../components/Topbar';
 import {
@@ -26,6 +28,7 @@ const MONTH_FULL = [
   'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
 ];
+const PERSONAL_BANNER = require('../../../assets/images/banner/banner-personal.png');
 
 /** Horários exibidos na agenda do dia (o treino guarda apenas o dia da semana). */
 const AGENDA_TIMES = ['14:00', '16:30', '18:00', '19:30'];
@@ -361,6 +364,13 @@ export default function Dashboard() {
 
             {/* 2. Boas-vindas */}
             <View style={[ss.welcome, isWide && ss.welcomeWide]}>
+              <RightAlignedCoverImage source={PERSONAL_BANNER} sourceAspectRatio={8 / 3} />
+              <LinearGradient
+                colors={['rgba(10,11,14,0.94)', 'rgba(10,11,14,0.76)', 'rgba(10,11,14,0.3)']}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFill}
+              />
               <View style={[ss.welcomeCopy, isAndroid && ss.welcomeCopyAndroid]}>
                 {isAndroid ? (
                   <View style={ss.welcomeHeader}>
@@ -470,7 +480,10 @@ const ss = StyleSheet.create({
   contentDesktop: { paddingHorizontal: 32, paddingTop: 12, paddingBottom: 48 },
 
   /* Boas-vindas ----------------------------------------------------------- */
-  welcome: { marginTop: 24, gap: 18 },
+  welcome: {
+    marginTop: 24, gap: 18, padding: 18, borderRadius: 18,
+    overflow: 'hidden', backgroundColor: '#141519',
+  },
   welcomeWide: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 24, marginTop: 28 },
   welcomeCopy: { flex: 1, minWidth: 0 },
   welcomeCopyAndroid: { width: '100%' },
