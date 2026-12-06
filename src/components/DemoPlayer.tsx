@@ -62,57 +62,60 @@ export function DemoPlayer({ exId, item, compact, playing = true, onPlayingChang
 
   return (
     <View style={[dp.wrap, Platform.OS === 'android' && dp.androidWrap]}>
-      <Video
-        ref={videoRef}
-        source={{ uri: url }}
-        style={[dp.video, { aspectRatio: videoAspectRatio }]}
-        resizeMode={ResizeMode.CONTAIN}
-        isLooping
-        isMuted
-        shouldPlay={localPlay}
-        useNativeControls={false}
-        onReadyForDisplay={(e) => {
-          const webEvent = e as typeof e & {
-            currentTarget?: { videoWidth?: number; videoHeight?: number };
-            target?: { videoWidth?: number; videoHeight?: number };
-          };
-          const webVideo = webEvent.currentTarget ?? webEvent.target;
-          const naturalWidth = Platform.OS === 'android' ? e.naturalSize.width : webVideo?.videoWidth;
-          const naturalHeight = Platform.OS === 'android' ? e.naturalSize.height : webVideo?.videoHeight;
-          if ((Platform.OS === 'android' || isPwaMobile) && naturalWidth && naturalHeight) {
-            setVideoAspectRatio(naturalWidth / naturalHeight);
-          }
-        }}
-        onError={() => {
-          setFailed(true);
-          lastPhase.current = null;
-          onPhase?.(null);
-        }}
-        onPlaybackStatusUpdate={(status) => {
-          if (!status.isLoaded) return;
-
-          if (!status.isPlaying) {
-            if (lastPhase.current !== null) {
-              lastPhase.current = null;
-              onPhase?.(null);
+      <View style={[dp.videoFrame, { aspectRatio: videoAspectRatio }]}>
+        <Video
+          ref={videoRef}
+          source={{ uri: url }}
+          style={dp.video}
+          resizeMode={ResizeMode.CONTAIN}
+          isLooping
+          isMuted
+          shouldPlay={localPlay}
+          useNativeControls={false}
+          onReadyForDisplay={(e) => {
+            const webEvent = e as typeof e & {
+              nativeEvent?: { naturalSize?: { width?: number; height?: number } };
+              currentTarget?: { videoWidth?: number; videoHeight?: number };
+              target?: { videoWidth?: number; videoHeight?: number };
+            };
+            const webVideo = webEvent.currentTarget ?? webEvent.target;
+            const naturalSize = webEvent.nativeEvent?.naturalSize ?? webEvent.naturalSize;
+            const naturalWidth = webVideo?.videoWidth ?? naturalSize?.width;
+            const naturalHeight = webVideo?.videoHeight ?? naturalSize?.height;
+            if ((Platform.OS === 'android' || isPwaMobile) && naturalWidth && naturalHeight) {
+              setVideoAspectRatio(naturalWidth / naturalHeight);
             }
-            return;
-          }
+          }}
+          onError={() => {
+            setFailed(true);
+            lastPhase.current = null;
+            onPhase?.(null);
+          }}
+          onPlaybackStatusUpdate={(status) => {
+            if (!status.isLoaded) return;
 
-          const nextPhase = poseAt(
-            status.positionMillis / 1000,
-            item?.tempo ?? DEFAULT_TEMPO,
-            getRig(ex.rig),
-            item?.repsMax ?? 10
-          ).phase;
+            if (!status.isPlaying) {
+              if (lastPhase.current !== null) {
+                lastPhase.current = null;
+                onPhase?.(null);
+              }
+              return;
+            }
 
-          if (lastPhase.current !== nextPhase) {
-            lastPhase.current = nextPhase;
-            onPhase?.(nextPhase);
-          }
-        }}
-      />
+            const nextPhase = poseAt(
+              status.positionMillis / 1000,
+              item?.tempo ?? DEFAULT_TEMPO,
+              getRig(ex.rig),
+              item?.repsMax ?? 10
+            ).phase;
 
+            if (lastPhase.current !== nextPhase) {
+              lastPhase.current = nextPhase;
+              onPhase?.(nextPhase);
+            }
+          }}
+        />
+      </View>
       {!localPlay && !hideControls && (
         <Pressable onPress={toggle} style={dp.playBtn}>
           <Ionicons name="play" size={26} color="#fff" />
@@ -151,9 +154,10 @@ const dp = StyleSheet.create({
     borderWidth: 0,
   },
   video: {
-    width: '100%',
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: '#000',
   },
+  videoFrame: { width: '100%', backgroundColor: '#000' },
   overlay: {
     position: 'absolute',
     top: 0,

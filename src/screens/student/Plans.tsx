@@ -306,9 +306,9 @@ const ps = StyleSheet.create({
   },
   letterText: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 18, fontWeight: '700' },
   info: { flex: 1, minWidth: 0 },
-  name: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 16 },
-  objective: { color: '#E5E7EB', fontFamily: F.body, fontSize: 12, marginTop: 3 },
-  meta: { color: '#D1D5DB', fontFamily: F.body, fontSize: 12, marginTop: 3 },
+  name: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 18 },
+  objective: { color: '#E5E7EB', fontFamily: F.body, fontSize: 14, marginTop: 3 },
+  meta: { color: '#D1D5DB', fontFamily: F.body, fontSize: 14, marginTop: 3 },
   note: {
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
     borderRadius: 16, padding: 24, marginTop: 24, marginBottom: 24,
