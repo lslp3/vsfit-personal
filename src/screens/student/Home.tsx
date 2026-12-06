@@ -8,16 +8,15 @@ import { C, F, S, alpha } from '../../theme';
 import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp, workoutForToday, streakOf, workoutsOf, last7 } from '../../state/appStore';
 import { dKey, estMinutes, fmtDate, fmtVol, mmss, todayKey, weekday } from '../../domain/library';
-import { sortWorkoutsByDay } from '../../domain/programs';
+import { sortWorkoutsByDay, workoutLetter } from '../../domain/programs';
 import { WORKOUT_DAYS, Workout } from '../../domain/types';
-import { VIDEO_MAP } from '../../data/videoMap';
 import { Avatar, Screen } from '../../components/ui';
 import { MetricCard } from '../../components/dashboard';
 import { LinearGradient } from '../../components/LinearGradient';
 import { RightAlignedCoverImage } from '../../components/RightAlignedCoverImage';
 import { openModal } from '../../state/uiStore';
 import { buildStudentPublicationNotifications } from '../../domain/studentNotifications';
-import { getWorkoutCardImageForFocus, getWorkoutImages } from '../../domain/workoutImages';
+import { getWorkoutCardImageForFocus, getWorkoutPhotoBackground } from '../../domain/workoutImages';
 import BrandIdentity from '../../components/BrandIdentity';
 
 const STUDENT_BANNER = require('../../../assets/images/banner/banner-aluno.jpg');
@@ -124,7 +123,6 @@ export default function StudentHome() {
   const notificationCount = unreadFromCoach + publicationNotifications.filter((item) => item.unread).length;
   const assigned = sortWorkoutsByDay(workoutsOf(st.id));
   const visibleAssigned = assigned.slice(0, 3);
-  const assignedImages = getWorkoutImages(assigned);
   const w = workoutForToday(st.id, workouts);
   const doneToday = mine.some((item) => item.date === todayKey());
   const streak = streakOf(st.id, sessions);
@@ -146,13 +144,6 @@ export default function StudentHome() {
     <Screen pad={false} padTop={0}>
       <View style={[s.root, { paddingTop: insets.top + S.sm, backgroundColor: secondary }]}>
         <View style={s.header}>
-          <RightAlignedCoverImage source={STUDENT_BANNER} sourceAspectRatio={7 / 4} />
-          <LinearGradient
-            colors={['rgba(10,11,14,0.94)', 'rgba(10,11,14,0.76)', 'rgba(10,11,14,0.34)']}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={StyleSheet.absoluteFill}
-          />
           <View style={s.headerTop}>
             <BrandIdentity size={46} textSize={18} />
             <View style={s.headerActions}>
@@ -188,24 +179,32 @@ export default function StudentHome() {
               </Pressable>
             </View>
           </View>
-          <View style={s.headerCopy}>
-            <Text style={s.greeting}>Olá, {firstName}</Text>
-            <Text style={s.greetingSub}>Mais forte a cada treino.</Text>
+          <View style={s.welcomeBanner}>
+            <RightAlignedCoverImage source={STUDENT_BANNER} sourceAspectRatio={7 / 4} />
+            <LinearGradient
+              colors={['rgba(10,11,14,0.62)', 'rgba(10,11,14,0.38)', 'rgba(10,11,14,0.16)']}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={s.headerCopy}>
+              <Text style={s.greeting}>Olá, {firstName}</Text>
+              <Text style={s.greetingSub}>Mais forte a cada treino.</Text>
+            </View>
+            <View style={[s.streakPill, { borderColor: alpha(streakColor, 0.32), backgroundColor: alpha(streakColor, 0.12) }]}>
+              <Ionicons name="flame" size={14} color={streakColor} />
+              <Text style={[s.streakText, { color: streakColor }]}>
+                {streak} dia{streak === 1 ? '' : 's'} de sequência
+              </Text>
+            </View>
           </View>
-        </View>
-
-        <View style={[s.streakPill, { borderColor: alpha(streakColor, 0.32), backgroundColor: alpha(streakColor, 0.12) }]}>
-          <Ionicons name="flame" size={14} color={streakColor} />
-          <Text style={[s.streakText, { color: streakColor }]}>
-            {streak} dia{streak === 1 ? '' : 's'} de sequência
-          </Text>
         </View>
 
         {w ? (
           <View style={s.heroCard}>
             <MuscleImage focus={w.focus} title={w.title} style={StyleSheet.absoluteFill} iconSize={44} />
             <LinearGradient
-              colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.8)']}
+              colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={s.heroOverlay}
@@ -291,9 +290,7 @@ export default function StudentHome() {
           </Pressable>
         </View>
 
-        {visibleAssigned.length ? visibleAssigned.map((item, index) => {
-          const videosOk = item.items.length > 0 && item.items.every((ex) => VIDEO_MAP[ex.exId] || ex.video);
-          return (
+        {visibleAssigned.length ? visibleAssigned.map((item, index) => (
             <Pressable
               key={item.id}
               onPress={() => nav.navigate('WorkoutDetail', { workoutId: item.id })}
@@ -301,30 +298,31 @@ export default function StudentHome() {
               accessibilityLabel={`Abrir ${item.title}`}
               style={({ pressed }) => [s.workoutCard, pressed && s.pressed]}
             >
-              <MuscleImage
-                focus={item.focus}
-                title={item.title}
-                imageSource={assignedImages[index]}
-                style={s.workoutThumb}
+              <RightAlignedCoverImage
+                source={getWorkoutPhotoBackground(item.focus, item.title)}
+                sourceAspectRatio={3}
               />
+              <LinearGradient
+                colors={['rgba(10,11,14,0.62)', 'rgba(10,11,14,0.38)', 'rgba(10,11,14,0.16)']}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={s.workoutLetter}>
+                <Text style={s.workoutLetterText}>{workoutLetter(index)}</Text>
+              </View>
               <View style={s.workoutInfo}>
                 <Text style={s.workoutName} numberOfLines={1}>{item.title}</Text>
+                <Text style={s.workoutObjective} numberOfLines={1}>
+                  Objetivo: {item.focus || 'Não definido'}
+                </Text>
                 <Text style={s.workoutMeta} numberOfLines={1}>
                   {item.items.length} exercícios • ~{estMinutes(item.items)} min
                 </Text>
-                <View style={s.workoutBadges}>
-                  {!!item.focus && (
-                    <View style={s.focusPill}>
-                      <Text style={s.focusLabel}>{item.focus}</Text>
-                    </View>
-                  )}
-                  {videosOk && <Text style={s.videoOk}>Vídeos ok</Text>}
-                </View>
               </View>
-              <Ionicons name="chevron-forward" size={18} color="#6B7280" />
+              <Ionicons name="chevron-forward" size={18} color="#E5E7EB" />
             </Pressable>
-          );
-        }) : (
+          )) : (
           <View style={s.emptyCard}>
             <Text style={s.emptyText}>Seu personal vai publicar seus treinos aqui.</Text>
           </View>
@@ -395,8 +393,9 @@ export default function StudentHome() {
 
 const s = StyleSheet.create({
   root: { paddingHorizontal: 16, paddingBottom: 90 },
-  header: {
-    gap: 12, padding: 16, borderRadius: 18, overflow: 'hidden',
+  header: { gap: 12 },
+  welcomeBanner: {
+    gap: 8, padding: 16, borderRadius: 18, overflow: 'hidden',
     backgroundColor: '#141519',
   },
   headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
@@ -418,7 +417,7 @@ const s = StyleSheet.create({
   avatarText: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 14 },
   streakPill: {
     alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6,
-    marginTop: 8, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1,
+    paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1,
   },
   streakText: { fontFamily: F.bodyB, fontSize: 12 },
   heroCard: { height: 280, borderRadius: 20, overflow: 'hidden', marginTop: 24, backgroundColor: '#141519' },
@@ -470,16 +469,20 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
     borderRadius: 12, padding: 12, marginBottom: 12,
+    overflow: 'hidden', position: 'relative',
   },
-  workoutThumb: { width: 56, height: 56, borderRadius: 8, overflow: 'hidden' },
+  workoutLetter: {
+    width: 48, height: 48, borderRadius: 12,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)',
+  },
+  workoutLetterText: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 18, fontWeight: '700' },
   imageFallback: { backgroundColor: '#1C1D22', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   workoutInfo: { flex: 1, minWidth: 0 },
   workoutName: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 14 },
-  workoutMeta: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, marginTop: 3 },
-  workoutBadges: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
-  focusPill: { borderRadius: 999, backgroundColor: 'rgba(34,197,94,0.14)', paddingHorizontal: 8, paddingVertical: 3 },
-  focusLabel: { color: '#22C55E', fontFamily: F.bodyS, fontSize: 11.5 },
-  videoOk: { color: '#22C55E', fontFamily: F.bodyS, fontSize: 11.5 },
+  workoutObjective: { color: '#E5E7EB', fontFamily: F.body, fontSize: 12, marginTop: 3 },
+  workoutMeta: { color: '#D1D5DB', fontFamily: F.body, fontSize: 12, marginTop: 3 },
   emptyCard: {
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
     borderRadius: 12, padding: 16,

@@ -48,9 +48,15 @@ export function MetricCard({ label, value, hint, tone = 'default', compact, dens
       compact && s.cardCompact,
       dense && s.metricCardDense,
       centered && s.metricCardCentered,
+      centered && dense && s.metricCardCenteredDense,
       style,
     ]}>
-      <Text style={[s.metricLabel, dense && s.metricLabelDense, centered && s.metricLabelCentered]}>
+      <Text style={[
+        s.metricLabel,
+        dense && s.metricLabelDense,
+        centered && s.metricLabelCentered,
+        centered && dense && s.metricLabelCenteredDense,
+      ]}>
         {label}
       </Text>
       <Text
@@ -59,6 +65,7 @@ export function MetricCard({ label, value, hint, tone = 'default', compact, dens
           compact && s.metricValueCompact,
           dense && s.metricValueDense,
           centered && s.metricValueCentered,
+          centered && dense && s.metricValueCenteredDense,
           tone === 'green' && { color: D.green },
           tone === 'red' && { color: primary },
           tone === 'amber' && { color: D.amber },
@@ -406,12 +413,14 @@ const s = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 12,
   },
+  metricCardCenteredDense: { minHeight: 70, paddingHorizontal: 4, paddingVertical: 6 },
   metricLabel: {
     color: D.muted,
     fontFamily: F.bodyM,
     fontSize: 12.5,
   },
   metricLabelCentered: { textAlign: 'center', lineHeight: 15 },
+  metricLabelCenteredDense: { fontSize: 10.5, lineHeight: 12 },
   metricValue: {
     color: D.text,
     fontFamily: F.disp,
@@ -429,6 +438,7 @@ const s = StyleSheet.create({
     letterSpacing: -0.5,
     marginTop: 5,
   },
+  metricValueCenteredDense: { fontSize: 20, lineHeight: 22, letterSpacing: -0.3, marginTop: 2 },
   metricCardDense: { padding: 6, borderRadius: 12 },
   metricLabelDense: { fontSize: 12, lineHeight: 14 },
   metricValueDense: { fontSize: 24, lineHeight: 27, letterSpacing: -0.3, marginTop: 4 },

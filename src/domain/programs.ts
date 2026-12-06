@@ -78,3 +78,14 @@ export function sortWorkoutsByDay(workouts: Workout[]): Workout[] {
     || a.updatedAt - b.updatedAt,
   );
 }
+
+export function workoutLetter(index: number): string {
+  let value = index + 1;
+  let label = '';
+  while (value > 0) {
+    const remainder = (value - 1) % 26;
+    label = String.fromCharCode(65 + remainder) + label;
+    value = Math.floor((value - 1) / 26);
+  }
+  return label;
+}

@@ -1,6 +1,5 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { ImageSourcePropType } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { F } from '../../theme';
@@ -11,7 +10,8 @@ import { useApp } from '../../state/appStore';
 import { useExec } from '../../state/execStore';
 import { openModal, toast } from '../../state/uiStore';
 import { estMinutes } from '../../domain/library';
-import { programPeriod, programStatus, ProgramStatus, sortWorkoutsByDay, studentProfileId } from '../../domain/programs';
+import { getWorkoutPhotoBackground } from '../../domain/workoutImages';
+import { programPeriod, programStatus, ProgramStatus, sortWorkoutsByDay, studentProfileId, workoutLetter } from '../../domain/programs';
 import { Workout } from '../../domain/types';
 import { shareProgramPdf } from '../../services/programPdf';
 
@@ -34,37 +34,6 @@ const DAY_CARD_STYLE: Record<string, { accent: string; background: string }> = {
   sunday: { accent: '#6B7280', background: 'rgba(107, 114, 128, 0.15)' },
   default: { accent: '#6B7280', background: 'rgba(107, 114, 128, 0.15)' },
 };
-
-const PROGRAM_WORKOUT_IMAGES: Record<string, ImageSourcePropType> = {
-  biceps: require('../../../assets/images/workouts/treino-biceps.png'),
-  peito: require('../../../assets/images/workouts/treino-peito.png'),
-  pernas: require('../../../assets/images/workouts/treino-pernas.png'),
-  costas: require('../../../assets/images/workouts/treino-costas.png'),
-  funcional: require('../../../assets/images/workouts/treino-funcional.png'),
-};
-
-function workoutCardImage(workout: Workout): ImageSourcePropType {
-  const focus = `${workout.focus ?? ''} ${workout.title}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-
-  if (/(biceps|bracos|rosca|triceps)/.test(focus)) return PROGRAM_WORKOUT_IMAGES.biceps;
-  if (/(peito|peitoral|supino)/.test(focus)) return PROGRAM_WORKOUT_IMAGES.peito;
-  if (/(pernas|inferiores|quadriceps|posterior|gluteo|agachamento)/.test(focus)) {
-    return PROGRAM_WORKOUT_IMAGES.pernas;
-  }
-  if (/(costas|dorsal|remada|puxada)/.test(focus)) return PROGRAM_WORKOUT_IMAGES.costas;
-  return PROGRAM_WORKOUT_IMAGES.funcional;
-}
-
-function workoutLetter(index: number): string {
-  let value = index + 1;
-  let label = '';
-  while (value > 0) {
-    const remainder = (value - 1) % 26;
-    label = String.fromCharCode(65 + remainder) + label;
-    value = Math.floor((value - 1) / 26);
-  }
-  return label;
-}
 
 export default function ProgramDetail() {
   const nav = useNavigation<any>();
@@ -211,9 +180,9 @@ function WorkoutRow({ workout, letter, onEdit, onStart, onDelete }: {
 
   return (
     <View style={[pd.card, { borderLeftColor: dayStyle.accent }]}>
-      <RightAlignedCoverImage source={workoutCardImage(workout)} sourceAspectRatio={3} />
+      <RightAlignedCoverImage source={getWorkoutPhotoBackground(workout.focus, workout.title)} sourceAspectRatio={3} />
       <LinearGradient
-        colors={['rgba(10,11,14,0.94)', 'rgba(10,11,14,0.78)', 'rgba(10,11,14,0.48)']}
+        colors={['rgba(10,11,14,0.62)', 'rgba(10,11,14,0.38)', 'rgba(10,11,14,0.16)']}
         start={{ x: 0, y: 0.5 }}
         end={{ x: 1, y: 0.5 }}
         style={StyleSheet.absoluteFill}

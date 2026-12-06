@@ -1,55 +1,28 @@
 import React from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { alpha, F, S } from '../../theme';
+import { F, S } from '../../theme';
 import { useBrandTheme } from '../../hooks/useBrandTheme';
 import { useApp } from '../../state/appStore';
 import { estMinutes } from '../../domain/library';
 import {
   programPeriod, programStatus, ProgramStatus, sortWorkoutsByDay,
-  studentProfileId, visibleWorkouts,
+  studentProfileId, visibleWorkouts, workoutLetter,
 } from '../../domain/programs';
 import { Program, Workout } from '../../domain/types';
-import { getVideoUrl } from '../../data/videoMap';
-import { getWorkoutCardImageForFocus, getWorkoutImages } from '../../domain/workoutImages';
+import { getWorkoutPhotoBackground } from '../../domain/workoutImages';
 import { Btn, Card, Empty, Screen } from '../../components/ui';
+import { LinearGradient } from '../../components/LinearGradient';
+import { RightAlignedCoverImage } from '../../components/RightAlignedCoverImage';
 import { openModal, toast } from '../../state/uiStore';
 import { generateProgramPDF } from '../../services/programPdf';
 
-function Thumb({ imageSource }: { imageSource: ReturnType<typeof getWorkoutImages>[number] }) {
-  const [failed, setFailed] = React.useState(false);
-
-  React.useEffect(() => setFailed(false), [imageSource]);
-
-  if (failed) {
-    return (
-      <View style={[ps.thumb, ps.thumbFallback]}>
-        <Ionicons name="barbell-outline" size={22} color="#6B7280" />
-      </View>
-    );
-  }
-
-  return (
-    <Image
-      source={imageSource}
-      style={ps.thumb}
-      resizeMode="cover"
-      onError={() => setFailed(true)}
-    />
-  );
-}
-
-/** Card de treino inalterado — agora reaproveitado nas duas secoes. */
-function WorkoutCard({ workout, imageSource, onOpen }: {
+function WorkoutCard({ workout, letter, onOpen }: {
   workout: Workout;
-  imageSource: ReturnType<typeof getWorkoutImages>[number];
+  letter: string;
   onOpen: () => void;
 }) {
-  const { primary } = useBrandTheme();
-  const withVideo = workout.items.filter((item) => !!getVideoUrl(item.exId, item.video)).length;
-  const allVideo = workout.items.length > 0 && withVideo === workout.items.length;
-
   return (
     <Pressable
       onPress={onOpen}
@@ -57,24 +30,29 @@ function WorkoutCard({ workout, imageSource, onOpen }: {
       accessibilityLabel={`Abrir ${workout.title}`}
       style={({ pressed }) => [ps.card, pressed && ps.pressed]}
     >
-      <Thumb imageSource={imageSource} />
+      <RightAlignedCoverImage
+        source={getWorkoutPhotoBackground(workout.focus, workout.title)}
+        sourceAspectRatio={3}
+      />
+      <LinearGradient
+        colors={['rgba(10,11,14,0.62)', 'rgba(10,11,14,0.38)', 'rgba(10,11,14,0.16)']}
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={ps.letter}>
+        <Text style={ps.letterText}>{letter}</Text>
+      </View>
       <View style={ps.info}>
         <Text style={ps.name} numberOfLines={1}>{workout.title}</Text>
+        <Text style={ps.objective} numberOfLines={1}>
+          Objetivo: {workout.focus || 'Não definido'}
+        </Text>
         <Text style={ps.meta} numberOfLines={1}>
           {workout.items.length} exercícios • ~{estMinutes(workout.items)} min
         </Text>
-        <View style={ps.badges}>
-          {!!workout.focus && (
-            <View style={[ps.focusPill, { backgroundColor: alpha(primary, 0.1), borderColor: alpha(primary, 0.24) }]}>
-              <Text style={[ps.focusLabel, { color: primary }]} numberOfLines={1}>{workout.focus}</Text>
-            </View>
-          )}
-          <Text style={[ps.videoLabel, !allVideo && ps.videoPartial]} numberOfLines={1}>
-            {allVideo ? 'Vídeos ok' : `${withVideo}/${workout.items.length} vídeos`}
-          </Text>
-        </View>
       </View>
-      <Ionicons name="chevron-forward" size={18} color="#6B7280" />
+      <Ionicons name="chevron-forward" size={18} color="#E5E7EB" />
     </Pressable>
   );
 }
@@ -108,10 +86,6 @@ export default function Plans() {
 
   const mine = visibleWorkouts(programs, workouts)
     .filter((w) => w.studentId === st?.id || (!!w.programId && programs.some((p) => p.id === w.programId && !!profileId && p.studentId === profileId)));
-  const imageWorkouts = sortWorkoutsByDay(mine);
-  const imageSources = getWorkoutImages(imageWorkouts);
-  const workoutImages = new Map(imageWorkouts.map((workout, index) => [workout.id, imageSources[index]]));
-
   const assigned = programs
     .filter((program) => !!profileId && program.studentId === profileId)
     .map((program) => ({
@@ -201,11 +175,11 @@ export default function Plans() {
                     </View>
                   ) : (
                     <View style={ps.programWorkouts}>
-                      {items.map((workout) => (
+                      {items.map((workout, index) => (
                         <WorkoutCard
                           key={workout.id}
                           workout={workout}
-                          imageSource={workoutImages.get(workout.id) ?? getWorkoutCardImageForFocus(workout.focus, workout.title)}
+                          letter={workoutLetter(index)}
                           onOpen={() => nav.navigate('WorkoutDetail', { workoutId: workout.id })}
                         />
                       ))}
@@ -221,11 +195,11 @@ export default function Plans() {
           <View style={ps.section}>
             <Text style={ps.sectionTitle}>OUTROS TREINOS</Text>
             <View style={ps.list}>
-              {others.map((workout) => (
+              {others.map((workout, index) => (
                 <WorkoutCard
                   key={workout.id}
                   workout={workout}
-                  imageSource={workoutImages.get(workout.id) ?? getWorkoutCardImageForFocus(workout.focus, workout.title)}
+                  letter={workoutLetter(index)}
                   onOpen={() => nav.navigate('WorkoutDetail', { workoutId: workout.id })}
                 />
               ))}
@@ -309,21 +283,19 @@ const ps = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
     borderRadius: 16, padding: 12, marginBottom: 12,
+    overflow: 'hidden', position: 'relative',
   },
-  thumb: { width: 64, height: 64, borderRadius: 12, overflow: 'hidden' },
-  thumbFallback: { backgroundColor: '#1C1D22', alignItems: 'center', justifyContent: 'center' },
+  letter: {
+    width: 48, height: 48, borderRadius: 12,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)',
+  },
+  letterText: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 18, fontWeight: '700' },
   info: { flex: 1, minWidth: 0 },
   name: { color: '#FFFFFF', fontFamily: F.bodyB, fontSize: 16 },
-  meta: { color: '#8E8E93', fontFamily: F.body, fontSize: 12, marginTop: 3 },
-  badges: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 7 },
-  focusPill: {
-    borderRadius: 999, backgroundColor: 'rgba(232,17,45,0.12)',
-    borderWidth: 1, borderColor: 'rgba(232,17,45,0.24)',
-    paddingHorizontal: 8, paddingVertical: 3, maxWidth: 150,
-  },
-  focusLabel: { color: '#E8112D', fontFamily: F.bodyS, fontSize: 11 },
-  videoLabel: { color: '#22C55E', fontFamily: F.bodyS, fontSize: 11 },
-  videoPartial: { color: '#8E8E93' },
+  objective: { color: '#E5E7EB', fontFamily: F.body, fontSize: 12, marginTop: 3 },
+  meta: { color: '#D1D5DB', fontFamily: F.body, fontSize: 12, marginTop: 3 },
   note: {
     backgroundColor: '#141519', borderWidth: 1, borderColor: '#2A2B30',
     borderRadius: 16, padding: 24, marginTop: 24, marginBottom: 24,

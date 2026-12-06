@@ -25,6 +25,29 @@ const WORKOUT_BACKGROUND_IMAGES: Record<MuscleImageKey, ImageSourcePropType> = {
   bracos: require('../../assets/bracos.png'),
 };
 
+const WORKOUT_PHOTO_IMAGES: Record<'biceps' | 'peito' | 'pernas' | 'costas' | 'funcional', ImageSourcePropType> = {
+  biceps: require('../../assets/images/workouts/treino-biceps.png'),
+  peito: require('../../assets/images/workouts/treino-peito.png'),
+  pernas: require('../../assets/images/workouts/treino-pernas.png'),
+  costas: require('../../assets/images/workouts/treino-costas.png'),
+  funcional: require('../../assets/images/workouts/treino-funcional.png'),
+};
+
+export function getWorkoutPhotoBackground(focus?: string | null, title?: string | null): ImageSourcePropType {
+  const text = `${focus ?? ''} ${title ?? ''}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  if (/(biceps|bracos|rosca|triceps)/.test(text)) return WORKOUT_PHOTO_IMAGES.biceps;
+  if (/(peito|peitoral|supino)/.test(text)) return WORKOUT_PHOTO_IMAGES.peito;
+  if (/(pernas|inferiores|quadriceps|posterior|gluteo|agachamento)/.test(text)) {
+    return WORKOUT_PHOTO_IMAGES.pernas;
+  }
+  if (/(costas|dorsal|remada|puxada)/.test(text)) return WORKOUT_PHOTO_IMAGES.costas;
+  return WORKOUT_PHOTO_IMAGES.funcional;
+}
+
 function getMuscleImageKey(...values: Array<string | null | undefined>): MuscleImageKey {
   const text = values.filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
 

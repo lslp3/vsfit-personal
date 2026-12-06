@@ -289,42 +289,43 @@ export default function Dashboard() {
   const firstName = coach.name.trim().split(/\s+/)[0];
   const greeting = greetingForHour(new Date().getHours());
   const isAndroid = Platform.OS === 'android';
+  const compactMetrics = isAndroid || !isWide;
   const stackPriorities = isAndroid || !isWide;
-  const metricCardStyle = isAndroid ? ss.metricAndroid : { flexBasis: '48%' as const, flexGrow: 1 };
+  const metricCardStyle = compactMetrics ? ss.metricSingleRow : { flexBasis: '48%' as const, flexGrow: 1 };
   const metrics = (
-    <View style={[ss.metrics, isAndroid && ss.metricsAndroid]}>
+    <View style={[ss.metrics, compactMetrics && ss.metricsSingleRow, isAndroid && ss.metricsAndroid]}>
       <MetricCard
         label="Alunos ativos"
         value={String(active)}
-        compact={isAndroid || !isWide}
+        compact={compactMetrics}
         centered
-        dense={false}
+        dense={compactMetrics}
         style={metricCardStyle}
       />
       <MetricCard
         label="Treinos / semana"
         value={String(weekTotal)}
-        compact={isAndroid || !isWide}
+        compact={compactMetrics}
         centered
-        dense={false}
+        dense={compactMetrics}
         style={metricCardStyle}
       />
       <MetricCard
         label="Adesão média"
         value={`${adherence}%`}
         tone="green"
-        compact={isAndroid || !isWide}
+        compact={compactMetrics}
         centered
-        dense={false}
+        dense={compactMetrics}
         style={metricCardStyle}
       />
       <MetricCard
         label="Revisões pendentes"
         value={String(pendingReviews.length)}
         tone="red"
-        compact={isAndroid || !isWide}
+        compact={compactMetrics}
         centered
-        dense={false}
+        dense={compactMetrics}
         style={metricCardStyle}
       />
     </View>
@@ -366,7 +367,7 @@ export default function Dashboard() {
             <View style={[ss.welcome, isWide && ss.welcomeWide]}>
               <RightAlignedCoverImage source={PERSONAL_BANNER} sourceAspectRatio={8 / 3} />
               <LinearGradient
-                colors={['rgba(10,11,14,0.94)', 'rgba(10,11,14,0.76)', 'rgba(10,11,14,0.3)']}
+                colors={['rgba(10,11,14,0.62)', 'rgba(10,11,14,0.38)', 'rgba(10,11,14,0.16)']}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
                 style={StyleSheet.absoluteFill}
@@ -539,8 +540,9 @@ const ss = StyleSheet.create({
     gap: 12,
     marginTop: 24,
   },
-  metricsAndroid: { flexWrap: 'wrap', gap: 10, marginTop: 0 },
-  metricAndroid: { flexBasis: '48%', flexGrow: 1, minWidth: 0 },
+  metricsSingleRow: { flexWrap: 'nowrap', gap: 6 },
+  metricsAndroid: { marginTop: 0 },
+  metricSingleRow: { flexBasis: 0, flexGrow: 1, minWidth: 0 },
 
   /* Colunas --------------------------------------------------------------- */
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 20, marginTop: 20 },
